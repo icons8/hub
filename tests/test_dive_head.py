@@ -54,6 +54,21 @@ class Claude(unittest.TestCase):
         self.proc.wait(timeout=5)
         self.proc.stdout.close()
 
+    def test_its_process_goes_before_the_other_work_of_the_machine(self):
+        from core import modellist, realclaude
+        real, seen = subprocess.Popen, []
+
+        def popen(argv, **kw):
+            seen.append(kw)
+            return real([sys.executable, "-c", FAKE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        with mock.patch.dict(os.environ), mock.patch.object(realclaude, "find", return_value="claude"), mock.patch.object(modellist, "claude_env", return_value={}), \
+                mock.patch.object(head_claude.subprocess, "Popen", popen), mock.patch.object(head_claude.held, "go_first") as first:
+            os.environ.pop("HUB_NO_MODEL", None)
+            p = head_claude._spawn("sonnet", "rules", None)
+        self.addCleanup(p.communicate)
+        first.assert_called_once_with(p)
+        self.assertNotIn("creationflags", seen[0])   # Windows: not below normal
+
     def test_an_answer_comes_in_pieces_then_whole_and_in_the_order_asked(self):
         got = []
         for text in ("one", "two"):
@@ -467,6 +482,12 @@ class Feeds(unittest.TestCase):
 
 
 class Request(unittest.TestCase):
+    def test_a_phrase_says_what_made_it_out(self):
+        # asked "which model hears me?" the voice guessed
+        self.assertTrue(decide.request("who hears me", screen_="x", by="ChatGPT").endswith("\n\nSAID (made out by ChatGPT)\nwho hears me"))
+        self.assertTrue(decide.request("who hears me", screen_="x").endswith("\n\nSAID\nwho hears me"))
+        self.assertIn("made out by", decide.prompt())
+
     def test_the_instruction_names_every_line_the_page_does(self):
         rules = decide.prompt()
         for verb in ("say <text>", "open <id>", "back", "close", "press <button>", "switch <switch>", "fold <what>", "choose <list>", "type <field>", "menu <session>", "look", "find <words>", "scroll down", "pass <id>", "add <errand>", "send", "undo", "off", "ok", "- - said", "... - "):

@@ -29,8 +29,40 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Voice control hears you sooner: the model that makes your speech out stays loaded for as long as the microphone of voice
   control is on, instead of being loaded again for every piece of a phrase, and on Linux and Windows it goes before the
   other work of the hub - tests, builds and browsers of the sessions no longer hold up what you say. It takes about 1.2 GB
-  of memory while voice control is on, and all of it is free again when you turn it off. Nothing to set up; where the
-  system gives no such priority it hears as before. Works after `hub restart web`
+  of memory while voice control is on, and all of it is free again when you turn it off. The same goes for the model that
+  answers you, and for dictation: on a busy machine the words come into the field while you speak and not many seconds
+  later, and so does the exact text after you stop. Nothing to set up; where the system gives no such priority it all works
+  as before. After `hub restart web`; for voice messages in Telegram - after `hub restart`
+- One model hears both your dictation and voice control: the one selected in Settings → Modules → Voice. Pick another
+  and voice control hears with it from your next phrase, in a talk that is going on too - no restart, no turning the
+  microphone off and on. Between a model that is on the hub already and ChatGPT (where the build has it and the hub is
+  signed in) the press takes effect at once: worth trying when the hub's machine is busy, for ChatGPT does not depend on
+  its load; the sound then goes to OpenAI. When ChatGPT refuses or stays silent, the model on the hub makes out that
+  same phrase, and the plate says who is listening for now. With "Show words while dictating" on, ChatGPT gives the
+  words of a dictation while you speak too, the first of them in two or three seconds; it is asked for them about once a
+  second, which counts toward your ChatGPT limit, and the sound of a recording you cancel has gone to OpenAI by then
+  too. When it refuses, the model on the hub goes on with the words. Voice control was tried with Parakeet Ultra and
+  ChatGPT; the row of any other model says that it was not. The hub's log names what each phrase was heard by. Works
+  after `hub restart web`; reload the page
+- The liaison, the session that talks to other hubs, can see where a card it has put to you stands: open, answered or
+  withdrawn. Only its own recent card opens to it: your other cards, messages, tasks and the sessions' conversations stay
+  closed, for it reads other hubs' words. Nothing to set or restart — thanks: @eniwito
+- The line of a running turn says "Esc: stop" only where Esc stops it: not on a phone or a tablet, which has no such key,
+  and not while voice control is on, which takes Esc for itself. In the phone app's Clean look the header of the Hub's chat
+  shows the Hub's own sign, the same as in the list, instead of a brain emoji; an icon you picked for the Hub stays. The
+  same goes for the other sessions whose icon the look draws as a character. Nothing to set; reload the page
+- A line of the queue above the field says who wrote and what, as the feed does. A message from another hub stands there under
+  the name of that hub and its agent, with its own first words, where every such line used to begin with the same note of the
+  core for the model; a task shows the words of whoever set it, and "maps-1 handed in its task" stands for the core's note
+  about an executor. Works after `hub restart web`
+- "Send all" under the queue above the field gives a busy session everything that waits there with one press, folded lines
+  too. It does what "Send now" of each line does: the session reads the messages together, in their order, in the turn it
+  is in. A task, a schedule job and a command wait for a turn of their own and stay. The button is there while two messages
+  or more can go; what did not go is said next to it. Reload the page
+- Voice control changes any setting: every switch, choice and field of Settings, the model of the speech recognition among
+  them, where it used to answer that only your own press could do it. "Take ChatGPT" presses the button in the row of
+  ChatGPT, not another one with the same caption, and asks which when it cannot tell. Asked which model hears you, it names
+  the one that made out that very phrase. After `hub restart web`; reload the page
 - "For your information" reaches a session that is free while its background command still runs and new tools wait for
   that command to end. With "goes to a free session by itself" on, such a session got nothing until the command ended,
   and "Send now" restarted the session and cut the command. Now the note goes to the running session, the command keeps
@@ -60,19 +92,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   again in other words does not come up as "Not sent" later. With the built-in
   Parakeet model too: it cut the sound at your pauses and heard a short word apart from what you said before it, so
   "the file" or "logs" came back in English; for voice control it now hears the talk as one, and your dictation is
-  heard as before. And voice control hears with that one model on every hub, on your computer, whatever your dictation
-  is set to - a recognition command, ChatGPT or another model have no say in it, and a hub with no dictation at all has
-  voice control too. There is nothing to set up: the first time you turn the voice on, the plate offers to download
-  Parakeet Ultra (about 750 MB with the recognition engine, more where the machine has no ffmpeg) and your press
-  starts it: the plate says how many megabytes have come, lets you cancel, tells a failure in words, and when the
-  model is there asks for the microphone by one more press. Its cross closes the plate, the download goes on. On a
-  hub whose dictation was never set up the same download turns the dictation on too; a hub whose dictation already
-  has this model downloads nothing. A microphone the browser does not give is told with the place to allow it in.
-  The model is kept next to your dictation's: switching the dictation to another model or turning it off does not
-  remove it while voice control is on, and one model for both is one file.
-  In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi,
-  Japanese, Korean, Chinese), and on a machine it has no build for, voice control hears with your dictation's
-  model, as before - also while the dictation itself is switched off. Works after `hub restart web`; reload the page
+  heard as before. A hub with no recognition model needs nothing set up: the first time you turn the voice on, the plate
+  offers to download Parakeet Ultra (about 750 MB with the recognition engine, more where the machine has no ffmpeg; in
+  a language it does not know, the model recommended there) and your press starts it: the plate says how many megabytes
+  have come, lets you cancel, tells a failure in words, and when the model is there asks for the microphone by one more
+  press. Its cross closes the plate, the download goes on. The same download turns the dictation on too. A microphone the
+  browser does not give is told with the place to allow it in. Voice control hears also while the dictation itself is
+  switched off, by the model it keeps. Works after `hub restart web`; reload the page
 - Dictation: Parakeet Ultra is the recommended model for Russian too, as for the other languages it knows - the one
   "Turn on voice" downloads. GigaAM v3 stays in the list, and a hub that has chosen it, ChatGPT or a recognition
   command keeps its choice. Works after `hub restart web`

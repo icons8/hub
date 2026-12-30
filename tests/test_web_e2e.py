@@ -2137,7 +2137,7 @@ class PageInChrome(test_web.WebTest):
         patch = ("(() => { const {S, render} = window.__m; const ids = S.snap.timelines.a.filter((i) => i.kind === 'in').map((i) => i.id); "
                  "ids.forEach((id) => { S.snap.messages[id] = {...S.snap.messages[id], state: 'queued', injectable: true, urgency: 0.7}; }); "
                  "S.snap.sessions.find((x) => x.name === 'a').state = 'busy'; render(); window.__ids = ids; return ids.length; })()")
-        rows = ("JSON.stringify([...document.querySelectorAll('.strip-row')].map((r) => [...r.querySelectorAll('button')].map((b) => b.textContent).join(',')))")
+        rows = ("JSON.stringify([...document.querySelectorAll('.strip-row:not(.strip-more)')].map((r) => [...r.querySelectorAll('button')].map((b) => b.textContent).join(',')))")
         click = lambda label: ("(() => { [...document.querySelectorAll('.strip-row button')].find((b) => b.textContent === '%s').click(); return 1; })()" % label)
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "in queue 3"}, {"eval": self.PREP}, {"sleep": 400},
                         {"eval": patch}, {"sleep": 300}, {"eval": rows}, {"eval": "document.querySelectorAll('.strip-urg').length"},
@@ -6743,7 +6743,7 @@ class PageInChrome(test_web.WebTest):
         catalog.write_private(setup_job.status_path(self.state, "voice"), {"step": "voice", "state": "done"})
         off = install.off_marked
         got = self.page({"until": f"{sw}.checked && !{sw}.hasAttribute('aria-disabled') && !document.querySelector('.mod-voice .voice-now')", "ms": 8000},   # on, the model by default: nothing to say
-                        seen, {"eval": f"[{sec}.includes('Dictation instead of typing, sound stays on the hub'), {sec}.includes('Selected'), {sec}.includes('25 languages, also listens to voice commands')]"},
+                        seen, {"eval": f"[{sec}.includes('Dictation instead of typing, sound stays on the hub'), {sec}.includes('Selected'), {sec}.includes('MB, 25 languages')]"},
                         *(looks("open") if shots else []),
                         {"eval": f"({sw}.click(), 1)"}, {"until": f"{sec}.includes('Model on disk')", "ms": 8000},
                         {"eval": f"[{sw}.checked, !!document.querySelector('.mod-voice [data-k=del]')]"},
@@ -6821,6 +6821,46 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[-1]["errors"], [])
 
     @cut.needs("voice_cloud")
+    def test_the_choice_of_the_voices_model_moves_by_one_press_and_says_what_voice_control_was_not_tried_with(self):
+        # one model for the dictation and for voice control (the owner's word, 2026-12-30): ChatGPT and back, at once, with no step
+        from unittest import mock
+        from modules.setup.setup import Setup
+        from modules.voice import chatgpt, install
+        from tests.test_voice_cloud import sign
+        from tests.test_voice_local import lay_out
+        from core import codexcli
+        shots, lang = os.environ.get("HUB_TEST_SHOTS"), os.environ.get("HUB_TEST_LANG") or "en"   # with a folder: the row as pictures
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": lang, "extensions": {"dive": {"enabled": True}}}, f)
+        self.enterContext(mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}))
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        lay_out(self.state, model="parakeet-ultra", file="parakeet-ultra-Q8_0.gguf", name="Parakeet Ultra")
+        sign(codexcli.home_of(self.state))
+        started = []
+        self.web._setup = Setup(self.state, lambda: {})
+        for p in (mock.patch.object(self.web._setup, "run", lambda step, lang=None, arg=None: (started.append(step), (202, {"ok": True}))[1]),
+                  mock.patch.object(install, "has_ffmpeg", lambda cfg: True)):
+            p.start()
+            self.addCleanup(p.stop)
+        row = lambda m: f"(document.querySelector('.mod-voice [data-k=\"m:{m}\"]')?.closest('.sp-row').innerText || '').replace(/\\u00a0/g, ' ')"  # noqa: E731
+        tag = lambda m: f"document.querySelector('.mod-voice [data-k=\"m:{m}\"]')?.tagName"  # noqa: E731
+        unfold = {"eval": "(() => { const c = document.querySelector('.mod-voice'); c.open = true; c.scrollIntoView({block: 'start'}); return 1; })()"}
+        theme = os.environ.get("HUB_TEST_THEME") or "classic"
+        got = self.page({"local": {"hub.settingsTab": "modules", "hub.theme": json.dumps({"id": f"core:{theme}"})}}, {"go": f"http://127.0.0.1:{self.port}/#/settings/modules"},
+                        {"until": f"{tag('chatgpt')} === 'BUTTON'", "ms": 8000}, unfold,
+                        {"eval": f"[{row('parakeet-ultra')}, {row('whisper-small')}, {row('chatgpt')}]"},
+                        *([{"shot": os.path.join(shots, f"voice-one-{theme}-{tone}-{width}-{lang}.png"), "theme": tone, "width": width, "height": 900}
+                           for tone in ("light", "dark") for width in (1300, 390)] if shots else []),
+                        {"eval": "(document.querySelector('#voice-b-chatgpt').click(), 1)"}, {"until": f"{tag('chatgpt')} === 'SPAN'", "ms": 8000},
+                        {"eval": "(document.querySelector('#voice-b-parakeet-ultra').click(), 1)"}, {"until": f"{tag('parakeet-ultra')} === 'SPAN' && {tag('chatgpt')} === 'BUTTON'", "ms": 8000},
+                        {"errors": 1500})
+        if lang == "en":
+            self.assertEqual([x.endswith("not tested with voice control\nInstall") for x in got[4]["eval"]], [False, True, False], got[4]["eval"])
+        self.assertEqual([g["until"] for g in got if "until" in g], [True] * 3)
+        self.assertEqual((chatgpt.chosen(self.state), [x for x in started if x == "voice"], got[-1]["errors"]), (False, [], []))
+
+    @cut.needs("voice_cloud")
     def test_the_voice_section_signs_the_hub_in_to_codex_and_turns_the_cloud_row_on(self):
         # spec d2140189: the cloud row is the last one; without the hub's Codex sign-in a press shows the link and the
         # code in the row, the sign-in done — the page turns the row on by itself (the setup step `voice chatgpt`); on,
@@ -6882,7 +6922,8 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[document.querySelector('.mod-voice [data-k=\"m:chatgpt\"]').textContent, !!document.querySelector('.mod-voice .cx-code')]"},
                         *([{"shot": os.path.join(shots, "voice-cloud-on.png")}] if shots else []), {"errors": 1500})
         self.assertTrue(got[0]["until"], (got[1]["eval"], started))
-        self.assertEqual([x for x in started if x[0] == "voice"], [("voice", "chatgpt")])
+        self.assertEqual([x for x in started if x[0] == "voice"], [])   # a model here stands in for it: chosen at once, with no step
+        self.assertTrue(chatgpt.chosen(self.state))
         self.assertEqual(got[2]["eval"], ["Selected", False])
         self.assertEqual(got[-1]["errors"], [])
 

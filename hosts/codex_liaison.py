@@ -1,5 +1,6 @@
 """Codex: the bus liaison (core/liaison.py) on the codex host
-(hosts/codex.py). It reads another hub's words, so it gets only `hub bus …`, `hub gist`, `hub help` and the owner's form.
+(hosts/codex.py). It reads another hub's words, so it gets only its own `hub` commands
+(core/liaison.py: COMMANDS and may_run) and the owner's form.
 
 With Claude its bans are Claude Code's: tools refused by name (core/liaison.DENY) and its guard
 (hooks/liaison_guard.py) on every call. On Codex (slice H, probe 2026-11-05 on codex 0.162.1 with a fake Responses

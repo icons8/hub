@@ -579,14 +579,15 @@ export default function register(hub, core = {}) {
   };
   // the comma between parts of a line — as a separate mark (a middle dot drawn by clean.css, paler than the words, 6 apart), the words — 55%: in the "working" row the
   // core writes ", 9 min 12 s" at the start of a part (and rewrites it every second), under the field — "73k tokens, " at the end
-  const sep = () => hub.el("span", "clean-sep");
+  // (the mark before "Esc: stop" goes with it: feed.css esc-hint)
+  const sep = (part) => hub.el("span", part?.classList.contains("esc-hint") ? "clean-sep esc-hint" : "clean-sep");
   const separators = () => {
     for (const part of document.querySelectorAll(".row.working > .b > span.muted")) {
       const t = part.textContent;
       if (!t.startsWith(", ")) continue;
       const tn = part.firstChild;   // the text node keeps its place (main.js tick): no tree change for the :has() rules
       if (tn?.nodeType === 3 && !tn.nextSibling) tn.nodeValue = t.slice(2); else part.textContent = t.slice(2);
-      if (!part.previousElementSibling?.classList.contains("clean-sep") || part.previousSibling !== part.previousElementSibling) part.before(sep());
+      if (!part.previousElementSibling?.classList.contains("clean-sep") || part.previousSibling !== part.previousElementSibling) part.before(sep(part));
     }
     for (const tok of document.querySelectorAll(".stat-ctx-tok:not([data-clean])")) {
       const t = tok.textContent;

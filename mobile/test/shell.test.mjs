@@ -177,7 +177,6 @@ test("the hub page's words of the pairing path come with the shell's texts in ev
     // a language the app does not speak is not offered for the page's four words alone: a phone would pick it and
     // see English
     assert.ok(Object.keys(texts).some((k) => k.startsWith("mobile.")), `${lang}: no mobile.* of its own`);
-    assert.ok(!Object.keys(texts).some((k) => k.startsWith("mobile.store.")), `${lang}: the stores' words`);
   }
   assert.ok(!Object.keys(all.en).some((k) => k.startsWith("web.") && !k.startsWith("web.connect.") && !k.startsWith("web.settings.tab.")));
 });

@@ -60,6 +60,9 @@ export const folds = (c) => !c.item && (c.node.matches("summary") || (c.node.has
 export const inView = (node) => { const r = node.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
 export const over = () => [...document.querySelectorAll("dialog[open]")].at(-1) || null;   // under an open window nothing is within reach
 
+// a row of a list of things: its buttons say what they do and not to what ("Choose"), alone on the screen too
+const ROWS = ".sp-row, article, .inst-row, .cx-row, .bus-hub, .bus-inv, .sec-card, .tools-card-row, .tl-item, .plugin-give";
+const inRow = (n) => n.matches("button, a, select") && !!n.closest(ROWS);
 // what a control with a caption others have too belongs to: the first words of the row or the block it stands in
 function belongs(node, name) {
   for (let up = node.parentElement, i = 0; up && i < 7 && !up.matches("main, body, #list, dialog"); up = up.parentElement, i += 1) {
@@ -77,7 +80,7 @@ function apart(all) {
   for (const same of by.values()) {
     const loose = same.filter((c) => c.node.closest(".feed .row")), rest = same.filter((c) => !loose.includes(c));
     if (loose.length) out.push({ ...(loose.findLast((c) => inView(c.node)) || loose.at(-1)), one: loose.length === 1, loose: true });
-    for (const c of rest) out.push({ ...c, of: same.length > 1 || c.node.matches(".fork-toggle") || crossed(c.node) ? belongs(c.node, c.names[0]) : "", one: true });
+    for (const c of rest) out.push({ ...c, of: same.length > 1 || inRow(c.node) || c.node.matches(".fork-toggle") || crossed(c.node) ? belongs(c.node, c.names[0]) : "", one: true });
   }
   return out;
 }

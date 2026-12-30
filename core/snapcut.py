@@ -44,7 +44,7 @@ def records(st, rows, labels, now=None):
                       "reason": m.get("reason"), "attempt": m["attempt"],
                       "delivered_at": m.get("delivered_at"),  # where the message takes its place in the timeline
                       # queued: Haiku's "urgent?" estimate and whether it can be injected mid-turn (owner decision 2026-10-01)
-                      "urgency": m.get("urgency"), "injectable": reducer.injectable(m),
+                      "urgency": m.get("urgency"), "injectable": reducer.injectable(m) and not m.get("held"),   # held: the hub decides first (inject_refused)
                       # an "FYI" that is already being typed together with its carrier cannot be removed
                       "removable": reducer.removable(m) and (st["messages"].get(m.get("with") or "") or {})
                       .get("state") != "typing",

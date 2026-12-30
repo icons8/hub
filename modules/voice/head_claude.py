@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import threading
 
+from modules.voice import held
+
 MODELS = ("sonnet", "opus")   # Claude Code's names: the latest of the family
 TOKENS = "900"                # an answer is a few lines; an explanation asked for may take more
 
@@ -21,15 +23,16 @@ def command(exe, model, prompt):
 
 
 def _spawn(model, prompt, account):
-    import platforms
     from core import modellist, realclaude
     if os.environ.get("HUB_NO_MODEL"):   # tests: no live model
         raise OSError("no model")
     env = {**modellist.claude_env(account), "CLAUDE_CODE_MAX_OUTPUT_TOKENS": TOKENS, "DISABLE_NON_ESSENTIAL_MODEL_CALLS": "1",
            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
-    return subprocess.Popen(command(realclaude.find(), model, prompt), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", bufsize=1,
-                            cwd=tempfile.gettempdir(), env=env, **platforms.current.background())
+    p = subprocess.Popen(command(realclaude.find(), model, prompt), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", bufsize=1,
+                         cwd=tempfile.gettempdir(), env=env)
+    held.go_first(p)   # its answer is waited for; it counts nothing itself, so it takes nothing from the page
+    return p
 
 
 def why(text):

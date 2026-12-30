@@ -1,8 +1,8 @@
-// Settings → Modules → Voice: the hub's dictation as one row of the modules (the design of 2026-12-29). One switch; the
-// model by default is the one of the hub's language (Parakeet Ultra where it knows the language - the same one voice
-// control hears with); the other models are folded inside, a row each: its name, its size and what it differs by, and one
-// press that installs or chooses it. Under the name stands one line, and only when something is not as usual: a download
-// with its numbers, a failure in words, a model that is not the one by default.
+// Settings → Modules → Voice: what hears the person, the dictation and voice control alike, as one row of the modules (the
+// design of 2026-12-29). One switch; the model by default is the one of the hub's language (Parakeet Ultra where it knows the
+// language); the other models are folded inside, a row each: its name, its size and what it differs by, and one press that
+// installs or chooses it. Under the name stands one line, and only when something is not as usual: a download with its
+// numbers, a failure in words, a model that is not the one by default.
 // GET /api/voice/local tells how things are; POST {on: true, model?} turns the voice on or changes its model, {on: false,
 // keep: true} turns it off and keeps the files, {remove: true} frees them, {cancel: true} stops a download
 // (modules/web/voiceweb.py). In the team flavor the last row is the cloud one (ChatGPT): without the hub's Codex sign-in a
@@ -69,6 +69,7 @@ async function act(card, body) {
   const r = await post("/api/voice/local", body);
   refused = r.error ? (typeof r.error === "string" ? r.error : tv("why_other")) : "";
   if (r.data && typeof r.data === "object" && "on" in r.data) local = r.data;
+  if (body.model && !refused && !busy()) failedAt = 0;   // chosen at once: the failure of a download before it is history
   else await load();
   if (local && was !== undefined && local.on !== was) window.dispatchEvent(new Event("hub-modules"));
   draw(card);
@@ -108,6 +109,7 @@ function now(card) {
   // a download first: its numbers and «Cancel» are not hidden by what the hub refused meanwhile
   if (busy()) return { text: loading(), bar: share(), act: button(tv("cancel"), "now", () => { tell(tv("say_cancel")); act(card, { cancel: true }); }) };
   if (refused) return { text: refused };
+  if (local.cmd) return local.control === true ? { text: tv("untried_command") } : null;
   if (never()) return { text: tv(local.why === "platform" ? "no_platform" : "no_lang") };
   if (local.why === "ffmpeg" && !local.on) return { text: tv("need_ffmpeg") };
   if (j.state === "failed" && j.step === "ffmpeg" && local.on) return { text: tv("ffmpeg_paused"), act: button(tv("again"), "now", () => act(card, { ffmpeg: true })) };
@@ -215,11 +217,14 @@ function cloudReady(card) {
   return true;
 }
 
+// voice control is on and hears with the same model: of one it was not tried with that is said (a page server of the release
+// before says nothing of it)
+const untried = (m) => local.control === true && m.tried === false;
+
 function aboutOf(m) {
-  if (m.cloud) return tv("m_chatgpt");
   const lang = String(m.lang || "");
   const key = (m.id === base() && BASE[m.id]) || (m.id === "nemotron-3.5-asr-streaming-0.6b" && lang === "uk" ? "m_nemotron_uk" : ABOUT[m.id]);
-  return key ? `${size(m.size)}, ${nb(tv(key))}` : size(m.size);
+  return [m.cloud ? tv(key) : size(m.size), !m.cloud && key && nb(tv(key)), untried(m) && tv("untried")].filter(Boolean).join(", ");
 }
 
 function word(m) {
@@ -229,8 +234,8 @@ function word(m) {
 }
 
 function body(card) {
-  const models = local.models || [], own = models.some((m) => m.id === "parakeet-ultra");
-  const box = el("div", "voice-list"), label = el("p", "sp-h", tv(own ? "list" : "list_all"));
+  const models = local.models || [];
+  const box = el("div", "voice-list"), label = el("p", "sp-h", tv("list_all"));
   label.id = "voice-list-label";
   box.setAttribute("role", "group");
   box.setAttribute("aria-labelledby", label.id);

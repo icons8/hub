@@ -46,14 +46,14 @@ export function back() { const step = shut(false) || acts.close() || acts.back()
 const closing = () => { const step = shut() || acts.close(); return step ? { steps: [step] } : null; };
 
 // the one of these a caption names: whole, by another of its names, by its beginning, by a part of it. Several fit alike -
-// the one in sight, else none is guessed: { many }
+// the one in sight where nothing tells them apart; those of different rows ("Choose" of each model) are never guessed at: { many }
 const WHOLE = [(said) => (c) => plain(c.title) === said, (said) => (c) => (c.names || []).some((n) => plain(n) === said)];
 const PART = [(said) => (c) => plain(c.title).startsWith(said), (said) => (c) => plain(c.title).includes(said)];
 function named(all, words, ways = [...WHOLE, ...PART]) {
   const said = plain(words);
   if (!said) return null;
   for (const fits of ways.map((way) => way(said))) {
-    const got = all.filter(fits), near = got.length > 1 ? got.filter((c) => inView(c.node)) : got;
+    const got = all.filter(fits), apart = new Set(got.map((c) => c.of || "")).size > 1, near = got.length > 1 && !apart ? got.filter((c) => inView(c.node)) : got;
     if (got.length) return near.length === 1 ? { c: near[0] } : { many: got.map((c) => c.title) };
   }
   return null;
@@ -76,7 +76,10 @@ export function pressing(words, want = null) {
 const folding = (words, open) => steps(named(controls().filter(folds), words), (c) => press(c, open, say()));
 function choosing(list, option) {
   const got = named(choices(), list);
-  if (!got) { const menu = named(closed(), list); return menu?.c && steps(named(controls().filter((c) => c.item && c.node === menu.c.node), option), (c) => press(c, null, say())); }   // a menu is a list to choose from too
+  if (!got) {   // a menu is a list to choose from too, and so are rows with a "Choose" in each
+    const menu = named(closed(), list), rows = controls().filter((c) => (menu?.c ? c.item && c.node === menu.c.node : c.of));
+    return steps(named(rows, option), (c) => press(c, null, say()));
+  }
   if (!got.c) return got;
   const said = plain(option), at = [(o) => o === said, (o) => o.startsWith(said), (o) => o.includes(said)].map((fits) => got.c.options.findIndex((o) => fits(plain(o)))).find((i) => i >= 0);
   return at === undefined || !said ? null : { steps: [choose(got.c, at, say())] };

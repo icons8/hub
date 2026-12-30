@@ -7,7 +7,7 @@ import { filesOrigin, themeParam } from "./origin.js";
 import { banner, post } from "./api.js";
 import { copyText, md, linkAbsPaths, linkAll, shownCards } from "./markdown.js";
 import { diffEl, langOf, pre, readEl } from "./code.js";
-import { byline, heard, memberOf, nameOf, paint, whoOf, whoOfMember } from "./who.js";
+import { agentName, byline, heard, memberOf, nameOf, paint, whoOf, whoOfMember } from "./who.js";
 import { t, CLOSED, TO, isolate } from "./i18n.js";
 import "./lightbox.js";   // click on a feed image — enlarge it
 import { chipRow } from "./mention.js";
@@ -639,7 +639,7 @@ function agentByline(it) {
   const b = el("span", "byline");
   const av = el("span", "av", Array.from(it.agent)[0].toUpperCase());   // the whole character: charAt splits an emoji in half
   av.setAttribute("aria-hidden", "true");
-  b.append(av, el("b", null, t("web.who.agent", { name: it.agent, module: String(it.sender || "").replace(/^mod:/, "") })));
+  b.append(av, el("b", null, agentName(it)));
   return paint(b, whoOf(it.sender || "hub"));
 }
 // what is expanded is remembered while the page is open; the key is as for a long message (m<id>): the timeline search
@@ -692,7 +692,7 @@ export function groupRuns(list) {
 // a schedule message in human text: without the service tag "[⏰ schedule <id>]" (the session reads it); for a
 // `hub wait` check — "Check, waiting for a reply: <what>" without the instruction; the job and what is awaited come
 // from the core (core/views.py), the text is not parsed. In "Detailed" — as is
-function shownText(it) {
+export function shownText(it) {
   // label — a short feed line (a button, a reply to a card), or the core's line as the owner reads it: "REPLIED dN: …"
   // without the tag and the numbers, in the hub's language (core/views.py row_label); text is raw, for "Send again".
   // The core's "REPLIED dN: …" (sender ":core", core/views.py CORE_SENDER) still has its tag in a row an earlier server
@@ -709,7 +709,7 @@ function shownText(it) {
 
 // a task message: the core says where the setter's words lie in the text (`brief`, [start, end) in string units); the
 // rest is its frame for the model. null — the core did not mark it (an earlier version's task): the text as it is
-function briefOf(it) {
+export function briefOf(it) {
   const text = String(it.text || ""), [a, b] = Array.isArray(it.brief) ? it.brief : [];
   return Number.isInteger(a) && Number.isInteger(b) && a >= 0 && a < b && b <= text.length ? text.slice(a, b) : null;
 }

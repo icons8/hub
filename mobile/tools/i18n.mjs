@@ -18,10 +18,9 @@ export function collect(dir) {
   const all = {};
   for (const f of fs.readdirSync(dir).filter((f) => /^[a-z]{2}(-[A-Z]{2})?\.json$/.test(f)).sort()) {
     const data = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
-    // mobile.store.* are the stores' words (tools/store_shots.py), not the app's: they stay out of it. The page's words
-    // come only with a language the app speaks: a language with them alone would be picked for a phone and show English
-    const mine = Object.fromEntries(Object.entries(data).filter(([k]) => k.startsWith("mobile.") &&
-      !k.startsWith("mobile.store.")));
+    // the page's words come only with a language the app speaks: a language with them alone would be picked for a phone
+    // and show English
+    const mine = Object.fromEntries(Object.entries(data).filter(([k]) => k.startsWith("mobile.")));
     if (!Object.keys(mine).length) continue;
     for (const k of PAGE_KEYS) if (k in data) mine[k] = data[k];
     all[f.slice(0, -5)] = mine;

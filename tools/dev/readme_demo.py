@@ -2,6 +2,7 @@
 The state folder is temporary, HOME is empty, hub.json is empty: no live hub and none of its names on the shots.
 
     python3 tools/dev/readme_demo.py serve [port]      # the page on 127.0.0.1:<port> (default 8793)
+    python3 tools/dev/readme_demo.py serve <port> <empty folder> store|store-iphone|store-android   # the stores' frames
     python3 tools/dev/readme_demo.py shots [folder]    # shoot into media/, check the page text, write manifest.json
 
 `shots` shoots the pages of this stand (2x) and composes the README frames over them with the templates of tools/dev/readme_media
@@ -10,6 +11,7 @@ The state folder is temporary, HOME is empty, hub.json is empty: no live hub and
 was checked against the forbidden forms of publication and the names of this machine (user, host, name of the live hub);
 if anything is found, the shots are not written. A folder whose manifest.json names another tool (frames composed by
 hand over these pages) is refused: shoot into another one. Needs node and headless Chrome (modules/testchrome)."""
+import calendar
 import functools
 import getpass
 import hashlib
@@ -97,6 +99,238 @@ def seed(state):
     ev("session.gist", "api", text="Waiting for you: index migration")
 
 
+# ---- the stores' frames of the phone app: another story on the same stand, `serve <port> <state> store` (an iPad's),
+# `store-iphone`, `store-android`.
+# seed() above stays as it is: media/ and its manifest are made from it. The clock of this story is fixed: it is 9:41 on the
+# frames' status bar, so the events lie before 9:41 UTC of today, the server takes that for "now"
+# (store_time). The page counts ages by the browser's clock: whoever shoots shifts its Date to 9:41:20 UTC too.
+STORE_CLOCK = (9, 41)
+
+
+def store_now():
+    """9:41 UTC of today, seconds."""
+    t = time.gmtime()
+    return calendar.timegm((t.tm_year, t.tm_mon, t.tm_mday, *STORE_CLOCK, 20))
+
+
+def store_time():
+    """The process's time.time() from here on starts at 9:41:20 and goes on at its own pace."""
+    real, off = time.time, store_now() - time.time()
+    time.time = lambda: real() + off
+    return off
+
+
+STORE_AGENTS = [   # name, what it is, its folder, its icon (each one a head of Clean)
+    ("api", "Backend of the shop: orders, prices, database", "/work/shop-api", "🤖"),
+    ("web", "Storefront: pages, checkout, design system", "/work/shop-web", "🌙"),
+    ("infra", "Servers, certificates, backups", "/work/infra", "🐜"),
+    ("docs", "Help center and changelog", "/work/docs", "🌊"),
+    ("newsletter", "The Thursday newsletter", "/work/newsletter", "🖌"),
+    ("research", "Compares vendors, reads long reports", "/work/research", "🔬"),
+    ("bookkeeping", "Receipts, invoices, the monthly report", "/work/books", "📊"),
+    ("support", "Sorts customer mail, drafts replies", "/work/support", "🧭"),
+    ("photos", "Product photos for the catalog", "/work/photos", "🎨"),
+    ("translations", "Help pages in Spanish and German", "/work/translations", "✍"),
+    ("tests", "Nightly checks of the shop", "/work/shop-tests", "🧪"),
+    ("mobile", "The shop's phone app", "/work/shop-app", "🚀"),
+    ("trip", "Plans the team offsite", "/work/trip", "🎧"),
+]
+
+
+def seed_store(state, device="ipad"):
+    """The stores' frames: one person's hub on an ordinary morning — 14 sessions; three wait for an answer, three have
+    answered, six work. No engine or model is named (no session.info model: the button says "Default"), no shell
+    commands in the feeds: file steps and words only.
+
+    device — "ipad", "iphone" or "android": a phone's chats of api and hub start where its frame starts (the app's chat head
+    is see-through, and a message scrolled under it shows between the buttons); the wide screen keeps the earlier talk."""
+    phone = device != "ipad"
+    from core import journal
+    j = journal.Journal(os.path.join(state, "journal.jsonl"))
+    now = store_now()
+
+    story = []   # written in the order of time at the end: a session's lines below stand together, the journal goes by the clock
+
+    def ev(ago, t, e=None, **d):   # ago — minutes before 9:41
+        story.append({"ago": ago, "type": t, "entity": e, "data": d})
+        return story[-1]
+
+    def owner(ago, to, text):
+        return ev(ago, "message.received", None, to=to, channel="web", owner=True, text=text)
+
+    def hub(ago, to, text):
+        return ev(ago, "message.received", None, to=to, channel="session", owner=False, sender="hub", text=text)
+
+    def turn(ago, name, m, head):
+        ev(ago, "turn.started", name, marker=m, prompt_head=head[:60])
+
+    def said(ago, name, text):
+        ev(ago, "session.said", name, text=text)
+
+    def done(ago, name, text, context=20000):
+        said(ago, name, text)
+        ev(ago, "turn.result", name, context=context, text=text)
+
+    steps = [0]
+
+    def step(ago, name, tool, result="ok", **inp):
+        steps[0] += 1
+        ev(ago, "turn.tool", name, id=f"t{steps[0]}", name=tool, input=inp)
+        ev(ago, "turn.tool_result", name, id=f"t{steps[0]}", text=result, error=False)
+
+    ev(200, "owner.settings", None, timezone="UTC", parallel=6, channel="core")
+    ev(200, "session.requested", "hub", session_id="s-hub", cwd="/work/hub", kind="hub", channel="core")
+    ev(200, "session.started", "hub", session_id="s-hub")
+    ev(200, "session.info", "hub", mode="bypassPermissions")
+    ev(200, "session.iconed", "hub", icon="⚡", channel="cli", owner=True)   # the captain, as on the approved frames
+    for name, about, cwd, icon in STORE_AGENTS:
+        ev(199, "session.requested", name, session_id=f"s-{name}", cwd=cwd, role="agent", about=about, channel="core", owner=True)
+        ev(199, "session.started", name, session_id=f"s-{name}")
+        ev(199, "session.info", name, mode="bypassPermissions")
+        ev(199, "session.folder", name, channel="core", git="ok", dirty=0)
+        ev(199, "session.iconed", name, icon=icon, channel="cli", owner=True)
+
+    # ---- frame 3: a task to the hub, who got it, the result (above them — the morning's first words, the iPad shows them too)
+    if not phone:
+        g = owner(96, "hub", "Good morning! What happened overnight?")
+        turn(96, "hub", g, "Good morning! What happened overnight?")
+        done(95, "hub", "A quiet night. **tests** checked the shop at 3:00: all 212 checks passed. **support** has 41 new letters, "
+             "I asked it to sort them. **docs** is waiting for the merged changes of 2.4 and starts at 9:00.", 14000)
+        y = owner(64, "hub", "Good. Who can compare parcel carriers? I need two-day delivery.")
+        turn(64, "hub", y, "Who can compare parcel carriers?")
+        done(63, "hub", "**research** took it. It compares ratings, delivery times and lost parcels for "
+             "nine carriers. Expect a table within the hour.", 16000)
+    m = owner(38, "hub", "Checkout is slow on phones. Fix it." if phone else "Checkout is slow on phones. Find out why and fix it.")
+    turn(38, "hub", m, "Checkout is slow on phones")
+    done(37, "hub", "On it. I gave it to **web** and **api**.", 18000)
+
+    # ---- frames 1 and 4: api and web take their parts
+    if not phone:
+        p = owner(150, "api", "Add gift cards to the order prices")
+        turn(150, "api", p, "Add gift cards to the order prices")
+        step(140, "api", "Edit", file_path="src/orders/prices.py")
+        done(121, "api", "Gift cards work in order prices: a card can cover a part of an order or all of it. 48 checks pass. "
+             "**web** can show the balance now.")
+        p = owner(88, "api", "How long do we keep abandoned carts?")
+        turn(88, "api", p, "How long do we keep abandoned carts?")
+        done(87, "api", "90 days. There are 18,200 of them now, and they take 2% of the database. Nothing to clean up yet.")
+    a = hub(37, "api", "Shipping prices are slow. Fix them." if phone else
+            "Checkout is slow on phones. Is the database a part of it? Check the last 7 days.")
+    turn(37, "api", a, "Checkout is slow on phones")
+    step(35, "api", "Read", file_path="src/cart/shipping.py")
+    step(20, "api", "Write", file_path="migrations/0042_shipping_index.sql")
+    if not phone:   # a phone's frame holds the task, the question and the card, no more
+        said(4, "api", "Shipping prices are slow: **640 ms**. With an index it is **38 ms**, checked on staging.")
+    ev(3, "permission.requested", "api", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+        "questions": [{"question": "Add the index to production now?", "header": "Production", "options": [
+            {"label": "Yes, now", "description": "About 2 seconds, the shop stays open"},
+            {"label": "Tonight at 3:00", **({} if device == "android" else {"description": "When almost nobody is shopping"})},
+            {"label": "No, keep it on staging"}]}]})
+    ev(3, "turn.result", "api", context=20000, text="One question before production.")   # over: no "Working" line under the card
+
+    q = owner(130, "web", "The cart badge is cut off on small phones")
+    turn(130, "web", q, "The cart badge is cut off on small phones")
+    step(128, "web", "Edit", file_path="src/cart/Badge.tsx")
+    done(120, "web", "Fixed. The badge had a fixed width, now it fits two digits on every screen.")
+    q = owner(75, "web", "Which pages do people open most on phones?")
+    turn(75, "web", q, "Which pages do people open most on phones?")
+    done(74, "web", "Last week: the home page 31%, product pages 28%, checkout 14%, search 9%. Checkout is where most of them leave.")
+    w = hub(37, "web", "Checkout is slow on phones. Measure the page, find the causes, fix them on staging.")
+    turn(37, "web", w, "Checkout is slow on phones")
+    step(36, "web", "Read", file_path="src/checkout/Summary.tsx")
+    step(30, "web", "Edit", file_path="src/checkout/Summary.tsx")
+    step(24, "web", "Edit", file_path="src/checkout/countries.ts")
+    done(12, "web", "Checkout opens in **1.6 s** on a phone, it was 4.8 s. Two causes, both fixed on staging: the order summary "
+         "was redrawn on every key press, and a 1.4 MB country list loaded up front.")
+    h = ev(3, "message.received", None, to="hub", channel="session", owner=False, sender="web",
+           text="Fixed on staging: 1.6 s, it was 4.8 s.")
+    turn(3, "hub", h, "Fixed on staging")
+    done(2, "hub", "Checkout opens in **1.6 s**, three times faster. **api** has a question about production.\n\n"
+         "| Who | What they did |\n|---|---|\n"
+         "| **web** | Order summary: drawn once |\n"
+         "| **web** | Country list: 1.4 MB → 40 KB |\n"
+         "| **api** | Shipping prices: 640 → 38 ms |", 24000)
+    k = owner(1, "hub", "Great, I'll answer it now.")
+    turn(1, "hub", k, "Great, I'll answer it now.")
+    done(0.8, "hub", "Good. I'll tell you when it is live.", 24500)
+
+    # ---- frame 4: web's next task: its turn is running, two executors work for it
+    n = owner(9, "web", "Great! Now make the product page just as fast.")
+    turn(9, "web", n, "Now make the product page just as fast")
+    step(8.5, "web", "Read", file_path="src/product/Gallery.tsx")
+    said(8, "web", "The first photo takes **5.2 s** on a mid-range phone. Three things to fix:\n\n"
+         "1. Photos load at full size, 9 MB a page\n2. Reviews hold the page while they load\n"
+         "3. The size picker waits for every color")
+    step(7, "web", "Edit", file_path="src/product/Gallery.tsx")
+    said(5, "web", "Photos are done: **9 MB → 600 KB** a page.")
+    step(4, "web", "Edit", file_path="src/product/Reviews.tsx")
+    said(3, "web", "Reviews are done too: the first photo shows in **1.9 s**.")
+    step(2.5, "web", "Edit", file_path="src/product/Product.tsx")
+    said(2, "web", "Two executors take the rest: one rewrites the size picker, the other checks the page on five phones.")
+    for name, about, gist in (("size-picker", "Load the sizes of the chosen color only", "Rewriting the size picker"),
+                              ("phone-check", "Check the product page on five phones", "Checking: 2 of 5 phones")):
+        ev(2, "session.requested", name, session_id=f"s-{name}", cwd="/work/shop-web", executor=True, raised_by="web",
+           about=about, channel="core")
+        ev(2, "session.started", name, session_id=f"s-{name}")
+        ev(2, "session.info", name, mode="bypassPermissions")
+        t = ev(2, "message.received", None, to=name, channel="session", owner=False, sender="web", text=about)
+        turn(2, name, t, about)
+        ev(1, "session.gist", name, text=gist, channel="session", sender=name)
+    ev(1, "session.gist", "web", text="Making the product page fast: 2 of 3 fixed", channel="session", sender="web")
+
+    # ---- frame 2: the rest of the list
+    def asks(ago, name, task, words, question, options, header):
+        q = owner(ago + 30, name, task)
+        turn(ago + 30, name, q, task)
+        said(ago, name, words)
+        ev(ago, "permission.requested", name, request_id="r-" + name, tool="AskUserQuestion", interactive=True,
+           input={"questions": [{"question": question, "header": header, "options": [{"label": o} for o in options]}]})
+        ev(ago, "turn.result", name, context=20000, text=words)
+
+    asks(12, "newsletter", "Write Thursday's issue about the new checkout", "The issue is ready, 420 words.",
+         "Which subject line goes out on Thursday?", ["Checkout in one minute", "Fewer steps, same cart"], "Subject")
+    asks(21, "bookkeeping", "Sort November's receipts", "61 receipts are sorted, two are unclear.",
+         "Two receipts have no category. Office or travel?", ["Office", "Travel"], "Receipts")
+
+    def answered(ago, name, task, text):
+        q = owner(ago + 25, name, task)
+        turn(ago + 25, name, q, task)
+        done(ago, name, text)
+
+    answered(6, "research", "Find a parcel carrier that delivers in two days", "Two of nine parcel carriers deliver in two days.\n\n"
+             "| Carrier | Days | Rating | Lost parcels |\n|---|---|---|---|\n"
+             "| **Carrier A** | 2 | 4.6 | 1 in 900 |\n| **Carrier B** | 2 | 4.8 | 1 in 1,400 |\n"
+             "| Carrier C | 3 | 4.5 | 1 in 1,100 |\n| Carrier D | 3 | 4.3 | 1 in 600 |\n| Carrier E | 4 | 4.1 | 1 in 750 |\n\n"
+             "I would take **Carrier B**: it has the best rating and loses the fewest parcels. The other four are slower than "
+             "five days.\n\nWhat I checked for each:\n\n- ratings from small shops like yours\n"
+             "- delivery times over the last three months\n\n"
+             "The full comparison is in `carriers.md`.")
+    answered(14, "docs", "Draft the changelog for 2.4", "The 2.4 changelog is ready: 11 entries, two need your eye.")
+    answered(18, "support", "Sort the weekend mail", "41 letters sorted, replies drafted for 36.")
+
+    def works(ago, name, task, gist):
+        q = owner(ago, name, task)
+        turn(ago, name, q, task)
+        ev(ago - 1, "session.gist", name, text=gist, channel="session", sender=name)
+
+    works(16, "infra", "Renew the staging certificates", "Renewing the staging certificates")
+    works(27, "photos", "Prepare the new product photos for the catalog", "Cutting out product photos: 84 of 120")
+    works(33, "translations", "Translate the help center into Spanish", "Spanish help center: page 17 of 40")
+    works(8, "mobile", "Add saved carts to the app", "Adding saved carts to the phone app")
+    works(41, "tests", "Check the shop on the five most common phones", "Checking the shop on five phones: 3 done")
+    answered(95, "trip", "Compare three places for the offsite", "Three places compared, the lake house fits all twelve of you.")
+
+    # read before: the hub's first words and the work of earlier hours are not "new" on the frames
+    for name in ("hub", "web", "api", "trip"):
+        ev(0.7 if name == "hub" else 1.9 if name != "api" else 2.5, "owner.seen", name, seq=10**6, channel="web", owner=True)
+
+    for e in sorted(story, key=lambda e: -e["ago"]):   # stable: lines of one minute keep their order
+        d = e["data"]
+        if isinstance(d.get("marker"), dict):   # a turn names the message it took
+            d["marker"] = f"m{d['marker']['seq']}"
+        e["seq"] = j.append(e["type"], e["entity"], d, ts=now - e["ago"] * 60)["seq"]
+
+
 FLEET_WORDS = {"hub", "api", "web", "infra", "docs", "shop", "you", "root", "user", "localhost"}   # words of the demo itself and common ones
 
 
@@ -180,7 +414,7 @@ def wait_port(port, proc, seconds=60):
     raise SystemExit(f"port {port} did not open within {seconds} s")
 
 
-def serve(port=8793, state=None):
+def serve(port=8793, state=None, story="readme"):
     state = state or tempfile.mkdtemp(prefix="readme-demo-")
     os.environ["HUB_STATE_DIR"] = state
     os.environ["HUB_CONFIG"] = os.path.join(state, "hub.json")
@@ -189,7 +423,11 @@ def serve(port=8793, state=None):
     with open(os.environ["HUB_CONFIG"], "w", encoding="utf-8") as f:
         f.write("{}\n")
     os.makedirs(os.environ["HUB_CONFIG_DIR"], exist_ok=True)
-    seed(state)
+    if story.startswith("store"):   # store, store-iphone, store-android
+        seed_store(state, story.partition("-")[2] or "ipad")
+        store_time()
+    else:
+        seed(state)
     import threading
     from modules.web.server import Web
     web = Web(state)
@@ -399,7 +637,8 @@ def shots(out):
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "serve":
-        serve(int(sys.argv[2]) if len(sys.argv) > 2 else 8793, sys.argv[3] if len(sys.argv) > 3 else None)
+        serve(int(sys.argv[2]) if len(sys.argv) > 2 else 8793, sys.argv[3] if len(sys.argv) > 3 else None,
+              *sys.argv[4:5])
     elif cmd == "shots":
         shots(sys.argv[2] if len(sys.argv) > 2 else os.path.join(REPO, "media"))
     else:

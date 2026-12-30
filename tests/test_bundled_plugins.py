@@ -32,7 +32,7 @@ class Bundled(unittest.TestCase):
         self.h.setUp()
         # the model voice control hears with is on this machine, whatever machine the tests run on (modules/voice/control.py)
         from modules.voice import control, install
-        for there in (mock.patch.object(control, "ready", return_value=True), mock.patch.object(control, "here", return_value=True),
+        for there in (mock.patch.object(control, "named", return_value="voice.json"),
                       mock.patch.object(install, "has_ffmpeg", return_value=True)):
             there.start()
             self.addCleanup(there.stop)
@@ -96,11 +96,11 @@ class Bundled(unittest.TestCase):
     def test_voice_control_is_off_until_turned_on_and_starts_nothing(self):
         # raw yet: a hub that has not turned it on has no trace of it on the page, and the server starts no conversation for it
         from modules.voice import talk
-        from modules.voice import transcribe as voice
+        from modules.web import divemodel
         self.h.seed()
         row = lambda: next(p for p in self.snap()["plugins"] if p["name"] == "dive")  # noqa: E731
         start = lambda **kw: self.h.req("POST", "/api/dive/start", {"v": 6, **kw})  # noqa: E731
-        with mock.patch.object(talk, "Talk") as decides, mock.patch.object(voice, "enabled", return_value=True):
+        with mock.patch.object(talk, "Talk") as decides, mock.patch.object(divemodel, "hears", return_value=True):
             def off():
                 self.assertTrue(row()["disabled"])
                 self.assertNotIn("dive", [e["name"] for e in self.snap()["extensions"]])
@@ -128,9 +128,9 @@ class Bundled(unittest.TestCase):
             self.assertEqual(decides.call_count, 0)
 
     @cut.needs("listen")
-    def test_voice_control_hears_with_a_model_of_its_own_whatever_the_dictation_has(self):
-        # the owner's word, 2026-12-29: one model on every hub, nothing to set up. Neither a recognition command, nor the
-        # cloud row, nor the dictation's model has a say in what voice control hears with - nor does a hub with no dictation
+    def test_voice_control_hears_with_the_voices_model_and_the_plate_brings_it_where_there_is_none(self):
+        # the owner's word, 2026-12-30: one model for the dictation and for voice control (that of 2026-12-29, one of its own on
+        # every hub, held for a day). A hub with none is offered the recommended one
         from core import catalog
         from modules.setup import job
         from modules.voice import control, install, talk
@@ -146,20 +146,19 @@ class Bundled(unittest.TestCase):
         start = lambda: (lambda code, out: (code, json.loads(out)))(*self.h.req("POST", "/api/dive/start", {"v": 6}))  # noqa: E731
         model = lambda: json.loads(self.h.req("GET", "/api/dive/model")[1])  # noqa: E731
         act = lambda **body: json.loads(self.h.req("POST", "/api/dive/model", body)[1])  # noqa: E731
-        install.mark_off(state)   # the person has turned the dictation off themselves: it stays off, whatever the voice downloads
         with mock.patch.object(voice, "enabled", return_value=False), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)) as decides, \
-                mock.patch.dict(os.environ, {"VOICE_CMD": "no-such-recognizer {wav}"}), mock.patch.object(voice, "transcribe", return_value="open maps") as made:
-            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 6, "head": "sonnet"})   # no dictation: it starts all the same
+                mock.patch.object(voice, "transcribe", return_value="open maps") as made:
+            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 6, "head": "sonnet"})   # the dictation is turned off, its model is here: it starts all the same
             # the model is not on this machine: the plate offers it with what would come, and nothing is downloaded until
             # the person says so - not at the hub's start, not by a look at the page, not by a press on the microphone
             offer = mock.patch.object(install, "offer", return_value={"get": 764_000_000})
-            with mock.patch.object(control, "ready", return_value=False), offer as offered:
+            with mock.patch.object(control, "named", return_value=None), offer as offered:
                 self.assertEqual(model(), {"state": "offer", "size": 764_000_000})
                 self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": False, "why": "model", "model": {"state": "offer", "size": 764_000_000}})
                 self.assertEqual((start(), asked, decides.call_count), ((409, {"error": "model", "why": "model"}), [], 0))
-                self.assertEqual((act(get=True), asked), ({"state": "running"}, [("voice_control", "en")]))   # its process has not written a word yet
+                self.assertEqual((act(get=True), asked), ({"state": "running"}, [("voice", "en")]))   # its process has not written a word yet
                 os.makedirs(job.folder(state), exist_ok=True)   # the step's process writes how it goes there
-                says = lambda step="voice_control", **st: catalog.write_private(job.status_path(state, step), {"step": step, "started": time.time(), **st})  # noqa: E731
+                says = lambda step="voice", **st: catalog.write_private(job.status_path(state, step), {"step": step, "started": time.time(), **st})  # noqa: E731
                 says(state="running", pid=os.getpid(), progress=[100, 740])
                 self.assertEqual(model(), {"state": "running", "done": 100, "total": 740})
                 self.assertEqual((act(get=True)["state"], len(asked)), ("running", 1))   # a second press while it comes: the same download
@@ -167,7 +166,7 @@ class Bundled(unittest.TestCase):
                 self.assertEqual(model(), {"state": "running", "done": 740, "total": 740, "phase": "check"})
                 self.assertEqual(act(cancel=True), {"state": "running", "done": 740, "total": 740, "phase": "check", "stopping": True})
                 says(state="cancelled")   # the step has heard it: the plate is back at its offer
-                os.remove(os.path.join(job.folder(state), "voice_control.cancel"))
+                os.remove(os.path.join(job.folder(state), "voice.cancel"))
                 self.assertEqual(model(), {"state": "offer", "size": 764_000_000})
                 self.assertEqual((act(get=True), len(asked)), ({"state": "running"}, 2))
                 for why, said in (("space", "space"), ("network", "network"), ("broken", "broken"), ("http", "http"), ("checksum", "checksum"), ("check", "check"),
@@ -175,15 +174,7 @@ class Bundled(unittest.TestCase):
                     says(state="failed", why=why, need=900_000_000 if why == "space" else None)
                     self.assertEqual(model(), {"state": "failed", "why": said, **({"need": 900_000_000} if why == "space" else {})}, why)
                 self.assertEqual((act(get=True), len(asked)), ({"state": "running"}, 3))   # "again" asks for it anew, and what the earlier one left is not its word
-                # the dictation's own download: of the same model it is this one, with its numbers; of another model - somebody else's
                 says(state="cancelled")
-                says("voice", state="running", pid=os.getpid(), model="parakeet-ultra", progress=[5, 740])
-                self.assertEqual(model(), {"state": "running", "done": 5, "total": 740})
-                says("voice", state="running", pid=os.getpid(), model="whisper-small", progress=[5, 270])
-                self.assertEqual(model(), {"state": "running", "other": True})
-                self.assertEqual(act(cancel=True), {"state": "running", "other": True})   # nothing of it is cancelled from here
-                self.assertFalse(os.path.exists(os.path.join(job.folder(state), "voice.cancel")))
-                says("voice", state="done")
                 # a machine the engine has no build for, a hub with no ffmpeg and none to download: nothing to offer, said in words
                 for why in ("platform", "ffmpeg"):
                     offered.return_value = {"why": why}
@@ -201,12 +192,12 @@ class Bundled(unittest.TestCase):
                     break
                 time.sleep(0.02)
             self.assertEqual([(e["k"], e["text"]) for e in got], [("said", "open maps")])
-            # by its own record, as one talk; who else could recognize is not asked
+            # as one talk
             self.assertEqual(made.call_args.kwargs["by"], [("local", control.argv(state))])
-            self.assertEqual(control.argv(state)[-3:], ["--record", "voice-control.json", "--whole"])
+            self.assertEqual(control.argv(state)[-3:], ["--record", "voice.json", "--whole"])
             # its files are gone in the middle of a talk: nothing hears any more, and the talk is over with that reason
             air = diveweb._airs[run]
-            with mock.patch.object(control, "ready", return_value=False):
+            with mock.patch.object(control, "named", return_value=None):
                 for n, loud in ((4, True), (5, False)):
                     self.h.req("POST", "/api/dive/sound", {"run": run, "n": n, "pcm": piece(loud), "speaking": loud, "still": 0 if loud else 250})
                 for _ in range(150):
@@ -216,23 +207,18 @@ class Bundled(unittest.TestCase):
             self.assertEqual((air.over, run in diveweb._talks), ("model", False))
 
     @cut.needs("listen")
-    def test_the_plates_download_turns_the_dictation_on_only_where_it_was_never_set_up(self):
-        # one download, and the microphone of the fields works too; a dictation the person has their way is not touched
+    def test_the_plates_download_is_the_voices_own_and_a_turn_off_frees_what_voice_control_alone_kept(self):
+        # one download, and the microphone of the fields works too - also where "Turn off" was pressed in Settings once
         from modules.setup.setup import Setup
         from modules.voice import control, install
-        from modules.voice import transcribe as voice
         self.h.seed()
         self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
         state, asked = self.h.web.state_dir, []
         self.h.web._setup = Setup(state, self.h.web.config, spawn=lambda argv, env: asked.append(argv[3]), app=False)
-        get = lambda: json.loads(self.h.req("POST", "/api/dive/model", {"get": True})[1])["state"]  # noqa: E731
-        with mock.patch.object(control, "ready", return_value=False), mock.patch.object(install, "offer", return_value={"get": 1}):
-            self.assertEqual((get(), asked), ("running", ["voice"]))   # the dictation's own step: its recommended model is the voice's
-            install.mark_off(state)   # "Turn off" was pressed here once
-            self.assertEqual((get(), asked), ("running", ["voice", "voice_control"]))
-            install.clear_off(state)
-            with mock.patch.object(voice, "enabled", return_value=True):   # a command, the cloud row, another model
-                self.assertEqual((get(), asked[2:]), ("running", ["voice_control"]))
+        install.mark_off(state)
+        with mock.patch.object(control, "named", return_value=None), mock.patch.object(install, "offer", return_value={"get": 1}):
+            got = json.loads(self.h.req("POST", "/api/dive/model", {"get": True})[1])["state"]
+        self.assertEqual((got, asked, install.off_marked(state)), ("running", ["voice"], False))
         # voice control is turned off: the files only its record named go - with a dictation that has no model nothing else would take them
         with mock.patch.object(install, "clear") as cleared:
             self.assertEqual(self.h.req("POST", "/api/plugins/toggle", {"name": "flow", "enabled": False})[0], 200)
@@ -247,21 +233,20 @@ class Bundled(unittest.TestCase):
             self.assertEqual(cleared.call_args.args, (state,))
 
     @cut.needs("listen")
-    def test_in_a_language_its_model_does_not_know_voice_control_hears_with_the_hubs_dictation(self):
-        from modules.voice import talk
+    def test_voice_control_hears_with_the_persons_own_command(self):
+        from modules.voice import control, talk
         from modules.voice import transcribe as voice
         from modules.web import divemodel, diveweb
         self.h.seed()
         self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
         self.addCleanup(diveweb._quiet)
-        other = mock.patch.object(divemodel, "own", return_value=False)
-        other.start()
-        self.addCleanup(other.stop)
         from modules.setup.setup import Setup
         asked = []
         self.h.web._setup = Setup(self.h.web.state_dir, self.h.web.config, spawn=lambda argv, env: asked.append(argv[-1]), app=False)
-        with mock.patch.object(voice, "enabled", return_value=False), mock.patch.object(voice, "set_up", return_value=False), \
-                mock.patch.object(talk, "Talk") as decides:
+        nothing = mock.patch.object(control, "named", return_value=None)
+        nothing.start()
+        self.addCleanup(nothing.stop)
+        with mock.patch.object(talk, "Talk") as decides:
             # no dictation: nothing hears. The plate offers the model the dictation would get, and that turns the dictation on
             can = json.loads(self.h.req("GET", "/api/dive")[1])
             self.assertEqual((can["ok"], can["why"], can["model"]["state"], can["model"]["size"] > 100_000_000), (False, "model", "offer", True))
@@ -281,8 +266,7 @@ class Bundled(unittest.TestCase):
                     break
                 time.sleep(0.02)
             return got
-        # (what the dictation has, turned off or not: tests/test_voiceweb.py)
-        with mock.patch.object(voice, "set_up", return_value=True) as dictation, mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
+        with mock.patch.object(divemodel, "who", return_value="cmd") as command, mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
                 mock.patch.object(voice, "transcribe", return_value="open maps") as made:
             run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 6})[1])["run"]
             self.assertEqual([sound(run, n, True) for n in (0, 2, 1)], [(200, {"ok": True})] * 3)   # the pieces are put in their order
@@ -290,7 +274,7 @@ class Bundled(unittest.TestCase):
             self.assertEqual([(e["k"], e["text"]) for e in said(run, 1)], [("said", "open maps")])
             raw, cfg = made.call_args.args
             self.assertEqual((raw[:4], len(raw) > 3 * 8000, made.call_args.kwargs["suffix"], made.call_args.kwargs["state"]), (b"RIFF", True, ".wav", self.h.web.state_dir))
-            self.assertEqual(cfg, self.h.web.config())   # the recognition is the one the dictation has: nothing of its own is chosen
+            self.assertEqual(cfg, self.h.web.config())   # the recognition is the one the dictation has
             self.assertIs(made.call_args.kwargs["whole"], True)   # heard as one talk: a built-in model does not cut it at the pauses
             made.side_effect = voice.VoiceError("recognition rc=1")
             self.assertEqual([sound(run, 4, True)[0], sound(run, 5, False)[0]], [200, 200])
@@ -305,7 +289,7 @@ class Bundled(unittest.TestCase):
             self.assertEqual((sound(run, 9, False, last=True)[0], diveweb._streams[run].awaited, diveweb._streams[run].late), (200, 10, {}))
             self.assertEqual((sound(run, 8, False)[0], diveweb._streams[run].late), (200, {}))   # late for its place: dropped
             air, calls = diveweb._airs[run], made.call_count
-            dictation.return_value = False
+            command.return_value = "local"   # the command is gone, and there is no model here
             self.assertEqual([sound(run, 10, True)[0], sound(run, 11, False)[0]], [200, 200])
             for _ in range(150):
                 if air.over:

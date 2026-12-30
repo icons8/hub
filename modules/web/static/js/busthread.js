@@ -15,6 +15,9 @@ const hubName = (contact) => {
   return (c && (c.alias || c.label)) || contact;
 };
 
+// who wrote the words of another hub (an in row's `hubbus`): the hub, and its agent when it named one
+export const hubAuthor = (hb) => (hb.agent ? `${hubName(hb.contact)}, ${hb.agent}` : hubName(hb.contact));
+
 export const joinBus = (list) => joinLetters(list, S.snap.letters);
 
 // what became of the words, said instead of "waiting for a reply" when no answer can come yet
@@ -57,7 +60,7 @@ export function busRow(it, words) {
   }
   if (answer) {
     const by = el("div", "hubth-by");
-    by.append(el("b", null, answer.hubbus.agent ? `${name}, ${answer.hubbus.agent}` : name), el("span", null, ", "), stamp(answer.ts));
+    by.append(el("b", null, hubAuthor(answer.hubbus)), el("span", null, ", "), stamp(answer.ts));
     th.append(message("in", by, words(answer.hubbus.body, "bi" + answer.id)));
     // what the session itself got (the frame, the markers) — for the one who wants to see it, folded
     const svc = el("div", "hubth-svc");

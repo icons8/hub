@@ -5,7 +5,7 @@ instead of a command each (modules/voice/control.argv), which loaded the model a
 The text is the command's own: the same record, detector, model and pieces. This is control, not a draft: no pass is
 skipped and none is put off for being slow. It waits for `voice.lock` as the command does, for as long as somebody waits for
 the text, and leaves it free between two passes for a moment longer than others look at it (REST), so a dictation during
-the talk gets its turn after one pass. Of the processor it has the first share (platforms: go_first): many programs work on a hub's
+the talk gets its turn after one pass. Of the processor it has the first share (held.go_first): many programs work on a hub's
 machine at once, and a phrase said aloud is waited for.
 
 The process starts with the talk, so the first words do not wait for the model, and ends with it: Warm.stop, the end of the
@@ -25,8 +25,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 if __name__ == "__main__":
     sys.path.insert(0, REPO)
 
-import platforms  # noqa: E402 — the path above
-from modules.voice import held, stream  # noqa: E402
+from modules.voice import held, stream  # noqa: E402 — the path above
 
 REST = 0.1       # s the lock stays free after a pass: whoever waits for it looks every 0.05 s (platforms: exclusive)
 LATE = 2 / 3     # of the time a request has: no answer by then - the process is stopped, and the command has the rest of it
@@ -44,18 +43,6 @@ def stop_all():
 
 
 class _Ears(held.Held):
-    def __init__(self, state, record):
-        super().__init__(__file__, state, "--record", record)
-        # a phrase is waited for: before the tests and builds of the sessions. In a thread - the system's answer holds nobody
-        # up, and with a refusal it hears as it did
-        threading.Thread(target=self._first, daemon=True).start()
-
-    def _first(self):
-        try:
-            platforms.current.go_first(self._p.pid)
-        except Exception as e:  # noqa: BLE001 — whatever the system says to it
-            print(f"voice control: no priority: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
-
     waited = 0    # the request that had to wait for the lock another recording had
     left = 0      # the last request given up: its pass may go on still
 
@@ -98,13 +85,16 @@ class _Ears(held.Held):
 class Warm:
     """The model of one talk."""
 
-    def __init__(self, state, record):
+    def __init__(self, state, record, idle=False):
+        """record - a function: the name of the record of the model that hears now, None - there is none (the person may
+        choose another in the middle of the talk). idle - somebody else hears for now: the model comes when it is asked."""
         self._state, self._record = state, record
         self._lock = threading.Lock()
         self._ears, self._failed, self._over = None, 0, False
         self._again = 0.0   # the moment a process may be started again
         _all.add(self)
-        self._ready()
+        if not idle:
+            self._ready()
 
     def hear(self, pcm, cancel, until):
         """The sound -> its text, None - the command is to make it out. until - the moment of time.monotonic() its text is
@@ -134,6 +124,13 @@ class Warm:
                 self.release()
         return got
 
+    def wake(self):
+        """The model is about to be asked: its load begins now."""
+        try:
+            self._ready()
+        except stream.Cancelled:   # the talk has ended meanwhile
+            pass
+
     def stop(self):
         self._over = True
         self.release()
@@ -152,10 +149,16 @@ class Warm:
                 raise stream.Cancelled
             if time.monotonic() < self._again:
                 return None
+            record = self._record()
+            if self._ears and self._ears.record != record:
+                self._ears.stop("changed")
             if self._ears is None or self._ears.off:
                 self._ears = None
+                if record is None:
+                    return None
                 try:
-                    self._ears = _Ears(self._state, self._record)
+                    self._ears = _Ears(__file__, self._state, "--record", record)
+                    self._ears.record = record
                 except OSError as e:
                     print(f"voice control: the model's process did not start: {e}", file=sys.stderr, flush=True)
             return self._ears

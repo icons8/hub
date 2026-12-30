@@ -76,10 +76,11 @@ class Heard(unittest.TestCase):
         self.addCleanup(platforms.current.rmtree, self.state)
         self.cfg = {}
         self.web = types.SimpleNamespace(state_dir=self.state, config=lambda: self.cfg)
-        self.enterContext(mock.patch.object(install, "engine_pin", return_value={"version": "1"}))   # a machine the engine has a build for
+        os.makedirs(local.runtime(self.state), exist_ok=True)
+        self.enterContext(mock.patch.object(local, "installed", return_value={"model": local.WHOLE[0]}))   # what hears takes a request as one
 
     def test_a_hub_gets_the_lead_of_its_language_with_no_file_of_its_owner(self):
-        self.cfg = {"voice": {"cmd": "hear {wav}"}}   # what hears where voice control's own model does not know the language
+        self.cfg = {"voice": {"cmd": "hear {wav}"}}   # the person's own command: it does too
         for code in ("en", "pt-BR", "zh-CN"):
             with mock.patch.object(i18n, "current", return_value=code):
                 self.assertEqual(diveweb._lead(self.web), leads.built(install.base(code), i18n.tr(code, leads.KEY)))
@@ -94,19 +95,16 @@ class Heard(unittest.TestCase):
 
     def test_a_model_that_cuts_a_request_at_its_pauses_gets_no_lead(self):
         # it hears the new words apart from the lead, so it writes the same with it and without it - only later
-        from modules.voice import transcribe
-        own = [("local", ["hear"])]
-        with mock.patch.object(i18n, "current", return_value="ko"), mock.patch.object(transcribe, "recognizers", return_value=own) as who:
+        with mock.patch.object(i18n, "current", return_value="ko"), mock.patch.object(install, "cloud_on", return_value=False) as cloud:
             with mock.patch.object(local, "installed", return_value={"model": "one-that-cuts"}):
                 self.assertIsNone(diveweb._lead(self.web))
             with mock.patch.object(local, "installed", return_value={"model": local.WHOLE[0]}):
                 self.assertIsNotNone(diveweb._lead(self.web))
-            who.return_value = [("cloud", ["hear"]), *own]   # the cloud row hears it as it is
+            cloud.return_value = True   # the cloud row hears it as it is
             with mock.patch.object(local, "installed", return_value={"model": "one-that-cuts"}):
                 self.assertIsNotNone(diveweb._lead(self.web))
 
     def test_the_owners_own_file_comes_first_and_one_that_does_not_fit_is_not_taken(self):
-        os.makedirs(local.runtime(self.state))
         base = os.path.join(local.runtime(self.state), "voice-lead-en")
         with wave.open(base + ".wav", "wb") as f:
             f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(bytes(stream.RATE * 2 * 2))

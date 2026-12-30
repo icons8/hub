@@ -54,14 +54,32 @@ class Hands(D.Dive):
         self.assertEqual(got[4], ["switch Large pictures: it is so already, nothing was pressed"])
         self.assertEqual(got[5], [True])
 
-    def test_what_is_dangerous_is_not_done_and_the_light_shows_it(self):
-        # a switch of a setting that opens the hub: refused, it stands as it stood; a plugin's switch goes
+    def test_any_switch_of_settings_is_switched_the_ones_that_open_the_hub_too(self):
         box = "[...document.querySelectorAll('input[type=checkbox]')].find((n) => /ask me/i.test(n.closest('label')?.textContent || ''))"
-        got = self.does("#/settings/general", {"eval": f"(window.box = {box}, window.was = box.checked, [!!box])"}, *self.after("allow all", "press " + "Don't ask me"), {"eval": f"[wrote.length, box.checked === was, {NOTE}, !!{AIM}]"},
+        got = self.does("#/settings/general", {"eval": f"(window.box = {box}, window.was = box.checked, [!!box])"}, *self.after("allow all", "press " + "Don't ask me"), {"eval": f"[wrote.length, wrote[0]?.[0], wrote[0]?.[1].key, box.checked === was, {NOTE}]"}, js("wrote.length = 0"),
                         js("location.hash = '#/settings/plugins'"), {"sleep": 1500}, *self.after("no Flow", "switch flow | off"), {"eval": "[wrote]"})
         self.assertEqual(got[0], [True])
-        self.assertEqual(got[1], [0, True, "Only your own press can do this|", True])
+        self.assertEqual(got[1], [1, "/api/settings/set", "permissions.auto_allow", False, "Pressed \u201cDon't ask me \u201cAllow?\u201d\u201d|"])
         self.assertEqual(got[2], [[["/api/plugins/toggle", {"name": "flow", "enabled": False}]]])
+
+    # the row "Voice" of Settings -> Modules, with two models to choose and one to download
+    VOICE = js("""(window.f1 = window.fetch, window.chose = '', window.fetch = (u, o) => {
+      const p = new URL(u?.url || u, location.href).pathname, m = (id, name, more) => ({ id, name, size: 6e8, here: true, ...more });
+      if (p !== '/api/voice/local') return f1(u, o);
+      if (o?.method === 'POST') { const b = JSON.parse(o.body); wrote.push([p, b]); chose = b.model || chose; }
+      return Promise.resolve(new Response(JSON.stringify({ on: true, keeps: true, model: chose || 'a', name: 'Alpha', models: [m('a', 'Alpha'), m('b', 'Beta'), m('c', 'Gamma', { here: false }), m('cloud', 'ChatGPT', { cloud: true, act: null })] }), { status: 200 })); })""")
+
+    def test_of_several_choose_the_one_of_the_named_row_is_pressed_and_a_bare_one_is_asked_about(self):
+        # "let us take GPT": the model wrote the bare caption, and there were as many of them as models
+        got = self.does("#/settings/theme", self.VOICE, js("location.hash = '#/settings/modules'"), {"until": "document.querySelectorAll('.voice-list .btn').length > 2", "ms": 15000}, js("document.querySelector('.mod-voice').open = true"), {"sleep": 400},
+                        {"eval": "[D.screen.rows().flat(3).join(' ').match(/(Select|Install) \\/ (Beta|Gamma|ChatGPT)/g)]"},
+                        js("(phrase('take GPT'), window.n1 = asked.length, line('press Select'))"), {"until": "asked.length > n1", "ms": 4000}, {"eval": "[wrote.length, sees.did]"},
+                        js("line('press Select / ChatGPT')"), {"until": "wrote.length", "ms": 4000}, {"sleep": 600}, {"eval": f"[wrote, {NOTE}]"},
+                        js("(wrote.length = 0, phrase('no, Beta'), line('choose Voice model | Beta'))"), {"until": "wrote.length", "ms": 4000}, {"eval": "[wrote]"})
+        self.assertEqual(got[0], [["Select / Beta", "Select / ChatGPT", "Install / Gamma"]])
+        self.assertEqual(got[1], [0, ["press Select: several fit it: Select / Beta; Select / ChatGPT. Name one of them"]])
+        self.assertEqual(got[2], [[["/api/voice/local", {"on": True, "model": "cloud"}]], "Pressed \u201cSelect / ChatGPT\u201d|"])
+        self.assertEqual(got[3], [[["/api/voice/local", {"on": True, "model": "b"}]]])
 
     def test_groups_of_the_list_fold_and_a_row_has_its_menu(self):
         head = "[...document.querySelectorAll('#list .sgroup-h')].find((n) => n.getClientRects().length)"

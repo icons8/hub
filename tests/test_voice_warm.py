@@ -39,13 +39,12 @@ class Warm(unittest.TestCase):
 
     def setUp(self):
         tvd.Draft.setUp(self)
-        os.replace(os.path.join(local.runtime(self.state), local.RECORD), os.path.join(local.runtime(self.state), control.RECORD))
 
     def lay(self, **kw):
         tvd.Draft.lay(self, **{"model": control.MODEL, "file": "p.gguf", **kw})
 
     def warm(self):
-        held = warm.Warm(self.state, control.RECORD)
+        held = warm.Warm(self.state, lambda: control.named(self.state))
         self.addCleanup(held.stop)
         return held
 
@@ -63,11 +62,11 @@ class Warm(unittest.TestCase):
         threading.Thread(target=ask, daemon=True).start()
         return got
 
-    def web(self):
+    def web(self, **voice):
         """A talk of the page's server with the real way of its sound; the model of the talk is all it has."""
         ffmpeg = script(os.path.join(self.at, "ffmpeg"), "import shutil, sys\nshutil.copyfile(sys.argv[sys.argv.index('-i') + 1], sys.argv[-1])\n")
-        web = Web(self.state, {"voice": {"ffmpeg": ffmpeg}})
-        for p in (mock.patch.object(control, "here", lambda lang: True), mock.patch.dict(diveweb._langs, r="en"),
+        web = Web(self.state, {"voice": {"ffmpeg": ffmpeg, **voice}})
+        for p in (mock.patch.dict(diveweb._langs, r="en"),
                   mock.patch.dict(diveweb._talks, r=mock.Mock(over=False)), mock.patch.dict(getattr(diveweb, "_warm", {}))):
             p.start()
             self.addCleanup(p.stop)
@@ -99,9 +98,11 @@ class Warm(unittest.TestCase):
         self.assertEqual(held.hear(bytes(32000), threading.Event(), time.monotonic() + 60), "")
         self.assertEqual(self.ran(), 0)
 
-    def test_what_the_dictation_has_is_not_held(self):
-        with mock.patch.object(control, "here", lambda lang: False):
-            self.assertIsNone(divemodel.hold(Web(self.state, {}), "ja"))
+    def test_with_no_model_here_nothing_is_held(self):
+        os.remove(os.path.join(local.runtime(self.state), local.RECORD))
+        held = divemodel.hold(Web(self.state, {}), "ja")
+        self.addCleanup(held.stop)
+        self.assertEqual((held._ears, self.hear(held)), (None, None))
 
     def test_it_goes_before_the_other_work_of_the_machine_and_hears_without_that_too(self):
         for says in ({"return_value": True}, {"return_value": False}, {"side_effect": RuntimeError("no such call")}):
@@ -211,7 +212,6 @@ class Warm(unittest.TestCase):
         self.hear(held)
         first = held._ears
         self.lay(file="q.gguf")
-        os.replace(os.path.join(local.runtime(self.state), local.RECORD), os.path.join(local.runtime(self.state), control.RECORD))
         self.assertIsNone(self.hear(held))
         self.assertEqual((first.off, self.ran()), ("changed", 1))
         self.assertEqual(self.hear(held), "w1")
@@ -300,7 +300,7 @@ class Warm(unittest.TestCase):
 
     def test_a_server_that_was_killed_leaves_no_process(self):
         code = ("import sys, threading, time\nsys.path.insert(0, sys.argv[1])\nfrom modules.voice import warm\n"
-                "w = warm.Warm(sys.argv[2], 'voice-control.json')\nw.hear(b'\\0\\x10' * 16000, threading.Event(), time.monotonic() + 60)\n"
+                "w = warm.Warm(sys.argv[2], lambda: 'voice.json')\nw.hear(b'\\0\\x10' * 16000, threading.Event(), time.monotonic() + 60)\n"
                 "print(w._ears._p.pid, flush=True)\ntime.sleep(600)\n")
         p = subprocess.Popen([sys.executable, "-c", code, REPO, self.state], stdout=subprocess.PIPE)
         self.addCleanup(p.stdout.close)
