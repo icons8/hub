@@ -2137,7 +2137,7 @@ class PageInChrome(test_web.WebTest):
         patch = ("(() => { const {S, render} = window.__m; const ids = S.snap.timelines.a.filter((i) => i.kind === 'in').map((i) => i.id); "
                  "ids.forEach((id) => { S.snap.messages[id] = {...S.snap.messages[id], state: 'queued', injectable: true, urgency: 0.7}; }); "
                  "S.snap.sessions.find((x) => x.name === 'a').state = 'busy'; render(); window.__ids = ids; return ids.length; })()")
-        rows = ("JSON.stringify([...document.querySelectorAll('.strip-row')].map((r) => [...r.querySelectorAll('button')].map((b) => b.textContent).join(',')))")
+        rows = ("JSON.stringify([...document.querySelectorAll('.strip-row:not(.strip-more)')].map((r) => [...r.querySelectorAll('button')].map((b) => b.textContent).join(',')))")
         click = lambda label: ("(() => { [...document.querySelectorAll('.strip-row button')].find((b) => b.textContent === '%s').click(); return 1; })()" % label)
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "in queue 3"}, {"eval": self.PREP}, {"sleep": 400},
                         {"eval": patch}, {"sleep": 300}, {"eval": rows}, {"eval": "document.querySelectorAll('.strip-urg').length"},

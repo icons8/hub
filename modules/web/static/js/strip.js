@@ -14,6 +14,7 @@ import { needsOwner } from "./sidebar.js";
 import { isFolded, foldable, foldToggle, openAsks, shownAsk, showAsk } from "./askfold.js";
 import { memberOf } from "./who.js";
 import { authorOf, lineOf, wordsOf } from "./queuewords.js";
+import { allSend, allSig } from "./queueall.js";
 import { engineLabel, mainEngine, offActions } from "./engines.js";
 
 const FAILED_FOR = 6 * 3600;   // undelivered older than six hours does not belong in the strip: it is history, not a task
@@ -247,16 +248,16 @@ function queueRows(s, queued, head = HEAD_QUEUE) {
   const key = head === HEAD_QUEUE ? s.name : `${s.name}\n${head}`;
   const open = openQueue.has(key), n = queued.length, sig = queued.map((x) => x.id + stateOf(x).state + (x.hubbus ? authorOf(x) : "") + (cancels.get(x.id) ? "c" + !!cancels.get(x.id).failed : "")
     + (s.state === "busy" ? (stateOf(x).urgency ?? "") + stateOf(x).injectable : "")).join();
-  const fyi = head === HEAD_FYI;
+  const fyi = head === HEAD_FYI, now = fyi ? [] : queued.filter((x) => stateOf(x).injectable && !cancels.has(x.id));
   const hold = fyi ? "" : holdOf(s, queued), hint = hold || undefined;
-  const base = `q${head}${sig}|${s.state}|${open}|${hold}` + (fyi ? `|${fyiSent.has(s.name)}` : "");
+  const base = `q${head}${sig}|${s.state}|${open}|${hold}` + (fyi ? `|${fyiSent.has(s.name)}` : allSig(s, now));
   if (phone()) {
     // on a phone the queue must not cover the feed: one row "In queue · N ▸" that expands in place when tapped; the
     // "FYI" one carries its "Send now"
     const sum = { sig: base + "p", make: () => {
       const r = el("div", "strip-row strip-sum");
       r.dataset.k = "queue";
-      r.append(toggle(key, head, open, n > 1 ? n : 0), ...(fyi ? fyiSend(s, queued) : []));
+      r.append(toggle(key, head, open, n > 1 ? n : 0), ...(fyi ? fyiSend(s, queued) : allSend(s, now, (id) => cancels.has(id))));
       return r;
     } };
     const top = hold ? [sum, { sig: base + "h", make: () => holdRow("", hold) }] : [sum];
@@ -265,8 +266,15 @@ function queueRows(s, queued, head = HEAD_QUEUE) {
   const shown = open ? queued : queued.slice(0, SHOWN_QUEUE);
   const out = shown.map((it, i) => ({ sig: base + i, make: () => queueRow(s, it, i === 0 && !hold, n, queued, hint) }));
   if (hold) out.unshift({ sig: base + "h", make: () => holdRow(HEAD_QUEUE + (n > 1 ? ` ${n}` : ""), hold) });   // the heading goes to it
-  if (n > SHOWN_QUEUE) {
-    out.push({ sig: base + "more", make: () => { const r = el("div", "strip-row strip-more"); r.dataset.k = "queue"; r.append(toggle(key, open ? t("web.strip.collapse") : t("web.strip.more", { count: n - SHOWN_QUEUE }), open)); return r; } });
+  // the last line: the disclosure of a long queue and "Send all" (js/queueall.js)
+  if (n > SHOWN_QUEUE || allSig(s, now)) {
+    out.push({ sig: base + "more", make: () => {
+      const r = el("div", "strip-row strip-more");
+      r.dataset.k = "queue";
+      if (n > SHOWN_QUEUE) r.append(toggle(key, open ? t("web.strip.collapse") : t("web.strip.more", { count: n - SHOWN_QUEUE }), open));
+      r.append(...allSend(s, now, (id) => cancels.has(id)));
+      return r;
+    } });
   }
   return out;
 }

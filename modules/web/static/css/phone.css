@@ -5,9 +5,9 @@
   /* a finger's 44 px around a button drawn smaller: the look stays, a tap beside it counts. :where() — a button that already
      has a place, a knob or an arrow of its own there keeps it (their rules win; those with a drawn ::after are left out) */
   :where(html.in-app :is(.btn, .tl-x, .sched-pick-x, .askbox-btn, .askbox-pick, .flib-ib):not(.menu-btn, .module-toggle, .round, .clean-now,
-    .strip-fyi-send, .bus-head > *, .plugin-actions > *, .head.two-rows > *)) { position: relative; }
+    .strip-fyi-send, .strip-all, .bus-head > *, .plugin-actions > *, .head.two-rows > *)) { position: relative; }
   :where(html.in-app :is(.btn, .tl-x, .sched-pick-x, .askbox-btn, .askbox-pick, .flib-ib):not(.menu-btn, .module-toggle, .round, .clean-now,
-    .strip-fyi-send, .bus-head > *, .plugin-actions > *, .head.two-rows > *))::after { content: ""; position: absolute; inset-block: min(0px, calc((100% - 44px) / 2)); inset-inline: min(0px, calc((100% - 44px) / 2)); }
+    .strip-fyi-send, .strip-all, .bus-head > *, .plugin-actions > *, .head.two-rows > *))::after { content: ""; position: absolute; inset-block: min(0px, calc((100% - 44px) / 2)); inset-inline: min(0px, calc((100% - 44px) / 2)); }
 
   /* the window of a secret takes the whole screen: its head stands under the notch, its foot over the home bar */
   html.in-app .sec-dlg-head { padding-top: calc(var(--space-250) + env(safe-area-inset-top, 0px)); }

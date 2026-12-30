@@ -52,6 +52,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   the name of that hub and its agent, with its own first words, where every such line used to begin with the same note of the
   core for the model; a task shows the words of whoever set it, and "maps-1 handed in its task" stands for the core's note
   about an executor. Works after `hub restart web`
+- "Send all" under the queue above the field gives a busy session everything that waits there with one press, folded lines
+  too. It does what "Send now" of each line does: the session reads the messages together, in their order, in the turn it
+  is in. A task, a schedule job and a command wait for a turn of their own and stay. The button is there while two messages
+  or more can go; what did not go is said next to it. Reload the page
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
