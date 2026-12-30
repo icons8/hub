@@ -25088,6 +25088,29 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[7]["until"], got)
         self.assertIn("only an app hub", got[8]["eval"])   # this hub is from git: the core refuses, the line says why
 
+    def test_the_refusal_of_the_return_button_is_shown_after_a_snapshot_came_before_it(self):
+        # a snapshot comes while the request goes ("Putting the released code back…", the button locked), and none after the answer:
+        # the refusal is said and the button opens by themselves
+        self.ev("app.code_modified", None, name="1.2.3-team", count=2, paths=["core/x.py", "bin/hub-up"])
+        hint = "document.querySelector('.app-code .upd-actions .hint')"
+        button = "document.querySelector('[data-act=app-restore]')"
+        hold = ("const f = window.fetch; window.fetch = (u, o) => String(u).endsWith('/api/app/restore')"
+                " ? new Promise((done) => { window.__answer = () => f(u, o).then(done); }) : f(u, o); 1")
+        for theme in ("core:clean", "core:classic"):
+            with self.subTest(theme=theme):
+                self.settle()
+                late = "late-" + theme[5:]
+                got = self.page({"local": {"hub.theme": json.dumps({"id": theme}), "hub.settingsTab": "about"}},
+                                {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                                {"until": f"!!{button}"}, {"eval": hold}, {"eval": f"{button}.click(), 1"},
+                                {"until": f"!!window.__answer && {button}.disabled && {hint}.textContent.includes('Putting')"})
+                self.assertTrue(got[-1]["until"], got)
+                self.ev("session.requested", late, session_id=f"s-{late}", cwd="/w", channel="cli", owner=True)
+                got = self.page({"until": f"document.querySelector('#app').textContent.includes('{late}')", "ms": 10000},
+                                {"eval": f"[{button}.disabled, {hint}.textContent.includes('Putting')]"}, {"eval": "window.__answer(), 1"},
+                                {"until": f"{hint}.textContent.includes('only an app hub') && !{button}.disabled", "ms": 5000})
+                self.assertEqual([got[0]["until"], got[1]["eval"], got[3]["until"]], [True, [True, True], True], got)
+
     def test_a_hub_moved_from_a_clone_names_it_and_returns_to_it_on_a_second_press(self):
         # app spec §8: the core recorded the move (core/appwatch.py app.moved) — the clone, the backup branch and
         # "Return to the clone", which asks once more before it posts; the server refuses (no move record on this hub)
@@ -39605,6 +39628,158 @@ class PluginsButtonsKeepUnderMouse(PageInChrome):
                     self.assertEqual(got[-1]["eval"], [True, True, True, True, 0], got)
 
 
+class AboutButtonsKeepUnderMouse(PageInChrome):
+    """Settings > About with what the walk of test_page_steady has not: a hub check with remarks, own edits of the core, a release
+    to return to. Its buttons and folds stay the same nodes through the hub's snapshots, and still say what the data says now."""
+
+    CHROME_FLAGS = PluginsButtonsKeepUnderMouse.CHROME_FLAGS
+
+    TARGETS = {
+        "check again": ".su-item[data-id=doctor] button",
+        "check for updates": ".about-updates .upd-actions button:last-child",
+        "return the release": ".about-released button",
+        "fix the edits": ".local-edits button[data-act=fix]",
+        "files of the edits": ".local-edits summary",
+        "what is new": ".about .sp-fold > summary",
+    }
+
+    def about_hub(self):
+        class Stub(test_web.ReadySetup):
+            def status(self, local=False, full=True, working=False):
+                items = [{"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None},
+                         {"id": "login", "state": "ok", "via": "own", "job": None},
+                         {"id": "chrome", "state": "ok", "path": "/x/chrome", "job": None},
+                         {"id": "doctor", "state": "warn", "rows": [["warn", "disk", "90% full"]], "ts": 1, "stale": False,
+                          "job": None}]
+                return {"ready": True, "blocking": [], "local": local, "auto": [], "items": items if full else items[:2]}
+        self.web._setup = Stub()
+        self.ev("session.requested", "a", session_id="s-a", cwd=self.state, channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("update.checked", None, result="current", app=True, previous="v9.0.0", version="v9.0.1", channel="cli",
+                owner=True, local_edits={"count": 1, "files": [{"path": "core.py", "st": "M"}]})
+
+    def about_url(self):
+        return f"http://127.0.0.1:{self.port}/#/settings/about"
+
+    def test_the_buttons_of_about_stay_the_same_nodes_across_snapshots(self):
+        # the mouse rests on "Check again" and the focus is on it; the other controls are watched along with it
+        self.about_hub()
+        mouse, every = self.TARGETS["check again"], json.dumps(self.TARGETS)
+        for theme in ("core:clean", "core:classic"):
+            with self.subTest(theme=theme):
+                self.settle()
+                got = self.page({"local": {"hub.theme": json.dumps({"id": theme})}}, {"go": "about:blank"}, {"go": self.about_url()},
+                                {"until": f"Object.values({every}).every((css) => document.querySelector(css))", "ms": 10000},
+                                {"hover": mouse}, {"sleep": 400},   # the hover itself starts one transition; one more is a node drawn anew
+                                {"eval": f"window.__was = Object.entries({every}).map(([name, css]) => [name, css, document.querySelector(css)]);"
+                                         f" document.querySelector({mouse!r}).focus({{ preventScroll: true }}); window.__runs = 0;"
+                                         " document.addEventListener('transitionrun', (e) => {"
+                                         f" if (e.target.closest?.({mouse!r})) window.__runs++; }}, true); 1"})
+                self.assertEqual((got[3]["until"], got[-1].get("eval")), (True, 1), got)
+                for k in range(3):   # each one is seen on the page before the next
+                    name = f"new-{theme[5:]}-{k}"
+                    self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", channel="cli", owner=True)
+                    seen = self.page({"until": f"document.querySelector('#app').textContent.includes('{name}')", "ms": 10000})
+                    self.assertTrue(seen[0]["until"], seen)
+                got = self.page({"sleep": 300}, {"eval": "[window.__was.filter(([, css, n]) => document.querySelector(css) !== n).map(([name]) => name),"
+                                                         f" window.__runs, document.querySelector({mouse!r}).matches(':hover'),"
+                                                         f" document.activeElement === document.querySelector({mouse!r})]"})
+                self.assertEqual(got[-1].get("eval"), [[], 0, True, True], got)   # replaced, transitions, hover, focus
+
+    def test_about_that_stays_on_the_page_shows_what_the_data_says_now(self):
+        doctor = {"id": "doctor", "state": "warn", "rows": [["warn", "disk", "90% full"]], "ts": 1, "stale": False, "job": None}
+        asked, refuse = [], []
+
+        class Stub(test_web.ReadySetup):
+            def status(self, local=False, full=True, working=False):
+                asked.append(full)
+                items = [{"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None},
+                         {"id": "login", "state": "ok", "via": "own", "job": None}]
+                return {"ready": True, "blocking": [], "local": local, "auto": [], "items": items + ([dict(doctor)] if full else [])}
+
+            def run(self, step, lang=None):
+                if refuse:
+                    return 409, {"error": "busy"}
+                doctor.update(state="running", rows=[])
+                return 202, {"ok": True, "step": step}
+
+        def checked(files, report):
+            self.ev("update.checked", None, result="current", app=True, previous="v9.0.0", version="v9.0.1", channel="cli",
+                    owner=True, layer=True, report={"on": report},
+                    local_edits={"count": len(files), "files": [{"path": p, "st": "M"} for p in files]})
+
+        def says(text, css=".about"):
+            return {"until": f"(document.querySelector({css!r})?.textContent || '').includes({text!r})", "ms": 10000}
+
+        def poll():   # the page asks /api/setup again now, not at its next slow round
+            return {"eval": "dispatchEvent(new CustomEvent('hub-update-pressed')), 1"}
+        card, box = ".su-item[data-id=doctor]", "document.querySelector('input[data-act=update-report]')"
+        same = {"eval": "[window.__about === document.querySelector('.about'), window.__new.open, window.__files.open]"}
+        self.about_hub()
+        self.web._setup = Stub()
+        checked(["core.py"], True)
+        self.settle()   # the first snapshot has this check, not the one about_hub stood
+        got = self.page({"local": {"hub.theme": json.dumps({"id": "core:clean"})}}, {"go": "about:blank"},
+                        {"go": self.about_url()}, says("90% full", card), says("core.py"),
+                        {"eval": "window.__about = document.querySelector('.about');"
+                                 " window.__new = [...document.querySelectorAll('.about .sp-fold')].find((d) => d.querySelector('.upd'))"
+                                 " || document.querySelector('.about .sp-fold');"
+                                 " window.__files = document.querySelector('.local-edits details');"
+                                 " window.__new.querySelector('summary').click(); window.__files.querySelector('summary').click(); 1"},
+                        {"eval": box + ".checked"})
+        self.assertEqual(got[-1]["eval"], True, got)
+        # new data: the check, the band about own edits, the switch of the report
+        checked(["core.py", "extra.py"], False)
+        doctor.update(rows=[["warn", "disk", "95% full"]])
+        got = self.page(says("extra.py", ".local-edits"), {"until": f"!{box}.checked", "ms": 10000}, poll(),
+                        says("95% full", card), same)
+        self.assertEqual([s.get("until", True) for s in got], [True] * len(got), got)
+        self.assertEqual(got[-1]["eval"], [True, True, True], got)   # the same section, what was open stays open
+        checked(["core.py", "extra.py"], True)
+        got = self.page({"until": f"{box}.checked", "ms": 10000})
+        self.assertTrue(got[0]["until"], got)
+        # a press locks its button on the page; a check that finds the same builds the same band, and it is open again
+        fix = "document.querySelector('.local-edits button[data-act=fix]')"
+        got = self.page({"eval": f"{fix}.click(), 1"}, {"until": f"{fix}.disabled", "ms": 10000})
+        self.assertTrue(got[-1]["until"], got)
+        self.ev("update.checked", None, ts=time.time() + 30, result="current", app=True, previous="v9.0.0", version="v9.0.1",
+                channel="cli", owner=True, layer=True, report={"on": True},
+                local_edits={"count": 2, "files": [{"path": p, "st": "M"} for p in ("core.py", "extra.py")]})
+        got = self.page({"until": f"!{fix}.disabled", "ms": 10000})
+        self.assertTrue(got[0]["until"], got)
+        # "Check again": the card stays through the run, gets the new result, goes when all is fine and comes back
+        press = {"eval": f"document.querySelector('{card} button').click(), 1"}
+        got = self.page(press, {"until": f"!!document.querySelector('{card} .su-wait')", "ms": 10000})
+        self.assertTrue(got[-1]["until"], got)
+        checked(["core.py", "extra.py", "more.py"], True)   # a snapshot while the check runs
+        got = self.page(says("more.py", ".local-edits"), {"eval": f"!!document.querySelector('{card} .su-wait')"})
+        self.assertEqual((got[0]["until"], got[1]["eval"]), (True, True), got)
+        doctor.update(state="fail", rows=[["fail", "disk", "no space left"]])
+        got = self.page(says("no space left", card), {"eval": f"document.querySelectorAll('{card}').length"})
+        self.assertEqual((got[0]["until"], got[1]["eval"]), (True, 1), got)
+        doctor.update(state="ok", rows=[["ok", "disk", "free"]])
+        got = self.page(poll(), {"until": f"!document.querySelector('{card}')", "ms": 10000})
+        self.assertTrue(got[-1]["until"], got)
+        doctor.update(state="warn", rows=[["warn", "disk", "91% full"]])
+        got = self.page(poll(), says("91% full", card))
+        self.assertTrue(got[-1]["until"], got)
+        refuse.append(True)   # a run that did not start is said under the card
+        got = self.page(press, {"until": "!!document.querySelector('.app-setup .su-err')", "ms": 10000})
+        self.assertTrue(got[-1]["until"], got)
+        # away in a chat: the short status; back: the section has its cards and what changed meanwhile
+        shorts = ("window.__short = 0; const f = window.fetch; window.fetch = (u, o) => f(u, o).then((r) => {"
+                  " if (String(u).endsWith('/api/setup?full=0')) window.__short++; return r; }); location.hash = '#/s/a', 1")
+        got = self.page({"eval": shorts}, {"until": "!document.querySelector('.about')", "ms": 10000}, poll(),
+                        {"until": "window.__short > 0", "ms": 10000})
+        self.assertTrue(got[-1]["until"], got)
+        self.assertFalse(asked[-1], asked)
+        checked(["core.py", "third.py"], True)
+        doctor.update(rows=[["warn", "disk", "99% full"]])
+        got = self.page({"eval": "location.hash = '#/settings/about', 1"}, says("third.py", ".local-edits"), says("99% full", card))
+        self.assertEqual([s.get("until", True) for s in got], [True] * 3, got)
+        self.assertTrue(asked[-1], asked)   # the full list again, now that About is open
+
+
 class InheritedWebTests(unittest.TestCase):
     """A class named whole (`tests.test_web_e2e.PageInChrome`, `...CleanTheme`) loads the tests it inherits from test_web
     too: five of WebTest read snap() of the core's state and were red (KeyError: 'features'), and the tests of PageInChrome
@@ -39646,6 +39821,7 @@ def load_tests(loader, standard, pattern):
     suite.addTests(BoardKeepsCards(n) for n in BoardKeepsCards.__dict__ if n.startswith("test"))
     suite.addTests(HeadNoteStays(n) for n in HeadNoteStays.__dict__ if n.startswith("test"))
     suite.addTests(PluginsButtonsKeepUnderMouse(n) for n in PluginsButtonsKeepUnderMouse.__dict__ if n.startswith("test"))
+    suite.addTests(AboutButtonsKeepUnderMouse(n) for n in AboutButtonsKeepUnderMouse.__dict__ if n.startswith("test"))
     suite.addTests(InheritedWebTests(n) for n in InheritedWebTests.__dict__ if n.startswith("test"))
     return suite
 
