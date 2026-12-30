@@ -212,16 +212,24 @@ def header_only(raw):
     return True
 
 
-def _run(argv, timeout, cancel, deadline, **kw):
+def _begun(argv, first, kw):
+    p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **platforms.current.apart(), **kw)
+    if first:
+        from modules.voice import held
+        held.go_first(p)
+    return p
+
+
+def _run(argv, timeout, cancel, deadline, first=False, **kw):
     """A command in its own process group: on timeout, on cancel (threading.Event) and on deadline
     (time.monotonic) it is stopped as a whole — ffmpeg, the recognition command and its descendants (also without cancel and deadline: the page,
     Telegram — with subprocess.run only the direct process was stopped on timeout, descendants stayed orphans). A process that has exited —
-    its result stands, even if the time ran out while the output was being read."""
+    its result stands, even if the time ran out while the output was being read. first — it gets the processor before the
+    other work of the machine (held.go_first)."""
     if cancel is not None and cancel.is_set():
         raise Stopped("cancelled")
     end = time.monotonic() + timeout if deadline is None else min(deadline, time.monotonic() + timeout)
-    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **platforms.current.apart(),
-                          **kw) as p:
+    with _begun(argv, first, kw) as p:
         while True:
             try:
                 left = end - time.monotonic()   # without cancel there is nothing to wait for except the deadline
@@ -312,7 +320,7 @@ def _recognize(argv, wav, who, cancel, deadline, cfg=None):
     # the local model still has its own
     timeout = CLOUD_WAIT + os.path.getsize(wav) // 32000 if who == "cloud" else TIMEOUT
     try:
-        out = _run([a.replace("{wav}", wav) for a in argv], timeout, cancel, deadline, **_child(cfg, who))
+        out = _run([a.replace("{wav}", wav) for a in argv], timeout, cancel, deadline, first=who == "local", **_child(cfg, who))
         # bytes — and parsing is done here: on Windows text=True decodes in the reader thread, and non-UTF-8 output gave
         # stdout None instead of an error (ValueError — the output is not UTF-8)
         stdout = out.stdout.decode("utf-8")

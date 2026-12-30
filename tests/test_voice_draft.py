@@ -6,6 +6,7 @@ in it, and while the file `hold` is there a pass goes on until it is cancelled o
 process in the middle of a pass."""
 import tests  # noqa: F401 — ignore the machine's settings
 import os
+import sys
 import tempfile
 import threading
 import time
@@ -133,6 +134,17 @@ class Draft(unittest.TestCase):
         self.assertEqual(self.hear(ears, 3), "w1 w2 w3")
         self.assertEqual(ears.hear(bytes(32000), threading.Event(), time.monotonic() + 60), "")   # silence: no pass
         self.assertEqual((self.ran(), ears.off), (2, ""))
+
+    def test_its_process_goes_before_the_other_work_and_so_does_the_exact_recognition(self):
+        with mock.patch.object(platforms.current, "go_first", side_effect=RuntimeError("no such call")) as first:   # a refusal is nothing to them
+            ears = self.ears()
+            self.assertEqual(self.hear(ears), "w1")
+            first.assert_called_once_with(ears._p.pid)
+            ears.stop()
+            self.assertEqual(self.exact(), "w1 w2")
+            self.assertTrue(waiting.until(lambda: first.call_count == 2))
+            transcribe._run([sys.executable, "-c", "1"], 60, None, None)   # ffmpeg, a command of the owner's: as they were
+            self.assertEqual(first.call_count, 2)
 
     def test_a_held_lock_skips_the_pass_and_is_not_waited_for(self):
         ears = self.ears()
