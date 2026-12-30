@@ -214,13 +214,15 @@ def _source(f):
 
 
 def _held(k, now, source, gate):
-    """What _disk keeps under k, or None. Not for a sent file whose source is gone since: its copy is downloaded, the
-    link of the source would open nothing."""
+    """What _disk keeps under k, or None. Not for a sent file whose source is gone since, asked from off the machine:
+    its copy is downloaded, the link of the source would open nothing (on the machine that link opens the copy). A source
+    on the network is not looked at again: that may hang."""
     with _lock:
         held = _DISK.get(k)
     if not held or now >= held[0]:
         return None
-    return None if source and held[1] and held[1][0].get("files") and not gate._isfile(source) else held
+    by_source = source and not gate.local and held[1] and held[1][0].get("files") and not netpaths.remote(source)
+    return None if by_source and not gate._isfile(source) else held
 
 
 def _disk(f, gate, copy, kind):

@@ -402,6 +402,17 @@ class Gate(unittest.TestCase):
         t = weblib.tile(f, gate, people)
         self.assertEqual((t["api"], t.get("files")), (copy, None))
 
+    def test_on_the_machine_a_source_gone_is_not_looked_up_again_each_time(self):
+        src, copy = self.sent("proj", "docs", "plan.md")
+        row = {"kind": "file", "seq": 5, "ts": 5, "path": copy, "source": src, "name": "plan.md"}
+        (f,) = weblib.files_of(library.appearances("maps", row)).values()
+        os.remove(src)
+        gate, people = self.gate(), {"sessions": {"maps": {}}}
+        gate.local = True                                                # "Files" opens the copy itself here
+        self.assertTrue(weblib.tile(f, gate, people)["files"])
+        with mock.patch.object(gate, "ways", side_effect=AssertionError("asked the disk again")):
+            self.assertTrue(weblib.tile(f, gate, people)["files"])
+
     def test_a_folder_is_not_a_file(self):
         os.makedirs(os.path.join(self.dir, "proj", "box.d"))
         self.assertEqual(self.gate().ways(os.path.join(self.dir, "proj", "box.d")), {})
