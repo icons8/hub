@@ -475,9 +475,12 @@ class Stream:
         whether the sound is short (under a second of voice: a short word may be all low sounds by itself) and whether it
         was heard with nothing before it."""
         long = len(pcm) >= (BEFORE + AFTER + SPOKEN) * RATE * 2
+        # the last part of a long thought is heard by itself too, but words stood before it: a name at the end of a phrase is
+        # no made-up word, and dropped it would leave the rest told as the whole
+        alone = bool(self._got and self._got[3]) and not any(self._head)
         if not self._dull or not (text or long):
             return ""
-        doubt = self._dull(pcm, text, not long, bool(self._got and self._got[3]))
+        doubt = self._dull(pcm, text, not long, alone)
         return "muffled" if doubt is True else doubt or ""
 
 
