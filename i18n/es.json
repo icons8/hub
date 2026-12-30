@@ -2274,6 +2274,7 @@
  "core.admit.no_channel": "{kind} del buzón sin canal: ¿quién habla? (EXTENDING.md)",
  "core.admit.no_session": "no existe la sesión {name}: el remitente de un hecho de sesión debe ser una sesión existente",
  "core.admit.pid": "el pid de la sesión lo conoce el núcleo, no el buzón",
+ "core.agent_dev.about": "Desarrollador de agentes: crea nuevos agentes del hub mediante evals (rol → casos de eval → ejecuciones → prompt, CLAUDE.md, herramientas) y los ajusta desde fuera; luego los asigna y los entrega al hub",
  "core.appmove.already": "El hub ya se trasladó desde {repo}: para volver, {command} app undo",
  "core.appmove.failed": "El hub no arrancó en la app y ha vuelto al clon, como antes. Lo ocurrido está en el log:",
  "core.appmove.instance_oneline": "{name} es un segundo hub de este equipo: solo la instalación de una línea lo traslada, la línea con --instance {name}.",

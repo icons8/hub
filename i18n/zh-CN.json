@@ -2239,6 +2239,7 @@
  "core.admit.no_channel": "来自信箱的 {kind} 没有频道：谁在说话（EXTENDING.md）",
  "core.admit.no_session": "没有会话 {name}：会话事实的发送者必须是现有会话",
  "core.admit.pid": "会话的 pid 由核心掌握，而非信箱",
+ "core.agent_dev.about": "智能体开发者：通过评测创建新的 Hub 智能体（角色 → 评测用例 → 运行 → 提示词、CLAUDE.md、工具），并从外部调优；然后分配它们并移交给 Hub",
  "core.appmove.already": "Hub 已从 {repo} 迁移：如需返回，请运行 {command} app undo",
  "core.appmove.failed": "Hub 未能在应用中启动，已照旧回到克隆。详情见日志：",
  "core.appmove.instance_oneline": "{name} 是这台电脑上的第二个 Hub：只能通过一行命令安装来迁移它，即带 --instance {name} 的那行命令。",

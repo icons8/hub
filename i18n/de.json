@@ -2260,6 +2260,7 @@
  "core.admit.no_channel": "{kind} aus dem Postfach ohne Kanal: wer spricht (EXTENDING.md)",
  "core.admit.no_session": "keine Sitzung {name}: Absender eines Sitzungsfakts ist eine bestehende Sitzung",
  "core.admit.pid": "die pid der Sitzung kennt der Kern, nicht das Postfach",
+ "core.agent_dev.about": "Agent-Entwickler: erstellt neue Hub-Agenten über Evals (Rolle → Eval-Fälle → Läufe → Prompt, CLAUDE.md, Tools) und optimiert sie von außen; danach weist er sie zu und übergibt sie an den Hub",
  "core.appmove.already": "Der Hub ist bereits aus {repo} umgezogen: Zurück geht es mit {command} app undo",
  "core.appmove.failed": "Der Hub ist in der App nicht gestartet – er läuft wie zuvor aus dem Klon. Was passiert ist, steht im Log:",
  "core.appmove.instance_oneline": "{name} ist ein zweiter Hub auf diesem Computer: Nur die Einzeilen-Installation zieht ihn um – die Zeile mit --instance {name}.",

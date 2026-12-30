@@ -2260,6 +2260,7 @@
  "core.admit.no_channel": "posta kutusundan kanalsız {kind}: kim konuşuyor (EXTENDING.md)",
  "core.admit.no_session": "{name} oturumu yok: oturum olgusunun göndereni mevcut bir oturum olmalı",
  "core.admit.pid": "oturumun pid'ini posta kutusu değil, çekirdek bilir",
+ "core.agent_dev.about": "Ajan Geliştirici: yeni hub ajanlarını eval'ler üzerinden oluşturur (rol → eval vakaları → çalıştırmalar → prompt, CLAUDE.md, araçlar) ve onları dışarıdan ayarlar; ardından görevlendirip hub'a teslim eder",
  "core.appmove.already": "Hub zaten {repo} konumundan taşındı: geri dönmek için — {command} app undo",
  "core.appmove.failed": "Hub uygulamada açılmadı — eskisi gibi klona geri döndü. Ne olduğu günlükte:",
  "core.appmove.instance_oneline": "{name}, bu bilgisayardaki ikinci bir hub: onu yalnızca tek satırlık kurulum taşır — --instance {name} içeren satır.",

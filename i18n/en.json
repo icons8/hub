@@ -1548,6 +1548,7 @@
  "cli.uninstall.codex_logout": "sign out of Codex in {path}",
  "cli.version.own": "working copy of the core: {path} (release {version}), own commits on local: {count}",
  "cli.version.own_build": "{release} · {commit} + your edits of the core ({count}), the build {build}",
+ "core.agent_dev.about": "Agent Developer: creates new hub agents through evals (role → eval cases → runs → prompt, CLAUDE.md, tools) and tunes them from outside; then assigns them and hands them over to the hub",
  "core.critic.busy": "the critic is busy with your {draft} — wait for its answer",
  "core.critic.cancel_who": "a critic request is cancelled by the session that asked for it",
  "core.critic.down": "the critic could not work: {why}",

@@ -31,7 +31,7 @@ import { fitCounts, stateCounts } from "./countsfit.js";
 import { already, setAttr } from "./still.js";
 import { attentionPill } from "./waitpill.js";
 import { autoLine, autoSaid } from "./autonote.js";
-import { calm, plainFind, staysPut, tucked } from "./calmlist.js";
+import { calm, plainFind, staysPut } from "./calmlist.js";
 
 const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "", failed: "✕", closed: "", absent: "" };
 // the row icon follows the core status (a terminal window without a form — working, a sleeping session with a question —
@@ -185,11 +185,11 @@ function group(g, rows, forks = [], total = rows.length) {
   const bare = g.id === NONE.id;   // outside groups — rows on top, with no heading
   const shut = !bare && (searchMatches ? searchShut.has("g:" + g.id) : !isOpen(g.id));   // folded ones — by id (fold.js), shared with plugins (1.31)
   const inside = [];
-  if (!bare) inside.push(part("head", { id: g.id, title, shut, total, editing: renaming === g.id, dot: shut ? foldDot(rows.concat(kidsOfAll(rows, forks))) : "" }, groupHead));
+  if (!bare) inside.push(part("head", { id: g.id, title, shut, total, editing: renaming === g.id, dot: shut ? foldDot(rows.concat(kidsOfAll(rows, forks))) : "", still: calm() && !layout().custom }, groupHead));
   if (!shut) inside.push(box("rows", "ul", "", groupRows(g, rows, forks, bare)));
   return box("g:" + g.id, "section", "sgroup" + (bare ? " bare" : ""), inside, { g: g.id });
 }
-function groupHead({ id, title, shut, total, editing, dot }) {
+function groupHead({ id, title, shut, total, editing, dot, still }) {   // still: a calm list (calmlist.js) has nothing to rename or arrange yet
   const g = () => layout().groups.find((x) => x.id === id) || { id };
   const hw = el("div", "sgroup-hw");
   const h = el("button", "sgroup-h");
@@ -197,7 +197,7 @@ function groupHead({ id, title, shut, total, editing, dot }) {
   h.setAttribute("aria-expanded", String(!shut));
   const gt = el("span", "gt", title);
   if (editing) gt.replaceChildren(stay(renameField(g())));   // rename in place — the same field (groups.js)
-  else on(gt, "dblclick", "rename", (n, e) => { e.preventDefault(); startRenaming(id); });
+  else if (!still) on(gt, "dblclick", "rename", (n, e) => { e.preventDefault(); startRenaming(id); });
   h.append(chevron(!shut), gt, countBadge(total), ...dotNode(dot));   // the number counts everyone in the group, in "Now" too
   on(h, "click", "fold", () => { foldClick("g:" + id, id, shut); renderList(); });
   const more = el("button", "gmore");
@@ -206,7 +206,7 @@ function groupHead({ id, title, shut, total, editing, dot }) {
   more.title = t("web.groups.menu_title");
   more.setAttribute("aria-label", t("web.groups.menu_aria", { title }));
   on(more, "click", "menu", (n, e) => { e.stopPropagation(); groupMenu(n.getBoundingClientRect(), g()); });
-  hw.append(h, more);
+  hw.append(h, ...(still ? [] : [more]));
   return hw;
 }
 function groupRows(g, rows, forks, bare) {
@@ -915,7 +915,7 @@ function buildList() {
   // first, then from the start of a word, equal ones keep their order; the order of groups and the manual layout stay as
   // they are, so the list doesn't jump from letter to letter while typing
   const rank = (rows) => q ? [...rows].sort((a, b) => (best.get(a.name) ?? NO_MATCH) - (best.get(b.name) ?? NO_MATCH)) : rows;
-  const all = S.snap.sessions.filter((s) => (searchMatches ? included.has(s.name) : !tucked(s)));
+  const all = searchMatches ? S.snap.sessions.filter((s) => included.has(s.name)) : S.snap.sessions;
   const lay = layout();
   const forks = all.filter((s) => parentOf(s));  // under whoever started them, not in the common groups
   const every = all.filter((s) => !parentOf(s));
@@ -925,7 +925,7 @@ function buildList() {
   const lit = litParents();
   const top = smart() ? every.filter((s) => active(s, lit)) : every;
   // the toggle numbers cover the whole fleet, not what the search found
-  const fleet = q ? S.snap.sessions.filter((s) => !parentOf(s) && !tucked(s)) : every;
+  const fleet = q ? S.snap.sessions.filter((s) => !parentOf(s)) : every;
   activeBar(fleet.length, smart() ? top.length : fleet.filter((s) => active(s, lit)).length);
   const place = new Map(every.map((s) => [s.name, home(s, lay)]));
   const total = {};   // total in the group — for its number

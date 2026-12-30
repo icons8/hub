@@ -2261,6 +2261,7 @@
  "core.admit.no_channel": "{kind} da caixa sem canal: quem está falando (EXTENDING.md)",
  "core.admit.no_session": "não há sessão {name}: o remetente de um fato de sessão é uma sessão existente",
  "core.admit.pid": "o pid da sessão é conhecido pelo núcleo, não pela caixa",
+ "core.agent_dev.about": "Desenvolvedor de agentes: cria novos agentes do hub por meio de evals (papel → casos de eval → execuções → prompt, CLAUDE.md, ferramentas) e os ajusta de fora; depois os atribui e os passa ao hub",
  "core.appmove.already": "O hub já foi migrado de {repo}: para voltar, use {command} app undo",
  "core.appmove.failed": "O hub não subiu no app — voltou para o clone, como antes. O que aconteceu está no log:",
  "core.appmove.instance_oneline": "{name} é um segundo hub deste computador: só a instalação de uma linha o migra, a linha com --instance {name}.",
