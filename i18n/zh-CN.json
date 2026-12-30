@@ -534,7 +534,7 @@
  "cli.bus.join_step.joined": "Hub 已接入中继",
  "cli.bus.join_step.joining": "正在凭邀请注册到中继",
  "cli.bus.join_step.linked": "已收到确认",
- "cli.bus.liaison_closed": "hub {cmd} 对联络员不开放——其可用命令：hub bus …、hub question withdraw qN、hub gist",
+ "cli.bus.liaison_closed": "hub {cmd} 对联络员不开放——其可用命令：hub bus …、hub show qN（其自己最近的卡片）、hub question withdraw qN、hub gist",
  "cli.bus.liaison_no_send": "联络员不给自己发消息：对外发言请用 hub bus send",
  "cli.bus.link_hint": "上面的邀请仅可连接一次，有效期至 {when}。请通过任意渠道交给对方 Hub 的所有者；在对方执行：hub bus join -（或在页面上点“接受邀请”）。",
  "cli.bus.link_unposted": "邀请许可尚未登记到中继——中继响应后传输层会自动记录（hub bus relay status）",

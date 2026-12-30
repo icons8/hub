@@ -539,7 +539,7 @@
  "cli.bus.join_step.joined": "المركز على المُرحِّل",
  "cli.bus.join_step.joining": "التسجيل على المُرحِّل بالدعوة",
  "cli.bus.join_step.linked": "وصل التأكيد",
- "cli.bus.liaison_closed": "hub {cmd} مغلق أمام المراسل — أوامره: hub bus …، hub question withdraw qN، hub gist",
+ "cli.bus.liaison_closed": "hub {cmd} مغلق أمام المراسل — أوامره: hub bus …، hub show qN (بطاقته الأخيرة)، hub question withdraw qN، hub gist",
  "cli.bus.liaison_no_send": "المراسل لا يكتب لنفسه: للرسائل إلى الخارج — hub bus send",
  "cli.bus.link_hint": "الدعوة أعلاه لربط واحد، صالحة حتى {when}. سلّمها لمالك المركز الآخر بأي قناة؛ وهناك: hub bus join - (أو «قبول دعوة» في الصفحة).",
  "cli.bus.link_unposted": "تصريح الدعوة ليس على المُرحِّل بعد — يسجّله النقل عندما يجيب المُرحِّل (hub bus relay status)",

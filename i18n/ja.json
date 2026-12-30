@@ -534,7 +534,7 @@
  "cli.bus.join_step.joined": "ハブがリレーに参加しました",
  "cli.bus.join_step.joining": "招待でリレーに登録中",
  "cli.bus.join_step.linked": "確認を受信しました",
- "cli.bus.liaison_closed": "hub {cmd} は連絡役には使えません — 使えるコマンド: hub bus …, hub question withdraw qN, hub gist",
+ "cli.bus.liaison_closed": "hub {cmd} は連絡役には使えません — 使えるコマンド: hub bus …, hub show qN（自分の最近のカード）, hub question withdraw qN, hub gist",
  "cli.bus.liaison_no_send": "連絡役は自分自身には書きません: 外部への送信は hub bus send",
  "cli.bus.link_hint": "上の招待は1回の接続用で、{when} まで有効です。任意の経路で相手のハブのオーナーに渡してください。相手側では: hub bus join -（またはページの「招待を受け入れる」）。",
  "cli.bus.link_unposted": "招待の許可証はまだリレーにありません — リレーが応答するとトランスポートが登録します（hub bus relay status）",

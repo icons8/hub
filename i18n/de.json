@@ -535,7 +535,7 @@
  "cli.bus.join_step.joined": "der Hub ist auf dem Relay",
  "cli.bus.join_step.joining": "Registrierung am Relay per Einladung",
  "cli.bus.join_step.linked": "Bestätigung erhalten",
- "cli.bus.liaison_closed": "hub {cmd} ist für die Verbindungsstelle gesperrt – ihre Befehle: hub bus …, hub question withdraw qN, hub gist",
+ "cli.bus.liaison_closed": "hub {cmd} ist für die Verbindungsstelle gesperrt – ihre Befehle: hub bus …, hub show qN (die eigene, kürzlich gestellte Karte), hub question withdraw qN, hub gist",
  "cli.bus.liaison_no_send": "die Verbindungsstelle schreibt nicht an sich selbst: Nachrichten nach außen – hub bus send",
  "cli.bus.link_hint": "die Einladung oben gilt für eine Verbindung, gültig bis {when}. Geben Sie sie über einen beliebigen Kanal an den Inhaber des anderen Hubs weiter; dort: hub bus join - (oder „Einladung annehmen“ auf der Seite).",
  "cli.bus.link_unposted": "die Berechtigung der Einladung ist noch nicht auf dem Relay — der Transport trägt sie ein, sobald das Relay antwortet (hub bus relay status)",

@@ -535,7 +535,7 @@
  "cli.bus.join_step.joined": "हब रिले पर है",
  "cli.bus.join_step.joining": "आमंत्रण से रिले पर पंजीकरण",
  "cli.bus.join_step.linked": "पुष्टि मिली",
- "cli.bus.liaison_closed": "hub {cmd} दूत के लिए बंद है — इसकी कमांड: hub bus …, hub question withdraw qN, hub gist",
+ "cli.bus.liaison_closed": "hub {cmd} दूत के लिए बंद है — इसकी कमांड: hub bus …, hub show qN (इसका अपना हाल का कार्ड), hub question withdraw qN, hub gist",
  "cli.bus.liaison_no_send": "दूत ख़ुद को नहीं लिखता: बाहर संदेश — hub bus send",
  "cli.bus.link_hint": "ऊपर का आमंत्रण एक जुड़ाव के लिए है, {when} तक मान्य। इसे किसी भी माध्यम से दूसरे हब के उपयोगकर्ता को दें; वहाँ: hub bus join - (या पेज पर «Accept an invitation»)।",
  "cli.bus.link_unposted": "आमंत्रण की अनुमति अभी रिले पर नहीं है — रिले के जवाब देते ही ट्रांसपोर्ट उसे दर्ज करेगा (hub bus relay status)",

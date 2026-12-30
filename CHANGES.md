@@ -41,6 +41,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   phrase, and the plate says who is listening for now. Voice control was tried with Parakeet Ultra and ChatGPT; the row of
   any other model says that it was not. The hub's log names what each phrase was heard by. Works after `hub restart web`;
   reload the page
+- The liaison, the session that talks to other hubs, can see where a card it has put to you stands: open, answered or
+  withdrawn. Only its own recent card opens to it: your other cards, messages, tasks and the sessions' conversations stay
+  closed, for it reads other hubs' words. Nothing to set or restart — thanks: @eniwito
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

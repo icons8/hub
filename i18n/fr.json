@@ -535,7 +535,7 @@
  "cli.bus.join_step.joined": "le hub est sur le relais",
  "cli.bus.join_step.joining": "inscription sur le relais via l'invitation",
  "cli.bus.join_step.linked": "confirmation reçue",
- "cli.bus.liaison_closed": "hub {cmd} est interdit au correspondant — ses commandes : hub bus …, hub question withdraw qN, hub gist",
+ "cli.bus.liaison_closed": "hub {cmd} est interdit au correspondant — ses commandes : hub bus …, hub show qN (sa propre carte récente), hub question withdraw qN, hub gist",
  "cli.bus.liaison_no_send": "le correspondant ne s'écrit pas à lui-même : pour écrire à l'extérieur — hub bus send",
  "cli.bus.link_hint": "l'invitation ci-dessus vaut pour une seule liaison, valable jusqu'à {when}. Transmettez-la au propriétaire de l'autre hub par n'importe quel canal ; là-bas : hub bus join - (ou « Accepter une invitation » sur la page).",
  "cli.bus.link_unposted": "l'autorisation de l'invitation n'est pas encore sur le relais — le transport l'enregistrera dès que le relais répondra (hub bus relay status)",

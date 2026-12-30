@@ -607,7 +607,7 @@
  "cli.bus.flag_value": "у {flag} нет значения",
  "cli.bus.install_failed": "установка не удалась (код {rc}); команда: {command}",
  "cli.bus.installing": "ставлю библиотеку только для хаба: {command}",
- "cli.bus.liaison_closed": "hub {cmd}: связному закрыто — его команды: hub bus …, hub question withdraw qN, hub gist",
+ "cli.bus.liaison_closed": "hub {cmd}: связному закрыто — его команды: hub bus …, hub show qN (своя недавняя карточка), hub question withdraw qN, hub gist",
  "cli.bus.liaison_no_send": "связной не пишет сам себе: слова наружу — hub bus send",
  "cli.bus.linked": "{name} ↔ {person}: связь записана (доверия она не даёт: ключ — по коду сверки)",
  "cli.bus.sessions_more": {"one": "… и ещё {count}: найти — hub bus sessions <слова>", "few": "… и ещё {count}: найти — hub bus sessions <слова>", "many": "… и ещё {count}: найти — hub bus sessions <слова>", "other": "… и ещё {count}: найти — hub bus sessions <слова>"},

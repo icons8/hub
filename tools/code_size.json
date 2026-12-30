@@ -6,7 +6,7 @@
   "bin/hub::answer": [23, 30],
   "bin/hub::app_cmd": [25, 44],
   "bin/hub::layout_cmd": [64, 77],
-  "bin/hub::main": [1096, 1354],
+  "bin/hub::main": [1093, 1353],
   "bin/hub::marketplace_cmd": [54, 47],
   "bin/hub::mcp_login_core": [53, 82],
   "bin/hub::module_cmd": [55, 59],
@@ -961,7 +961,7 @@
   "tools/voice_catalog.py::choose": [17, 19]
  },
  "files": {
-  "bin/hub": [2904, 85],
+  "bin/hub": [2903, 85],
   "core/busd.py": [985, 78],
   "core/busstate.py": [2393, 144],
   "core/daemon.py": [2768, 205],
