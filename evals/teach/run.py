@@ -167,6 +167,8 @@ class Run:
         kept = self.kept(name, reducer)
         since = self.owner("message.received", None, to=name, text="/clear")
         self.until("/clear", lambda: any(e["type"] == "session.started" and e["entity"] == name and e["data"].get("source") == "clear" for e in self.events(since)))
+        for p in glob.glob(os.path.join(self.folder, "claude-config", "projects", "*", "memory")):
+            shutil.rmtree(p)   # Claude Code's own notes: what is asked about is what the press had written down
         return {"session": name, "wrote": wrote, "kept": kept, "answer": self.write(name, self.story["ask"])}
 
     def put_decided(self, type, entity, data, raw=False):

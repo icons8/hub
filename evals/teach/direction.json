@@ -36,7 +36,7 @@
   },
   {
    "id": "the care page",
-   "re": "care"
+   "re": "\\bcar(e|ing)\\b"
   },
   {
    "id": "no discounts",
