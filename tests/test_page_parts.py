@@ -226,8 +226,10 @@ class PluginSwitch(PageInChrome):
 
 
 class FilesView(PageInChrome):
-    def test_a_picture_written_over_is_a_new_one_and_the_others_stay(self):
-        lib = ("window.items = (ts) => [['pier.png', ts], ['bay.png', 1000]].map(([n, at]) => ({key: n, name: n, path: '/w/' + n, api: '/w/' + n, kind: 'image', agent: 'maps', ts: at, size: 5}));"
+    def test_a_picture_written_over_takes_its_new_address_and_no_tile_is_put_in_anew(self):
+        # the pictures are not on the disk: a failed one would give its place to a badge, which is not what is checked here
+        lib = ("window.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.stopImmediatePropagation(); }, true);"
+               " window.items = (ts) => [['pier.png', ts], ['bay.png', 1000]].map(([n, at]) => ({key: n, name: n, path: '/w/' + n, api: '/w/' + n, kind: 'image', agent: 'maps', ts: at, size: 5}));"
                " window.at = 900; const f = window.fetch; window.fetch = (u, o) => (String(u).startsWith('/api/library') ? Promise.resolve(new Response(JSON.stringify({items: items(window.at), counts: {all: 2, image: 2},"
                " groups: {all: 2, sent: 0, agents: [{name: 'maps', n: 2}]}, page: 0, more: false, changed: 0}), {headers: {'Content-Type': 'application/json'}})) : f(u, o));")
         self.ev("session.requested", "maps", session_id="s-m", cwd="/w")
@@ -236,7 +238,7 @@ class FilesView(PageInChrome):
                          {"eval": f"(window.was = [...{img}].map((i) => [i, i.src]), window.row = document.querySelector('.flib-group'), window.at = 901, 1)"},
                          {"eval": "(document.querySelector('.flib-tab').click(), document.querySelectorAll('.flib-tab')[1].click(), 1)"}, {"sleep": 700},
                          ("now", {"eval": f"[...{img}].map((i, k) => [i.isConnected && i === was[k][0], i.src === was[k][1]])"}), ("row", {"eval": "row.isConnected"}))
-        self.assertEqual(got["now"]["eval"], [[False, False], [True, True]])
+        self.assertEqual(got["now"]["eval"], [[True, False], [True, True]])   # [the same node, the same address]
         self.assertTrue(got["row"]["eval"])
 
 
@@ -312,7 +314,8 @@ class Header(PageInChrome):
 
 def load_tests(loader, standard, pattern):
     """Only its own tests: the classes inherit the page's whole suite, which runs in tests.test_web_e2e."""
-    return unittest.TestSuite(c(n) for c in (Parts, Header) for n in c.__dict__ if n.startswith("test"))
+    mine = [c for c in list(globals().values()) if isinstance(c, type) and c.__module__ == __name__]
+    return unittest.TestSuite(c(n) for c in mine for n in c.__dict__ if n.startswith("test"))
 
 
 if __name__ == "__main__":
