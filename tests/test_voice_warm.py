@@ -180,14 +180,31 @@ class Warm(unittest.TestCase):
         self.hear(held)
         ears = held._ears
         self.mark("hold")
+        least = mock.patch.object(warm, "LEAST", 0.5)
+        least.start()
+        self.addCleanup(least.stop)
         end = time.monotonic() + 6
         with self.lock():
             got = []
             threading.Thread(target=lambda: got.append(held.hear(SECOND, threading.Event(), end)), daemon=True).start()
-            self.assertTrue(waiting.until(lambda: ears.waiting))
+            self.assertTrue(waiting.until(lambda: ears.waited == 2))
         self.assertTrue(waiting.until(lambda: got))
         self.assertLess(time.monotonic(), end)
         self.assertEqual((got, ears.off), ([None], "late"))
+
+    def test_a_turn_that_came_late_is_not_the_processes_fault(self):
+        held = self.warm()
+        self.hear(held)
+        ears = held._ears
+        self.mark("hold")
+        with self.lock():
+            got = self.asleep(held, 1, None, 1.5)
+            time.sleep(0.2)
+            self.assertTrue(waiting.until(lambda: ears.waited == 2))
+        self.assertTrue(waiting.until(lambda: got))   # the time is over in the middle of the pass
+        self.assertEqual((got, ears.off, held._failed), ([None], "", 0))
+        self.mark("hold", False)
+        self.assertEqual((self.hear(held), len(self.lines("loads"))), ("w1", 1))
 
     def test_a_switch_of_the_model_ends_the_process_and_the_next_one_has_the_new_one(self):
         held = self.warm()

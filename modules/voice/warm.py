@@ -30,6 +30,7 @@ from modules.voice import held, stream  # noqa: E402
 
 REST = 0.1       # s the lock stays free after a pass: whoever waits for it looks every 0.05 s (platforms: exclusive)
 LATE = 2 / 3     # of the time a request has: no answer by then - the process is stopped, and the command has the rest of it
+LEAST = 5        # s with the lock at least before a request that waited for it says so of the process
 FAILS = 3        # requests in a row the process gave nothing for: none is started ...
 PAUSE = 60       # ... for so many seconds
 
@@ -55,26 +56,27 @@ class _Ears(held.Held):
         except Exception as e:  # noqa: BLE001 — whatever the system says to it
             print(f"voice control: no priority: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
 
-    waiting = 0   # the request that waits for the lock another recording has
+    waited = 0    # the request that had to wait for the lock another recording had
     left = 0      # the last request given up: its pass may go on still
 
     def late(self):
-        """Most of a request's time is over: the process is stopped (that frees a write that waits, too) - not one that only
-        waits for its turn."""
-        if self.waiting != self._no:
+        """Most of a request's time is over: the process is stopped (that frees a write that waits, too) - not one that had
+        to wait for its turn: hear() counts its time from there."""
+        if self.waited != self._no:
             self.stop("late")
 
     def hear(self, pcm, cancel, until):
         """-> the text; Cancelled - at once, the process gives its pass up by itself; RuntimeError - no text of it here."""
-        no, end = self._ask(pcm), until
+        no, silent = self._ask(pcm), float("inf")
         while True:
             got = self._next()
-            if got and "waits" in got:
-                self.waiting = got["waits"]
-                end = time.monotonic() + max(0.0, until - time.monotonic()) * (1 if self.waiting else LATE)   # its turn has come: late() counts anew
-            elif got and got["id"] == self.left:
+            if got and got.get("waits") == no:
+                self.waited = no
+            elif got and got.get("turn") == no:
+                silent = time.monotonic() + max(LEAST, (until - time.monotonic()) * LATE)
+            elif got and got.get("id") == self.left:
                 self.left = 0
-            elif got and got["id"] == no:
+            elif got and got.get("id") == no:
                 if "text" in got:
                     return got["text"]
                 raise RuntimeError(got["none"])
@@ -82,11 +84,12 @@ class _Ears(held.Held):
                 self._cancel(no)
                 self.left = no
                 raise stream.Cancelled
-            if time.monotonic() >= end:
+            if time.monotonic() >= silent:
+                self.stop("late")
+            elif time.monotonic() >= until:
                 self._cancel(no)
                 self.left = no
-                self.late()
-                raise RuntimeError(self.off or "busy")
+                raise RuntimeError("busy")
             if not got and self.left:
                 self._cancel(self.left)   # (a pass that was just beginning may have missed the first word of it)
 
@@ -173,7 +176,7 @@ class Process(held.Process):
                     if left <= 0:
                         lock.enter_context(super().turn(no))
                         if told and no is not None:
-                            self.tell({"waits": 0})
+                            self.tell({"turn": no})
                         break
                 except TimeoutError:
                     left = held.LOOK
