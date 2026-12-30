@@ -236,8 +236,8 @@ def signed_in(st, ev, engine=None, before=None):
     from core import reducer
     main, has = reducer.hub_engines(st)
     for sess in list(st["sessions"].values()):
-        if before is None and engine and sess.get("refused_alone") == engine:
-            sess.pop("refused_alone")   # that was of the sign-in before this one
+        if before is None and engine:
+            _anew(st, sess, engine)
         got = sess.get("trouble")
         if not got or (before is not None and (got["ts"] > before or sess["failed_ask"].get("tried"))):
             continue
@@ -245,6 +245,16 @@ def signed_in(st, ev, engine=None, before=None):
             sess.pop("trouble")
             _moved(st, ev, sess, main, has)
             _again(st, ev, sess, before is not None)
+
+
+def _anew(st, sess, engine):
+    """Another sign-in of the engine: what was tried and refused on the one before says nothing of it. The message given
+    again may still wait for its turn: there is no trouble to lift then, only the mark."""
+    from core import reducer
+    if sess.get("refused_alone") == engine:
+        sess.pop("refused_alone")
+    if reducer.engine_of(st, sess) == engine:
+        (sess.get("failed_ask") or {}).pop("tried", None)
 
 
 def _moved(st, ev, sess, main, has):
@@ -260,13 +270,13 @@ def _moved(st, ev, sess, main, has):
 def _again(st, ev, sess, tried):
     from core import reducer
     name, asked = sess["name"], sess["failed_ask"]
+    asked.pop("tried", None)   # before the returns: a later "go on" of the core's takes `asked` over (_asked)
     sess.pop("net_cut", None)   # the same refusal taken for the network's (NO_ROUTE_TEXT): one continuation, not two
     if sess["state"] not in OPEN or sess.get("limit_cut"):
         return   # asleep: whoever wakes it says what to do; a pool's cut: the pool goes on with it on another account
     reducer._respawn(sess)
     if not asked["text"] or any(limitresume._ends_cut(m) for m in st["messages"].values() if m["session"] == name):
         return   # the person has written again: that message starts the turn
-    asked.pop("tried", None)
     if tried:
         asked["tried"] = True
     text, files = (GO_ON, []) if asked["begun"] else (AGAIN.format(text=asked["text"]), asked["files"])
