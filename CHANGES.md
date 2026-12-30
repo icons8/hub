@@ -85,6 +85,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   week refused it silently, and the notice that the phones' server does not answer too. Works after `hub restart web`
 - The page no longer stops at a letter from another hub whose files did not come in time. The list and the chats stood
   still from that letter on, and a restart of the hub could leave the page empty for minutes. Works after `hub restart web`
+- Security: update. Works after `hub restart web`
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

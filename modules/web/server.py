@@ -386,7 +386,7 @@ class Web:
             it = it if isinstance(it, dict) else {}
             key = tuple(str(it.get(k) or "") for k in ("path", "cwd", "hint"))
             if key not in seen:
-                path, cwd, hint = netpaths.kept(key[0], lambda: files.roots(local)), *key[1:]
+                path, cwd, hint = map(netpaths.kept, key, (lambda: files.roots(local),) * 3)
                 found = paths.resolve(path, cwd or None, hint or None, extra, projects) if path else None
                 hit = files.locate(found, local) if found else None
                 seen[key] = {"open": f"#/{quote(hit[0])}/{quote(hit[1])}"} if hit else \

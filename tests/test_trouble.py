@@ -189,8 +189,18 @@ class ANewHub(Refused):
                 self.st["sessions"]["disk"]["dirty"] = False
                 self.turn("Invalid API key", is_error=True, turns=0)
         self.assertEqual(len(self.again()), 1)
+        row, paid = self.row(), lambda: {"authMethod": "claude.ai", "subscriptionType": "max"}
+        self.assertEqual(row["trouble"], {"kind": "auth", "engine": "claude", "own": True})
+        self.assertFalse(trouble.refused([row], "claude", paid))   # the others work: the hub is not asked to sign in
+        self.assertTrue(trouble.refused([row, {"trouble": {"kind": "auth", "engine": "claude"}}], "claude", paid))
+        self.refused("Invalid API key")   # the person writes to it again: still its own
+        self.assertEqual(self.row()["trouble"], {"kind": "auth", "engine": "claude", "own": True})
+        n = len(self.again())
         self.ev(trouble.SIGNED_IN, None, **OWNER)   # a sign-in of the person's tries it anew
-        self.assertEqual(len(self.again()), 2)
+        self.assertEqual(len(self.again()), n + 1)
+        self.st["sessions"]["disk"]["dirty"] = False
+        self.turn("Invalid API key", is_error=True, turns=0)   # nobody has worked on the new account yet: the hub asks
+        self.assertEqual(self.row()["trouble"], {"kind": "auth", "engine": "claude"})
 
     def test_a_pools_cut_is_the_pools_to_go_on_with(self):
         self.refused(REVOKED)
