@@ -2427,6 +2427,58 @@ class PageInChrome(test_web.WebTest):
             self.assertTrue(got[3]["until"], got)
             self.assertEqual(got[5]["eval"], [0, False], name)
 
+    def test_the_owners_waiting_words_are_rows_and_the_rest_is_one_service_row(self):
+        # hub.json queue_service_row (off by default): with dozens of messages of sessions in the queue the owner's own was
+        # lost among them, and on a phone the whole queue was one folded row
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None)
+        session = {"channel": "session", "owner": False, "sender": "maps"}
+        for n in range(1, 4):
+            self.ev("message.received", None, to="a", text=f"report {n}", **session)
+        self.ev("message.received", None, to="a", text="the owner's first", channel="web", owner=True)
+        self.ev("message.received", None, to="a", text="a note aside", fyi=True, **session)
+        self.ev("message.received", None, to="a", text="the owner's second", channel="web", owner=True)
+        self.settle()
+        rows = ("JSON.stringify([...document.querySelectorAll('.strip-row')].map((r) => [r.classList.contains('strip-sum'), "
+                "(r.querySelector('.t') || r).textContent, [...r.querySelectorAll('button.btn')].map((b) => b.textContent)]))")
+        look_at = "(() => { const {S, render} = window.__m; S.snap.queue_service_row = %s; render(); return 1; })()"
+        fold = "(() => { document.querySelector('.strip-sum .strip-toggle').click(); return 1; })()"
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the strip as pictures, folded and open
+        wide = "document.documentElement.scrollWidth <= innerWidth"
+        for look in ("classic", "clean"):
+            for width in (1300, 390):
+                with self.subTest(look=look, width=width):
+                    shot = lambda what: [{"shot": os.path.join(shots, f"service-{look}-{width}-{what}.png"), "width": width,
+                                          "height": 844}] if shots else []
+                    clean = {"look": None} if look == "clean" else {}
+                    go = {"go": f"http://127.0.0.1:{self.port}/#/s/a", **clean,
+                          **({"init": "localStorage.removeItem('hub.theme')"} if clean else {})}
+                    got = self.page({"go": "about:blank", **clean}, {"size": [width, 844]}, go,
+                                    {"until": "!!document.querySelector('.strip-row')", "ms": 8000},
+                                    {"eval": self.PREP}, {"sleep": 400}, {"eval": rows},
+                                    {"eval": look_at % "true"}, {"sleep": 300}, {"eval": rows}, {"eval": wide}, *shot("closed"),
+                                    {"eval": fold}, {"sleep": 200}, {"eval": rows}, *shot("open"), {"eval": fold}, {"sleep": 200},
+                                    {"eval": look_at % "undefined"}, {"sleep": 300}, {"eval": rows}, *shot("off"))
+                    before, closed, opened, after = (json.loads(g["eval"]) for g in got if str(g.get("eval")).startswith("[["))
+                    self.assertEqual(before, after)   # without the key the strip is as it was
+                    self.assertFalse(any("Service" in str(r) for r in before), before)
+                    self.assertEqual([r[0] for r in closed], [False, False, True], closed)
+                    self.assertEqual([r[1] for r in closed[:2]], ["the owner's first", "the owner's second"])
+                    self.assertTrue(all("Remove" in r[2] for r in closed[:2]), closed)
+                    self.assertIn("Service", closed[2][1])
+                    self.assertIn("4", closed[2][1])
+                    self.assertTrue([g for g in got if g.get("eval") is True])
+                    self.assertEqual(opened[:3], closed[:2] + [opened[2]])
+                    text = str(opened[3:])
+                    for word in ("report 1", "report 2", "report 3", "a note aside"):
+                        self.assertEqual(text.count(word), 1, opened)
+
+    def test_the_service_row_comes_from_the_setting(self):
+        from modules.web import server
+        self.assertFalse(server.looks({})["queue_service_row"])
+        self.assertTrue(server.looks({"queue_service_row": True})["queue_service_row"])
+
     def test_long_queued_message_does_not_widen_the_session_column(self):
         # a long message in the queue (a line without breaks) stretched the single main column wider than the window:
         # the queue and the input field went off the right edge, with empty centering padding on the left

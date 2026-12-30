@@ -28,6 +28,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
   app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
   downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
+- The hub can be left alone by messages that need nothing from it. A session's letter that only tells ("took it", "sent"), and
+  the due check of a wait the hub set for itself, used to start a turn of the hub each. With `hub_quiet_minutes` (0, off, by
+  default) they wait beside and go with the hub's next turn, at most that many minutes. A question, a result, trouble, a
+  request, an answer to what the hub asked come at once, as before; so does a letter in a language whose words the hub does
+  not know here (English and Russian are known). Settings → Sessions, nothing to restart
+- Over the message field your own waiting messages can stand as rows, on a phone too, and everything else that waits (other
+  sessions, the schedule, "For your information") as one row "Service: N" that opens on a click: `queue_service_row`, off by
+  default, Settings → Sessions. After the update reload the page, `hub restart web`
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself

@@ -52,6 +52,11 @@ DEFAULTS = {
     # free, after the turn when it is busy; one asleep is not woken; the core's own aside notes go with it, not alone
     # (core/fyifree.py). Off by default: an "FYI" waits for the session's next message
     "fyi_when_free": False,
+    # what asks nothing of the hub (a due check of its own `hub wait`, a session's letter that only tells) waits aside
+    # and goes with the hub's next turn, at most this many minutes, up to 1440 (core/hubquiet.py); 0 is off
+    "hub_quiet_minutes": 0,
+    # over the message field: the owner's waiting words as rows, everything else that waits as one row "Service: N"
+    "queue_service_row": False,
     # journal.rotate_mb — the rotation threshold; journal.compact_on_rotate — rotation rewrites the archive before the
     # newest without what it repeats (its intermediate state snapshots go too); off: archives stay whole, as they were;
     # journal.compress — archives older than compress_after_days kept as gzip, the same bytes (core/archivepass.py)

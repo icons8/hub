@@ -236,11 +236,14 @@ function holdRow(label, text) {
   return r;
 }
 
+// what of the waiting messages the rows and their buttons depend on
+const sigOf = (s, list) => list.map((x) => x.id + stateOf(x).state + (cancels.get(x.id) ? "c" + !!cancels.get(x.id).failed : "")
+  + (s.state === "busy" ? (stateOf(x).urgency ?? "") + stateOf(x).injectable : "")).join();
+
 // head — "In queue" or "FYI" (hub send --fyi: waits at the session, does not start a turn) — each has its own disclosure
 function queueRows(s, queued, head = HEAD_QUEUE) {
   const key = head === HEAD_QUEUE ? s.name : `${s.name}\n${head}`;
-  const open = openQueue.has(key), n = queued.length, sig = queued.map((x) => x.id + stateOf(x).state + (cancels.get(x.id) ? "c" + !!cancels.get(x.id).failed : "")
-    + (s.state === "busy" ? (stateOf(x).urgency ?? "") + stateOf(x).injectable : "")).join();
+  const open = openQueue.has(key), n = queued.length, sig = sigOf(s, queued);
   const fyi = head === HEAD_FYI;
   const hold = fyi ? "" : holdOf(s, queued), hint = hold || undefined;
   const base = `q${head}${sig}|${s.state}|${open}|${hold}` + (fyi ? `|${fyiSent.has(s.name)}` : "");
@@ -263,6 +266,29 @@ function queueRows(s, queued, head = HEAD_QUEUE) {
     out.push({ sig: base + "more", make: () => { const r = el("div", "strip-row strip-more"); r.dataset.k = "queue"; r.append(toggle(key, open ? t("web.strip.collapse") : t("web.strip.more", { count: n - SHOWN_QUEUE }), open)); return r; } });
   }
   return out;
+}
+
+// hub.json queue_service_row (off by default): the owner's own waiting words first, every one a row with its buttons, on a
+// phone too. The rest (other sessions, the schedule, the core's notes, "FYI") is one row "Service: N" that opens in place:
+// at a busy session there are dozens of them, and the owner's message is lost among them
+function ownRows(s, queued, aside) {
+  const own = (it) => fromTag(it) === null, rest = (it) => !own(it), hold = holdOf(s, queued);
+  const all = (list) => {
+    const sig = `o${sigOf(s, list)}|${s.state}|${hold}|${fyiSent.has(s.name)}|`;
+    return list.map((it, i) => ({ sig: sig + i, make: () => queueRow(s, it, i === 0 && (!hold || stateOf(it).state === "aside"), list.length, list, hold || undefined) }));
+  };
+  const out = [...all(queued.filter(own)), ...all(aside.filter(own))];
+  if (hold) out.unshift({ sig: `h${queued.length}|${hold}`, make: () => holdRow(HEAD_QUEUE + (queued.length > 1 ? ` ${queued.length}` : ""), hold) });
+  const service = [queued.filter(rest), aside.filter(rest)], n = service[0].length + service[1].length;
+  if (!n) return out;
+  const key = `${s.name}\nservice`, open = openQueue.has(key);
+  out.push({ sig: `s${n}|${open}`, make: () => {
+    const r = el("div", "strip-row strip-sum");
+    r.dataset.k = "queue";
+    r.append(toggle(key, t("web.strip.service"), open, n));
+    return r;
+  } });
+  return open ? [...out, ...service.flatMap(all)] : out;
 }
 
 // ——— "Resend": one new message with the same fields; the old one is no longer shown under "Not delivered" ———
@@ -409,8 +435,11 @@ function rows(s) {
   // "Send now" pressed: the button is back once none of what it gave away still waits aside (a new "FYI" came meanwhile)
   const given = fyiSent.get(s.name);
   if (given && !given.some((id) => stateOf({ id }).state === "aside")) fyiSent.delete(s.name);
-  if (queued.length) out.push(...queueRows(s, queued));
-  if (aside.length) out.push(...queueRows(s, aside, HEAD_FYI));
+  if (S.snap.queue_service_row) out.push(...ownRows(s, queued, aside));
+  else {
+    if (queued.length) out.push(...queueRows(s, queued));
+    if (aside.length) out.push(...queueRows(s, aside, HEAD_FYI));
+  }
   return out;
 }
 

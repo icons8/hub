@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, hubquiet, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
@@ -588,9 +588,8 @@ def _owner_settings(st, ev, kind, data, actions, ctx):
         if "question_links_days" in data:   # how long a closed card's number stays a link, 0 is off (core/questions.py)
             questions.configure(st, questions.days_of(data["question_links_days"]))
         before = _modes(st)
-        for k in ("compact_wake", "compact_min", "executors"):
-            if k in data:
-                st["owner"][k] = data[k]
+        st["owner"].update({k: data[k] for k in ("compact_wake", "compact_min", "executors") if k in data})
+        hubquiet.configure(st, data)   # hub.json hub_quiet_minutes (core/hubquiet.py)
         parking.apply_overrides(st["owner"], data)
         if "parallel" in data:   # the first such event is the boundary of the new rules (core/minihub.py)
             st["owner"]["parallel"] = minihub.parallel_of(data["parallel"])
@@ -1187,8 +1186,8 @@ def _timers(st, ev, kind, data, actions, ctx):
         return _net_resume(st, ev)
     if kind == "timer.fired" and ev.get("entity") == restart.HOLD_TIMER:   # the turns hold ended: _pump types the queue
         return restart.hold_fired(st)
-    if kind == "timer.fired" and ev.get("entity") == cutturn.TIMER:   # the core has stood: the continuations that waited go
-        return cutturn.settled(st, ev["ts"])
+    if kind == "timer.fired" and ev.get("entity") in hubquiet.TERMS:   # a wait ended: the core has stood, the hub's aside is due
+        return hubquiet.TERMS[ev["entity"]](st, ev["ts"])
     if kind == "timer.fired":
         return _timer(st, ev, data, actions)
     return NEXT
@@ -5754,7 +5753,7 @@ def _received(st, ev, data, actions=None, queued=None):
                       # not an answer to a card or form (09.10: "Install the hub update" closed a "Send the PR?" card)
                       **({"action": True} if tools.from_owner(data) and data.get("action") is True else {}),
                       **({"comment": str(data["comment"])} if tools.from_owner(data) and data.get("comment") else {}),
-                      **({"fyi": True} if fyi else {}))
+                      **({"fyi": True} if fyi else hubquiet.letter(st, name, data, ev["ts"], (typed, routing, about_fields, relayed))))
     busstate.message_taken(st, ev, data, msg)   # a session's request to the liaison: its contact, and an outcome to wait for
     words = msg["session"] == name and not typed and not fyi   # his words that reached it, not a command
     if words and _spec_card(st, data, name):
@@ -6984,8 +6983,9 @@ def new_message(st, mid, name, text, ts, origin="", frm=None, **extra):
     w = sess.get("waiting")   # the recipient's: a message to a sleeping executor did not reach it and went to whoever raised it
     # an "FYI" to a session that waits for the owner goes as an ordinary message (29.10: "the owner logged in, go on"
     # lay aside at a session whose result asked him to log in): the worst case is a plain `hub send`. Not the core's
-    # own notes, and not one passed on to whoever raised an executor (routing_note): the news was for someone else
-    if extra.get("fyi") and not forms.is_core(msg) and not msg.get("routing_note") and fyi_wakes(sess):
+    # own notes, and not one passed on to whoever raised an executor (routing_note): the news was for someone else; nor
+    # what the hub's own key put aside (hubquiet.MARK): it only tells
+    if extra.get("fyi") and fyi_wakes(sess, msg):
         extra.pop("fyi")
         msg.pop("fyi")
         msg["fyi_woke"] = True
@@ -9290,12 +9290,12 @@ FYI_PLAIN = "--fyi — only an ordinary message: without --now, --for, --about, 
 FYI_HEAD = "For your information (came without a turn; no need to answer unless it changes your work):"
 
 
-def fyi_wakes(sess):
+def fyi_wakes(sess, msg):
     """Must an "FYI" to this session still wake it: its result waits for the owner (the watchdog's "waits for you",
     attention), so news about it is what it waits for — the owner logged in, gave access, decided. Its own
     `hub waiting` does not count: an "accepted, doing it" to the one who waits keeps that mark (the restart "continue"
     relies on it), and the answer itself is sent without --fyi."""
-    return bool(sess.get("attention"))
+    return bool(sess.get("attention")) and not (forms.is_core(msg) or msg.get("routing_note") or msg.get(hubquiet.MARK))
 
 
 EXEC_PERMIT = T("core.msg.exec_permit", "{name} waits for permission: {what}{why}. The owner has the card too; to "
@@ -10078,6 +10078,6 @@ def pending_timers(state, now=None):
                   + (schedule.pending(state) if "schedule" in state else [])
                   + [(s["net_cut"]["due"], NET_TIMER + n, 0) for n, s in state.get("sessions", {}).items()
                      if s.get("net_cut") and n not in _awaited(state)]
-                  + (restart.hold_timer(state) if "sessions" in state else []) + cutturn.timer(state)
+                  + (restart.hold_timer(state) if "sessions" in state else []) + cutturn.timer(state) + hubquiet.timer(state)
                   + (criticflow.pending(state) if state.get("critics") else []),
                   key=lambda x: x[0])

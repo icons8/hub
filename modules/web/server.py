@@ -148,6 +148,14 @@ def live_extension(name, ext):
 REACTION_SET_MAX = 8   # the row of reactions of a message menu holds this many on a phone
 
 
+def looks(cfg):
+    """The snapshot's marks of layout only, the data are the same; both off by default. roles_view (hub.json
+    sidebar.roles, js/roles.js): the list by roles, one word "agent", executors as tasks under their agent.
+    queue_service_row (js/strip.js): what waits at a session and is not the owner's is one row "Service: N"."""
+    return {"roles_view": isinstance(cfg.get("sidebar"), dict) and cfg["sidebar"].get("roles") is True,
+            "queue_service_row": cfg.get("queue_service_row") is True}
+
+
 def reaction_set(cfg):
     """{"emojis": [...]} — the hub's own reactions to pick from (hub.json reactions.emojis: a list of short strings,
     duplicates dropped, at most REACTION_SET_MAX); {} when it is not set or holds nothing usable: the page offers the
@@ -1967,9 +1975,7 @@ class Web:
                 "reactions": {**(snap.get("reactions") or {}), **reaction_set(cfg)} if reactions_on(cfg)
                 else {"taken": (snap.get("reactions") or {}).get("taken") or {}},
                 "directions": directions, "direction_tasks": self.direction_tasks(directions),
-                # the list by roles (hub.json sidebar.roles, off by default; js/roles.js): one word "agent", executors
-                # as tasks under their agent — words and layout only, the data are the same
-                "roles_view": isinstance(cfg.get("sidebar"), dict) and cfg["sidebar"].get("roles") is True,
+                **looks(cfg),
                 "version": self.version(),
                 # the version of the page's files (/static/v/<ver>/, pagecache.py): a page the phone app started from its
                 # stored document (an earlier copy, shown at once) compares its own and reloads when it is behind

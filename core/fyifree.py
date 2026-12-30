@@ -19,7 +19,7 @@ The note is the "Send now" one (fyi_now: the readers — the board, delegations.
 treat it alike), with its own text (the owner did not press anything) and a mark fyi_free; the turn it starts counts
 as raised by the hub (forms.turn_cause: other). Once: the note is a message in the state, so while it is queued, typed
 or delivered the "FYI" rows carry its id (with) and no second note is made; a replay of the journal folds the same."""
-from core import cutturn, forms, sessionrows
+from core import cutturn, forms, hubquiet, sessionrows
 from core.coretext import T
 
 KEY = "fyi_when_free"
@@ -58,12 +58,14 @@ def give(st, ev, new_message, pump, held):
     with them, 43 of them on "the core fast-forwarded your folder" alone; 24 without.
     A message handed to an executor (handover) is never typed to this session, so it does not count. held(session):
     its next line would first relaunch it (reducer._fyi_held) — no note, it waits for a message.
+    hub.json hub_quiet_minutes holds what waits at the hub for its term, with fyi_when_free off too (hubquiet.starts).
     new_message is reducer.new_message (this module does not import the reducer)."""
-    if not on(st):
+    if not on(st) and not hubquiet.minutes(st):
         return
     aside, busy = set(), set()
     for m in cutturn.on_its_way(sessionrows.pending(st)):
-        if m["state"] == "aside" and not m.get("with") and not forms.is_core(m):
+        if m["state"] == "aside" and not m.get("with") and not forms.is_core(m) \
+                and hubquiet.starts(st, m, ev["ts"], on(st)):
             aside.add(m["session"])
         elif m["state"] in ("queued", "typing") and not m.get("handover"):
             busy.add(m["session"])

@@ -98,6 +98,8 @@ RECOGNISED = {
     "ru.words.bus_to": "c385121c90c70cfca0f713f407f7c683358d0c767556a3b7f7e73a8f83e0cc43",
     "ru.words.gate": "964e4ae2a5e0518f03951fb5e1b475cd6bdec91ef1f57486e211796e7f7b984b",
     "ru.words.hub": "dfd197379ef6686e58d833c0e7c18b166ed9dd31c4df0dcb3b500b22c29c6f5a",
+    "ru.words.hub_asked": "c6c48db2bb4d84adc44f0839ad6615a9804bde5ec8128561ad25120182457b4e",
+    "ru.words.hub_needed": "b9d294086b0f70a5a7583f0b7dee41c13deb7b1f9a831585aea4f810651e08fb",
     "ru.words.lessons_but": "0a3fbc1c1c4410191c9710b3679c29ac0db705b194f543be113b36e3c70fa9a2",
     "ru.words.lessons_for": "268340f0ef07a6e0673b7c9beff81e2e00bd1cdafa336233ba1c7042f1afba24",
     "ru.words.lessons_genitive": "0699dccd13897968c89faf55e8ae19061616a2c11c822202506a2ff4899d928e",

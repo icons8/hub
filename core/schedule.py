@@ -23,7 +23,7 @@ import hashlib
 import re
 from core.zones import zone
 
-from core import chain, coretext, forms, hubrun, langdata, schedran
+from core import chain, coretext, forms, hubquiet, hubrun, langdata, schedran
 from core.coretext import T
 from core.guards import _sender_is_hub, checker, may_edit_job
 from core.machines import FACTS, SCHEDULE, decide
@@ -1018,7 +1018,8 @@ def _queued(st, job):
     not queue a copy (04.10: one job queued three times in four hours to a busy session); for `hub wait` — any check of
     the same wait (09.10: 14 checks of two waits queued for a session busy all night). Returns that message or None."""
     m = next((m for m in st["messages"].values()
-              if m["state"] == "queued" and m.get("schedule") and kin(m["schedule"]) == kin(job["id"])), None)
+              if (m["state"] == "queued" or m["state"] == "aside" and m.get(hubquiet.MARK))
+              and m.get("schedule") and kin(m["schedule"]) == kin(job["id"])), None)
     if m is None:   # or its wake of a handed-in executor waits for a place (reducer._job_wakes): text and l10n as a message's
         m = next((w for w in ((r.get("wake") or {}) for r in (st.get("runs") or {}).values())
                   if w.get("schedule") and kin(w["schedule"]) == kin(job["id"])), None)
@@ -1030,11 +1031,12 @@ def _queued(st, job):
 def _wake(st, job, ev, slot, ctx, extra=""):
     late = int((ev["ts"] - slot) // 60)
     note = " " + LATE.format(minutes=late) if late >= 5 else ""
-    text = coretext.join(f"[⏰ schedule {job['id']}]", note, " " + job["prompt"], extra)
+    quiet, due = hubquiet.wait(st, job, WAIT_ID)   # the hub's own wait takes no turn of it (hub.json hub_quiet_minutes)
+    text = coretext.join(f"[⏰ schedule {job['id']}]", note, " ", due or job["prompt"], extra)
     if ctx.get("executor") and ctx["executor"](st, ev, job, text):   # a handed-in executor's own job wakes it (reducer)
         return
     ctx["new_message"](st, f"m{ev['seq']}", job["session"], text, ev["ts"], origin=forms.ORIGIN_SCHEDULE,
-                       schedule=job["id"])
+                       schedule=job["id"], **quiet)
 
 
 def _check_note(job, data, st=None, more_at=None):
