@@ -127,6 +127,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   const gathers = () => attached.some((x) => x.notes?.());   // a list of remarks is being said (shots.js)
   const screen = createScreen({ gathers });
   const pending = (after = closed) => [...asks.values()].some((a) => a.no > after && a.no > closed && !a.done);
+  const unanswered = () => [...asks.values()].some((a) => a.no > closed && !a.done && !a.whole);   // still with the model
   const sender = () => attached.find((p) => p.send);
   const busy = () => runner.busy() || sending > 0 || hold.busy() || pending() || !!unended;
   // the person is speaking, or has spoken and the text has not come: what they say may add to the words that wait, or take them back
@@ -282,9 +283,9 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     runner.words();   // words: a send still to be made is theirs no more
     const kind = own.exact(text);
     // the words that wait on the plate: "send" and "cancel" are its two buttons said aloud. (with a phrase of theirs still with
-    // the model a "no" may be about that one: the model tells)
+    // the model a "no" may be about that one: the model tells; one it has answered is only being done, and that may take long)
     if (hold.head() && kind === "send") { settle(); return void hold.send(); }
-    if (hold.head() && (kind === "undo" || (kind === "no" && !pending()))) { settle(); return void keepBack(); }
+    if (hold.head() && (kind === "undo" || (kind === "no" && !unanswered()))) { settle(); return void keepBack(); }
     if (kind === "stop" && (busy() || Date.now() - stoppedAt < JUST)) { if (busy()) stop(); return draw(); }
     if (kind === "off") return turn(false);
     hold.words();   // what they said may add to what waits, or take it back: its time begins anew after that
