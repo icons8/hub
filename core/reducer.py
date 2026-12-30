@@ -12,7 +12,7 @@ import traceback
 
 from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, fyistep, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
-                  taskabout, tools, toolsuggest)
+                  taskabout, teach, tools, toolsuggest)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
 from core.dispatch import NEXT, Chain
@@ -535,6 +535,7 @@ def _apply(st, ev, actions):
 
 APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's commands and its check (core/errands.py)
 APPLY.on(prefix="resume.")(resume.apply)   # "Continue where you left off" of the first run (core/resume.py)
+APPLY.on(prefix="teach.")(teach.apply)   # the offers of a direction and of a specialist under a result (core/teach.py)
 APPLY.on("turn.tool", "turn.tool_result", "session.said")(fyistep.apply)   # the steps a session's turn stands on (core/fyistep.py)
 APPLY.on("turn.started")(fyistep.reads)   # and what it read of what was put into it
 
@@ -2274,6 +2275,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         queuebatch.started(st, data)   # the hub's queue in batches
         netcut.started(st, data)       # the task of a turn the network cut stays in work
         fyifree.started(st, data)      # the note that carries an "FYI" relaunches no session with background work
+        teach.started(st, data)        # the offers of a direction and a specialist
         firstrun.started(st, data)     # a hub with nothing in it is new (before ui_lang_default below: nothing reads it here)
         if "ui_lang_default" not in st:
             # the interface language with no setting (core/i18n.py human): a hub whose history began before languages
@@ -4746,7 +4748,7 @@ def _role_set(st, ev, data):
         raise Rejected("unknown session")
     if sess.get("kind") == "hub":
         raise Rejected(T("core.reducer.role_hub", "the hub is neither an agent nor a worker"))
-    if guards.from_owner_or_hub(st, data):
+    if teach.who_names(st, sess, data):
         raise Rejected(T("core.reducer.role_who", "the hub or the owner assigns roles"))
     role = data.get("role") or sess.get("role") or "worker"
     if role not in ("agent", "worker"):

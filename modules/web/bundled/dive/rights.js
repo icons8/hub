@@ -43,7 +43,7 @@ const VERB = /(?:^|[/_.:-])(?:remove|delete|del|drop|erase|clear|purge|wipe|forg
 // the core's own paths that are done at once: any setting, switch and choice, what is put on by a switch and off by the same one,
 // a sign-in's beginning (the rest of it is on another site, by hand)
 const NOW = new Set(["first/task", "first/drop", "first/sign", "seen", "hold", "paths", "dismiss", "layout", "react", "errand", "backlog", "upload", "upload/raw", "voice", "voice/draft", "voice/raw", "voice/failed", "send/receipt", "owner/back", "inject", "fyi/send",
-  "dive", "dive/start", "dive/sound", "dive/ask", "dive/tool", "dive/drop", "dive/stop", "dive/log", "dive/trace", "dive/read", "dive/model", "bus/job", "mcp/dismiss", "mcp/link", "mcp/callback", "tools/link", "tools/suggest", "accounts/probe",
+  "dive", "dive/start", "dive/sound", "dive/ask", "dive/tool", "dive/drop", "dive/stop", "dive/log", "dive/trace", "dive/read", "dive/model", "bus/job", "mcp/dismiss", "mcp/link", "mcp/callback", "tools/link", "tools/suggest", "teach", "accounts/probe",
   "session/icon", "session/model", "session/effort", "session/parallel", "session/solo", "session/spec", "session/resume", "session/kit", "schedule/retarget", "settings/title", "settings/set", "modules/toggle", "modules/model", "modules/reset",
   "plugins/toggle", "update/check", "feed/post", "app/hello", "module-model", "stats", "push/register", "setup/run", "setup/cancel", "setup/input", "connect", "connect/use", "connect/direct", "connect/switch",
   "codex/login", "codex/add", "signin"].map((x) => `/api/${x}`));

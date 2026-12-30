@@ -28,7 +28,7 @@ ZONES = (
                 "core/redact.py", "core/plugrights.py", "core/marketplace.py", "core/marketplaces.py", "core/marketnews.py", "core/mpinstall.py",
                 "core/pgpsig.py", "core/fetch.py", "core/wheels.py", "core/claudeinstall.py", "core/ownclaude.py", "core/codexinstall.py", "core/realclaude.py", "core/nestedclaude.py", "core/enginesource.py","core/configwatch.py",
                 "core/specmode.py", "core/hubrun.py", "core/runjobs.py", "core/deputies.py", "core/deputyroute.py", "core/spoken.py", "core/cardback.py",
-                "core/errands.py", "modules/web/errandweb.py", "modules/web/firstweb.py",   # whose word an errand is, for how long a session may cite it
+                "core/errands.py", "modules/web/errandweb.py", "modules/web/firstweb.py", "modules/web/teachweb.py",   # whose word an errand is, for how long a session may cite it
                 # a critic reads only, and only what it was given: its tools, its refusal of hub commands, its list
                 "core/critic.py", "core/criticflow.py", "core/criticscope.py", "hosts/codex_critic.py",
                 "core/toolsuggest.py", "modules/web/toolsweb.py",   # what a session gets on its request or the owner's press
@@ -54,7 +54,7 @@ ZONES = (
                 "core/appcode.py", "core/appwatch.py", "core/shellnext.py", "core/envs.py", "core/appmove.py",
                 "core/testlock.py", "core/testsel.py", "core/testtmp.py", "core/ownsrc.py", "modules/testchrome/")),
     # ^ what checks the edits, and the working copy of the core they are made in (a hub from the one-line install)
-    ("journal", ("core/journal.py", "core/reducer.py", "core/followers.py", "core/routes.py", "core/carry.py", "core/dispatch.py", "core/repocard.py", "core/askshow.py", "core/calmlist.py", "core/trouble.py", "core/startwaits.py", "core/machines.py", "core/daemon.py", "core/corewrite.py",
+    ("journal", ("core/journal.py", "core/reducer.py", "core/followers.py", "core/routes.py", "core/carry.py", "core/dispatch.py", "core/repocard.py", "core/teach.py", "core/teachjob.py", "core/askshow.py", "core/calmlist.py", "core/trouble.py", "core/startwaits.py", "core/machines.py", "core/daemon.py", "core/corewrite.py",
                  "core/scrub.py", "core/pathmap.py", "core/archivefile.py", "core/archivepass.py", "core/startsnap.py",
                  "core/journalcli.py", "core/taskabout.py", "core/fyifree.py", "core/fyistep.py", "core/netcut.py", "core/queuebatch.py", "core/firstrun.py", "core/infeed.py", "core/ownerlang.py", "core/ownturns.py", "core/asiderows.py", "core/pairword.py")),   # the record of facts and the state folded from it
     ("prompts", ("plugins/", "hosts/streamjson.py", "core/minihub.py", "core/modprompt.py", "core/execprofile.py",
