@@ -482,6 +482,12 @@ class Feeds(unittest.TestCase):
 
 
 class Request(unittest.TestCase):
+    def test_a_phrase_says_what_made_it_out(self):
+        # asked "which model hears me?" the voice guessed
+        self.assertTrue(decide.request("who hears me", screen_="x", by="ChatGPT").endswith("\n\nSAID (made out by ChatGPT)\nwho hears me"))
+        self.assertTrue(decide.request("who hears me", screen_="x").endswith("\n\nSAID\nwho hears me"))
+        self.assertIn("made out by", decide.prompt())
+
     def test_the_instruction_names_every_line_the_page_does(self):
         rules = decide.prompt()
         for verb in ("say <text>", "open <id>", "back", "close", "press <button>", "switch <switch>", "fold <what>", "choose <list>", "type <field>", "menu <session>", "look", "find <words>", "scroll down", "pass <id>", "add <errand>", "send", "undo", "off", "ok", "- - said", "... - "):
