@@ -169,7 +169,8 @@ def route(st, data, name, origin):
     fields = {}
     if task:
         fields["about"] = task["id"]
-        name = _address(st, task, name)
+        if not (data.get("for") and data.get("card")):   # his answer to a card goes to the session that put it up
+            name = _address(st, task, name)
         origin += f", an addition to task {task['id']}"
     target = st["sessions"].get(name) or {}
     if sender and target.get("role") == "executor" and target.get("raised_by") == sender:

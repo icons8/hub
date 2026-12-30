@@ -214,6 +214,25 @@ class CardTextAnswer(Flow):
         self.assertEqual((msg["about"], msg["answers_question"], msg["re"]), (did, card, mid))
         self.assertEqual(self.asks(), [])
 
+    def test_the_answer_to_a_card_stays_with_its_session_when_the_task_is_an_executors(self):
+        """An addition sent through the parent follows the task to its executor; the owner's answer to the parent's own
+        card went along, and the card stayed open."""
+        self.ask("r1", PUBLISH)
+        (card,) = self.asks()
+        mid, _ = self.owner_says("yes, publish it")
+        self.j.append("session.requested", "w-1", {"cwd": "/w", "session_id": "w-1", "executor": True, "raised_by": "w",
+                                                   "channel": "web", "owner": True})
+        self.j.append("session.started", "w-1", {})
+        did = self.j.append("delegation.created", None, {"session": "w-1", "for_session": "w", "context": "x",
+                                                         "channel": "session", "owner": False, "sender": "w"})["seq"]
+        said = {"to": "w", "about": f"d{did}", "for": mid, "channel": "session", "sender": "hub", "owner": False}
+        plain = self.j.append("message.received", None, {**said, "text": "an addition"})["seq"]
+        named = self.j.append("message.received", None, {**said, "text": "Owner: «yes, publish it»", "card": card})["seq"]
+        msgs = self.core()[0]["messages"]
+        self.assertEqual(msgs[f"m{plain}"]["session"], "w-1")
+        self.assertEqual((msgs[f"m{named}"]["session"], msgs[f"m{named}"].get("answers_question")), ("w", card))
+        self.assertEqual(self.asks(), [])
+
     def test_words_relayed_without_card_do_not_close_the_only_open_card(self):
         # 10.10: hub task new / hub send --for mN without --card is a new request, not an answer; the only open card
         # used to be closed and got the "this is the owner's answer to your question" header
