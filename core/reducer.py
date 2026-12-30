@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, askshow, backbone, board, brokenoff, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, fyistep, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
@@ -1370,7 +1370,7 @@ def _turn_result(st, ev, kind, data, actions, ctx):
         merged = (_merged_into(st, st["sessions"].get(ev.get("entity")), cut_task, data, ev["ts"])
                   if tools.answered(data) else None)
         _net_follow(st, st["sessions"].get(ev.get("entity")), data, ev["ts"], cut_task, blocked)
-        delegations.on_result(st, ev, data, ctx)
+        brokenoff.on_result(st, ev, data, ctx)
         criticflow.on_result(st, ev, data, actions)   # a critic's answer goes to the command that asked (core/criticflow.py)
         sess = st["sessions"].get(ev.get("entity"))
         if minihub.runner(sess) and not data.get("is_error") and (data.get("text") or "").strip():
@@ -3575,8 +3575,8 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
                 if m and m["session"] == name and m["state"] == "delivered"]
         if any(took) and fresh:
             sess["taken"] = ev["seq"]
-        delegations.on_turn(st, name, data.get("marker"), data.get("prompt_head"), fresh, ev["ts"],
-                            also=data.get("also"), ended=_ended_ids(data))
+        brokenoff.on_turn(st, name, data.get("marker"), data.get("prompt_head"), fresh, ev["ts"],
+                          also=data.get("also"), ended=_ended_ids(data))
 
 
 def _stopped_or_exited(st, data, kind, ts, sess, current):

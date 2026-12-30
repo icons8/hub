@@ -5,6 +5,18 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-31
+
+- A task that broke off is back in work as soon as its executor is. A task whose turn a stop, an error or an account
+  limit cut kept reading "broke off" while the executor already worked on it again, till that turn's result; and when the
+  hub itself wrote "go on" to a mini-hub's executor, the turn was no task's at all, so the session that had set the task did
+  not get the result (after an outage of the internet too, when the hub wrote before the core went on by itself). Now the
+  turn takes the task back to work from its start: on the words of the session that set it, of the hub or of the owner, on
+  the core's own "continue" after a limit, and on a letter that enters a running turn (the hub's and the owner's then name
+  the task: `--about dN`). The result reaches whoever set the task, once. Several broken tasks and a letter that names none:
+  none is marked, name it with `--about`. A turn that breaks again or has nothing to continue leaves the task broken off,
+  with no second STOPPED. Restart the whole hub — thanks: @kalimullin (PR #NNN)
+
 ## 2026-12-30
 
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

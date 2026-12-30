@@ -11,7 +11,7 @@ from core import askexpired, busstate, chain, coretext, forms, langdata, liaison
 from core.coretext import T
 from core.guards import checker
 from core.machines import DELEGATION, ENDED, decide
-from core import netcut, taskcarry, tools
+from core import brokenoff, netcut, taskcarry, tools
 from core.tools import Rejected
 
 HANDED_IN = ("replied", "done", "archived")   # task states of one whose executor reported (or the task is closed)
@@ -538,14 +538,16 @@ def created(st, ev, data, ctx):
 
 
 def continued(st, name, mid, ev, did):
-    """A tool was connected for the executor: delegation did (open_task) continues with the core's message mid. Earlier
+    """A tool was connected for the executor: delegation did (open_task) continues with the core's message mid (None: its
+    executor is in a turn on it, core/brokenoff.py). Earlier
     ones are already replaced by the new one (2026-09-30: an old one came back "to work" next to a newer one and
     just hung)."""
     d = st["delegations"].get(did)
     if d and decide(DELEGATION, d["state"], "_continued")[0] is not None:
-        d["state"], d["since"], d["message"] = "working", ev["ts"], mid
+        d["state"], d["since"], d["message"] = "working", ev["ts"], mid or d["message"]
         d["deadline"], d["timed_out"] = ev["ts"] + TIMEOUT_SECONDS, False
-        d.pop("nudges", None), d.pop("nudged_at", None)   # a continuation gets a new ladder
+        # a continuation gets a new ladder, and its next break is news (core/brokenoff.py sets the mark after this)
+        d.pop("nudges", None), d.pop("nudged_at", None), d.pop("broke", None)
         # a continuation of a handed-in task that held lines for its background keeps them: they go out with its next
         # reply (journal 07.12: three lines on an MR, its CI and the deploy were dropped here by a core message)
 
@@ -1006,7 +1008,7 @@ def on_result(st, ev, data, ctx):
     sess.pop("answer_to", None)   # the result is the reply to the task: it reaches the assigner (and the asker, if the same)
     # the turn result is the reply to the turn's task, to urgent ones inserted mid-turn (`--now`) and to those whose
     # background ended mid-turn
-    for did in netcut.over(st, sess, [sess.pop("delegation", None)] + sess.pop("also_tasks", []), ev, TIMEOUT_SECONDS):
+    for did in brokenoff.over(st, sess, [sess.pop("delegation", None)] + sess.pop("also_tasks", []), ev, data, TIMEOUT_SECONDS):
         _answered(st, sess, did, ev, data, ctx)
     for did in bg:
         _answered(st, sess, did, ev, data, ctx, aside=True)
@@ -1031,7 +1033,7 @@ def reply_lands(sess, d, data, now):
     this before the result is applied, to see whether the assigner can tell the owner in the executor's stead. A result
     held for its background (_bg_hold) reaches nobody yet; past the ceiling it is held no more, and a line the timer
     already sent in this turn the assigner has (both as _bg_hold weighs them)."""
-    later = bool(d) and d["state"] in ("replied", "stopped", "archived")
+    later = bool(d) and (d["state"] in ("replied", "stopped", "archived") or d.get("broke"))   # broke: core/brokenoff.py
     held = (data.get("text") or "").strip() and not data.get("is_error") and bg_holds(sess, d, now) \
         and not _past_ceiling(d, now) and not _released_in_turn(sess, d, data.get("text"))
     return _takes_reply(sess, d, now) and not (later and nothing(data.get("text"))) and not held
@@ -1068,7 +1070,7 @@ def _bg_holding(sess, d, now):
             or (d.get("spec") or {}).get("state") == "open":
         return []
     own = _bg_own(sess, d, now)
-    if d["state"] != "working":
+    if d["state"] != "working" or d.get("broke") == brokenoff.OWN:   # OWN: broken again once the turn ends
         own = [b for b in own if (b.get("since") or 0) > (d.get("answered_at") or 0)]
     return own
 

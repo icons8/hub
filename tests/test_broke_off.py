@@ -1,0 +1,362 @@
+"""A task that broke off is back in work once its executor is in a turn on it again, and that turn's result is its reply,
+once. Before, the turn on "go on" left the task "broke off" until it ended; on the hub's words to a mini-hub's executor it
+was no task's turn at all, and whoever had set the task never got the result (a replay of a real journal)."""
+import tests  # noqa: F401 — keep the machine's settings out
+import unittest
+
+from core import delegations, forms, reducer
+from tests import test_minihub
+from tests.test_minihub import OWNER, by
+
+DONE = "the build is verified, the report is attached"
+
+
+class BrokeOff(test_minihub.Delegating):
+    """notes raises maps-a; its turn breaks on an error."""
+
+    def setUp(self, raiser="notes"):
+        super().setUp()
+        self.raiser = raiser
+        self.minihub(3)
+        self.ev("core.started", task_about=2)
+        self.d = self.executor("maps-a")
+        self.breaks()
+
+    def executor(self, name):
+        self.assertIsNone(self.run_task(name, who=self.raiser))
+        self.start(name)
+        self.ev("turn.started", name, marker=self.last(name)["message"])
+        return self.last(name)["id"]
+
+    def last(self, name="maps-a"):
+        return [d for d in self.st["delegations"].values() if d["session"] == name][-1]
+
+    def breaks(self, name="maps-a"):
+        self.ev("turn.result", name, text="API Error: Connection error", is_error=True)
+        self.ev("turn.stopped", name)
+
+    def hands(self, name="maps-a", text=DONE):
+        self.ev("turn.result", name, text=text)
+        self.ev("turn.stopped", name)
+
+    def another(self, name="maps-a"):
+        """One more task to the same executor, in a turn."""
+        self.assertIsNone(self.ev("delegation.created", None, session=name, for_session=self.raiser, context="U",
+                                  **by(self.raiser)))
+        self.ev("turn.started", name, marker=self.last(name)["message"])
+        return self.last(name)["id"]
+
+    def says(self, who, text="go on", **data):
+        self.assertIsNone(self.ev("message.received", to="maps-a", text=text, **data,
+                                  **(who if isinstance(who, dict) else by(who))))
+        self.assertEqual(self.st["messages"][f"m{self.seq}"]["session"], "maps-a")
+        return f"m{self.seq}"
+
+    def begins(self, marker):
+        self.ev("turn.started", "maps-a", marker=marker)
+
+    def inserts(self, who, **data):
+        """The words enter the running turn: the raiser's by themselves, others' by the watchdog."""
+        mid = self.says(who, **data)
+        if self.st["messages"][mid]["state"] == "queued":
+            self.assertIsNone(self.ev("message.inject", mid, channel="cli", owner=True, src="watch"))
+        self.assertTrue(self.st["messages"][mid].get("injected"))
+        self.begins(mid)
+
+    def state(self, task=None):
+        return self.st["delegations"][task or self.d]["state"]
+
+    def replies(self, who=None, text=DONE):
+        return [m["task"] if "task" in m else None for m in self.to(who or self.raiser) if text in m["text"]]
+
+    def told_broke(self):
+        return len([m for m in self.to("notes") if m.get("task") == self.d and "maps-a" in m["text"]
+                    and DONE not in m["text"]])
+
+    def comes_back(self, marker):
+        self.assertEqual(self.state(), "stopped")
+        self.begins(marker)
+        self.assertEqual(self.state(), "working")      # from the turn's start, not from its result
+        self.hands()
+        self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+
+
+# who writes, whose executor it is: the owner's words to a mini-hub's executor go to the mini-hub, not to it
+STEERS = (("notes", "notes"), ("hub", "notes"), ("hub", "hub"), (OWNER, "hub"))
+
+
+class ComesBack(BrokeOff):
+    def test_words_of_the_raiser_the_hub_and_the_owner(self):
+        for who, raiser in STEERS:
+            for named in (False, True):
+                with self.subTest(who=who, raiser=raiser, named=named):
+                    self.setUp(raiser)
+                    self.comes_back(self.says(who, **({"about": self.d} if named else {})))
+
+    def test_the_cores_own_continue_after_a_limit(self):
+        mid = self.says("hub")
+        self.st["messages"][mid].update(sender=None, origin=forms.ORIGIN_CORE, for_delegation=self.d)
+        self.st["messages"][mid].pop("from", None)
+        self.comes_back(mid)
+
+    def test_a_turn_without_a_label(self):
+        self.comes_back(None)
+
+    def test_a_letter_inserted_into_the_running_turn(self):
+        """The raiser's `--about` lands in a turn on nothing of the task's: from there on the turn is the task's."""
+        for who, raiser in STEERS:
+            with self.subTest(who=who, raiser=raiser):
+                self.setUp(raiser)
+                self.begins(self.says("api-x", "what is the address?"))
+                self.assertEqual(self.state(), "stopped")
+                self.inserts(who, about=self.d)
+                self.assertEqual(self.state(), "working")
+                self.hands()
+                self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+
+    def test_a_waiting_neighbour_whose_letter_rode_in_with_the_hubs_gets_the_words_too(self):
+        """The queue goes in one input (core/queuebatch.py): the turn answers the riders as well."""
+        head, rider = self.says("hub"), self.says("api-x", "what is the address?")
+        self.assertIsNone(self.ev("session.waiting", "api-x", text="maps-a", **by("api-x")))
+        self.st["messages"][head]["batch"], self.st["messages"][rider]["state"] = [rider], "delivered"
+        self.ev("turn.started", "maps-a", marker=head, also=[rider])
+        self.hands()
+        self.assertEqual((self.replies(), self.replies("api-x")), ([self.d], [None]))
+
+    def test_an_explicit_stop_of_the_resumed_task_is_told(self):
+        """In work again and stopped again: whoever set it waits for the result, so it hears of the new break."""
+        self.begins(self.says("hub"))
+        self.assertIsNone(self.ev("session.stop_requested", "maps-a", **OWNER))
+        self.assertEqual((self.state(), self.told_broke()), ("stopped", 2))
+
+    def test_a_second_break_is_not_told_twice_and_the_next_go_on_still_works(self):
+        self.assertEqual(self.told_broke(), 1)
+        self.begins(self.says("hub"))
+        self.breaks()
+        self.assertEqual((self.state(), self.told_broke()), ("stopped", 1))
+        self.comes_back(self.says("hub"))
+
+    def test_a_rework_of_the_closed_task_that_breaks_is_told(self):
+        """Back in work, stopped and closed, then taken up by a new word of the raiser: the break of the rework is news."""
+        self.begins(self.says("hub"))
+        self.assertIsNone(self.ev("session.stop_requested", "maps-a", **OWNER))
+        self.assertEqual(self.told_broke(), 2)
+        self.assertIsNone(self.ev("delegation.done", self.d, **by("notes")))
+        self.st["sessions"]["maps-a"]["state"] = "asleep"
+        self.begins(self.says("notes", wake=True, about=self.d))
+        self.breaks()
+        self.assertEqual((self.state(), self.told_broke()), ("stopped", 3))
+
+    def test_a_background_of_the_resumed_task_ends_and_it_breaks_again(self):
+        """Turns with no label in between (its background ended) make the second break no news either."""
+        self.begins(self.says("notes"))
+        self.ev("turn.stopped", "maps-a")
+        self.begins(None)
+        self.breaks()
+        self.assertEqual((self.state(), self.told_broke()), ("stopped", 1))
+
+    def test_nothing_to_continue_is_no_reply(self):
+        self.begins(self.says("notes"))
+        self.hands(text="nothing to continue")
+        self.assertEqual((self.state(), self.replies(text="nothing to continue")), ("stopped", []))
+
+    def test_the_task_takes_one_place(self):
+        from core import executors
+        self.begins(self.says("hub"))
+        self.assertEqual(len(executors.live_of(self.st, "notes")), 1)
+
+
+class ItsOwnTurn(BrokeOff):
+    """Nobody said "go on": the broken task's background or its `hub run` ended, and Claude Code began the turn. The task is
+    in work while the turn runs; the turn's line held for the next background leaves it broken off, as before the turn."""
+
+    HELD = "waiting for the build"
+
+    def own_turn(self, text=HELD, job="bw1", marker=None):
+        """A turn that starts a job and ends waiting for it."""
+        self.begins(marker)
+        self.assertEqual(self.state(), "working")
+        self.ev("session.background", "maps-a", id=job, kind="bash", title="build")
+        self.hands(text=text)
+
+    def job_ends(self):
+        self.ev("session.background", "maps-a", tasks=[])
+
+    def fires(self, at):
+        self.assertIsNone(self.ev("timer.fired", self.d, ts=at))
+
+    def due(self):
+        return [at for at, name, _ in reducer.pending_timers(self.st) if name == self.d]
+
+    def test_a_held_line_goes_out_once_at_its_term_and_nothing_stays_in_work(self):
+        self.own_turn()
+        self.assertEqual((self.state(), self.replies(text=self.HELD)), ("stopped", []))
+        at = self.st["delegations"][self.d]["bg_held"]["ts"] + delegations.BG_HOLD
+        self.assertEqual(self.due(), [at])
+        self.fires(at)
+        self.fires(at + 1)
+        self.assertEqual((self.state(), self.replies(text=self.HELD)), ("replied", [self.d]))
+
+    def test_the_outcome_of_its_hub_run(self):
+        mid = self.says("hub", "the run ended")
+        self.st["messages"][mid].update(sender=None, origin=forms.ORIGIN_CORE, hub_run="run1", for_delegation=self.d)
+        self.st["messages"][mid].pop("from", None)
+        self.own_turn(marker=mid)
+        self.assertEqual(self.state(), "stopped")
+        self.job_ends()
+        self.comes_back(None)
+
+    def test_a_break_after_the_held_line_is_not_told_twice(self):
+        self.own_turn()
+        self.job_ends()
+        self.begins(None)
+        self.breaks()
+        self.assertEqual((self.state(), self.told_broke()), ("stopped", 1))
+
+    def test_the_held_line_and_the_report_arrive_together_once(self):
+        self.own_turn()
+        self.job_ends()
+        self.comes_back(None)
+        self.assertEqual(self.replies(text=self.HELD), [self.d])
+
+    def test_told_to_go_on_it_stays_in_work_while_its_background_runs(self):
+        """Before the turn or in the middle of a turn of its own."""
+        for inserted in (False, True):
+            with self.subTest(inserted=inserted):
+                self.setUp()
+                if inserted:
+                    self.begins(None)
+                    self.inserts("notes", about=self.d)
+                    self.ev("session.background", "maps-a", id="bw1", kind="bash", title="build")
+                    self.hands(text=self.HELD)
+                else:
+                    self.own_turn(marker=self.says("notes"))
+                self.assertEqual((self.state(), self.replies(text=self.HELD)), ("working", []))
+                self.job_ends()
+                self.begins(None)
+                self.hands()
+                self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+
+
+class CutByTheNetwork(BrokeOff):
+    """The core goes on by itself after an outage and the task stays in work meanwhile (core/netcut.py)."""
+
+    def setUp(self, raiser="notes"):
+        self.kept = {}
+        super().setUp(raiser)
+
+    def outage(self, raiser="notes"):
+        """The first turn of the task is cut by the network, nothing is told."""
+        self.kept = {"net_kept": 1}
+        BrokeOff.setUp(self, raiser)
+        self.assertEqual((self.state(), self.told_broke()), ("working", 0))
+
+    def ev(self, what, name=None, **data):
+        return super().ev(what, name, **{**data, **(self.kept if what == "core.started" else {})})
+
+    def test_the_hubs_letter_before_the_cores_continue(self):
+        for who, raiser in STEERS:
+            for named in (False, True):
+                with self.subTest(who=who, raiser=raiser, named=named):
+                    self.outage(raiser)
+                    self.begins(self.says(who, **({"about": self.d} if named else {})))
+                    self.hands()
+                    self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+
+    def test_a_strangers_letter_before_the_cores_continue(self):
+        self.outage()
+        self.begins(self.says("api-x"))
+        self.hands()
+        self.assertEqual((self.state(), self.replies()), ("working", []))
+
+    def test_a_task_back_in_work_stays_there_over_an_outage(self):
+        """Broken by another failure and told, taken up again, then cut by the network: it waits, not "broke off"."""
+        self.kept = {"net_kept": 1}
+        self.breaks_with("API Error: 529 Overloaded")
+        self.assertEqual((self.state(), self.told_broke()), ("stopped", 1))
+        self.begins(self.says("hub"))
+        self.breaks()
+        self.assertEqual((self.state(), self.told_broke()), ("working", 1))
+        self.begins(self.says("hub"))
+        self.hands()
+        self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+
+    def breaks_with(self, text):
+        self.ev("core.started", task_about=2)
+        self.ev("turn.result", "maps-a", text=text, is_error=True)
+        self.ev("turn.stopped", "maps-a")
+
+
+class StaysBroken(BrokeOff):
+    def test_a_strangers_letter(self):
+        for about in ({}, {"about": self.d}):
+            with self.subTest(about=about):
+                self.setUp()
+                self.begins(self.says("api-x", **about))
+                self.assertEqual(self.state(), "stopped")
+                self.hands()
+                self.assertEqual((self.state(), self.replies()), ("stopped", []))
+
+    def test_while_nobody_wakes_it(self):
+        self.st["sessions"]["maps-a"]["state"] = "asleep"
+        self.ev("core.started", task_about=2)
+        self.assertEqual(self.state(), "stopped")
+
+    def test_several_broken_and_no_name(self):
+        """Which one the letter continues is not known: none is marked. With `--about` it is the named one."""
+        for who, raiser in STEERS:
+            with self.subTest(who=who, raiser=raiser):
+                self.setUp(raiser)
+                other = self.another()
+                self.breaks()
+                self.begins(self.says(who))
+                self.assertEqual((self.state(), self.state(other)), ("stopped", "stopped"))
+                self.breaks()
+                self.begins(self.says(who, about=self.d))
+                self.assertEqual((self.state(), self.state(other)), ("working", "stopped"))
+
+    def test_the_hubs_letter_after_a_later_task_is_about_that_one(self):
+        other = self.another()
+        self.hands(text="the second one is ready, merged")
+        self.begins(self.says("hub"))
+        self.assertEqual((self.state(), self.state(other)), ("stopped", "replied"))
+
+    def test_a_closed_and_an_archived_one(self):
+        for state in ("done", "archived"):
+            for who, raiser in STEERS[1:]:
+                with self.subTest(state=state, who=who, raiser=raiser):
+                    self.setUp(raiser)
+                    self.st["delegations"][self.d]["state"] = state
+                    self.begins(self.says(who))
+                    self.assertEqual(self.state(), state)
+
+    def test_an_insertion_that_names_no_task(self):
+        """The turn is on other work: the hub's or the owner's words may be about it."""
+        for who, raiser in (("hub", "notes"), (OWNER, "hub")):
+            with self.subTest(who=who):
+                self.setUp(raiser)
+                self.begins(self.says("api-x", "what is the address?"))
+                self.inserts(who)
+                self.assertEqual(self.state(), "stopped")
+
+    def test_a_turn_that_owes_an_answer_on_a_closed_task(self):
+        other = self.another()
+        self.hands(text="the second one is ready, merged")
+        mid = self.says("notes", about=other)
+        self.assertIsNone(self.ev("delegation.done", other, **by("notes")))
+        self.begins(mid)
+        self.inserts("hub", about=self.d)
+        self.assertEqual(self.state(), "stopped")
+        self.hands()
+        self.assertEqual(self.replies(), [None])
+
+    def test_a_turn_on_another_task_is_not_taken_over(self):
+        other = self.another()
+        self.inserts("hub")
+        self.assertEqual((self.state(), self.state(other)), ("stopped", "working"))
+        self.hands()
+        self.assertEqual((self.state(), self.replies()), ("stopped", [other]))
+
+
+if __name__ == "__main__":
+    unittest.main()
