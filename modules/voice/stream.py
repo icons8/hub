@@ -72,9 +72,9 @@ def beyond(earlier, whole, begins="", before="", firm=False):
     otherwise each time or not at all, so only its length is counted on - and how far it may be off, only when `earlier`
     is firm: words nobody says by themselves (the lead). The person's own words may be said again, in what stands before
     and in the new speech, and a place found a word off may be the wrong one of two. begins - what the new speech was made
-    out as a moment ago: its first words are where it begins when the earlier speech is not found, or was found to end after
-    them. Never further on than the place found: what stands between is the person's, said or made out since ("send the file"
-    a moment ago, "do not send the file" now)."""
+    out as a moment ago: its first words are where it begins when the earlier speech is not found, or was found to end a
+    little after them. Not further on than the place found: what stands between is the person's, made out since ("send the
+    file" a moment ago, "do not send the file" now) - unless it is the end of the lead over again."""
     spots = list(_WORD.finditer(whole))
     a, b = words(earlier), [_low(m.group()) for m in spots]
     if not a:
@@ -83,8 +83,7 @@ def beyond(earlier, whole, begins="", before="", firm=False):
         return ""
     ahead = len(words(before))
     at = _same(a, b, ahead, ahead // 3 + 1 if firm and ahead else 0)
-    if at is None or not firm:   # the end of the lead is certain where it is found: nothing they said moves it
-        at = _begun(b, words(begins), at)
+    at = _begun(b, words(begins), at, ahead + len(a), a if firm else [])
     if at is None:
         return None
     return whole[spots[at].start():].strip() if at < len(b) else ""
@@ -106,15 +105,16 @@ def _same(a, b, ahead=0, play=0):
     return lo + blocks[-1].b + blocks[-1].size
 
 
-def _begun(b, want, at):
-    """The place where b goes on as the new speech began a moment ago (its first three words, or two): the nearest to `at`
-    of those before it; with no `at`, the only one there is."""
+def _begun(b, want, at, due, lead):
+    """The place where b goes on as the new speech began a moment ago (its first three words, or two): the nearest to `at`,
+    from where the earlier speech is due to end (one nearer its beginning is its own words: they said the same again) up to
+    `at`, or after the lead's last words written twice; with no `at`, the only one there is."""
     for n in (3, 2):   # one word is too little to tell the place by: it may stand in the earlier speech too
         hits = [i for i in range(len(b)) if b[i:i + n] == want[:n]] if len(want) >= n else []
         if at is not None:
-            hits = [i for i in hits if i <= at]
+            hits = [i for i in hits if due - 1 <= i <= at or i > at and b[at:i] == lead[at - i:]]
             if hits:
-                return hits[-1]
+                return min(hits, key=lambda i: abs(i - at))
         elif hits:
             return hits[0] if len(hits) == 1 else None
     return at

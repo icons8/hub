@@ -605,6 +605,13 @@ class Thoughts(unittest.TestCase):
         self.assertEqual(stream.beyond("open maps", "Open maps. Do not send the file.", "send the file"), "Do not send the file.")   # after their own words too
         # ... and a first try that was a piece of the lead put the whole lead into their words
         self.assertEqual(stream.beyond("tell maps to wait", "Tell maps to wait. Open the logs.", "tell maps", firm=True), "Open the logs.")
+        # words of theirs that begin as the earlier ones did: what was done is not asked for again
+        self.assertEqual(stream.beyond("send it to maps", "Send it to maps. No, send it to Bob.", "send it to Bob"), "No, send it to Bob.")
+        self.assertEqual(stream.beyond("open the file", "Open the file. Please open the logs.", "open the lock"), "Please open the logs.")
+        # the lead's last word came out otherwise, and they said that word themselves: it is not the lead's end
+        self.assertEqual(stream.beyond("tell maps to wait", "Tell maps to weight. Do not wait for me.", "do not", firm=True), "Do not wait for me.")
+        # the lead's last word written twice is not theirs
+        self.assertEqual(stream.beyond("tell maps to wait", "Tell maps to wait. Wait. Open the logs.", "open the", firm=True), "Open the logs.")
         lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
         h = Heard(self, lead=lead)
         whole = h.hear
