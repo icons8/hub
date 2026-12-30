@@ -19,6 +19,15 @@ def index(files):
     return files.__dict__.get("_shown") or files.__dict__.setdefault("_shown", shown.Index(files.state_dir))
 
 
+def spelled(state_dir, path):
+    """A file of the attachments as its address here names it — from the state folder of now: what find() asks the index
+    by. An event of a state folder moved since has another spelling; whoever offers the link (library.Gate) asks by this
+    one too, or it would promise what does not open. None: not a file of the attachments."""
+    real = attach.inside(state_dir, path)
+    root = attach.root(state_dir)
+    return os.path.join(root, os.path.relpath(real, os.path.realpath(root))) if real else None
+
+
 def find(files, rel):
     """The real path of the sent copy with this path inside the attachments, or None."""
     from modules.files.server import hidden
@@ -41,10 +50,10 @@ def locate(files, path, local=False):
     if not path:
         return None
     hit = files.locate(path, local)
-    real = None if hit else attach.inside(files.state_dir, path)
-    if not real:
+    kept = None if hit else spelled(files.state_dir, path)
+    if not kept:
         return hit
-    rel = os.path.relpath(real, os.path.realpath(attach.root(files.state_dir))).replace(os.sep, "/")
+    rel = os.path.relpath(kept, attach.root(files.state_dir)).replace(os.sep, "/")
     return (ROOT, rel) if find(files, rel) else None
 
 

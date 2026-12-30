@@ -120,6 +120,23 @@ class SentCopy(unittest.TestCase):
         self.assertEqual(self.reads("c1/plan.md"), [404] * 4)
         self.assertEqual(self.ask(f"/open?path=/gone&alt={quote(copy)}")[0], 404)
 
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name == "posix", "links of a POSIX disk")
+    def test_the_tile_and_the_link_agree_after_the_state_folder_moved(self):
+        """The events name the copy by the old place, now a link: whatever the tile offers, the link opens."""
+        from modules.web import library as weblib
+        copy = self.attachment("c1", "plan.md")
+        old = self.dir + "-old"
+        os.symlink(self.dir, old)
+        self.addCleanup(os.unlink, old)
+        named = os.path.join(old, "attachments", "c1", "plan.md")
+        self.journal.append("owner.file", None, {"path": named, "source": "/gone/plan.md", "channel": "session", "sender": "maps"})
+        page = shown.Index(self.dir, background=False)
+        web = mock.Mock(state_dir=self.dir, config=self.files.config, own_file=lambda p: p, shown_file=page.shown)
+        tile = weblib.Gate(web, local=False).ways(named, named, "/gone/plan.md")
+        self.assertEqual(tile["api"], named)
+        self.assertEqual(bool(tile.get("files")), self.ask(f"/open?path=/gone/plan.md&alt={quote(named)}")[0] == 302)
+        self.assertTrue(os.path.isfile(copy))
+
     def test_a_copy_is_only_read(self):
         copy = self.sent("c1", "plan.md")
         got = json.loads(self.ask(f"/api/read?root={ROOT}&path=c1/plan.md")[2])

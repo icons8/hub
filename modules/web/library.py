@@ -19,7 +19,7 @@ import uuid
 from urllib.parse import parse_qs, urlparse
 
 from core import langdata, library
-from modules.files import netpaths
+from modules.files import netpaths, sentcopy
 from modules.web import attach
 
 PAGE = 60
@@ -164,7 +164,8 @@ class Gate:
         if source and "\0" not in source and netpaths.reachable(source, lambda: self.files.roots(self.local)) \
                 and self.files.locate(source, self.local):
             return self._isfile(source) and self._reads(source)
-        return self._isfile(copy) and bool(attach.inside(self.web.state_dir, copy) and self._shown(copy)) and self._reads(copy)
+        kept = sentcopy.spelled(self.web.state_dir, copy) if self._isfile(copy) else None
+        return bool(kept and self._shown(kept)) and self._reads(kept)
 
     def ways(self, path, copy=None, source=None):
         """{"api": the path /api/file serves, "files": whether "Files" opens it} — empty when neither: not listed. source:
