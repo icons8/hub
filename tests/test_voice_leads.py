@@ -74,14 +74,30 @@ class Heard(unittest.TestCase):
     def setUp(self):
         self.state = tempfile.mkdtemp()
         self.addCleanup(platforms.current.rmtree, self.state)
-        self.web = types.SimpleNamespace(state_dir=self.state)
+        self.cfg = {}
+        self.web = types.SimpleNamespace(state_dir=self.state, config=lambda: self.cfg)
+        self.enterContext(mock.patch.object(install, "engine_pin", return_value={"version": "1"}))   # a machine the engine has a build for
 
     def test_a_hub_gets_the_lead_of_its_language_with_no_file_of_its_owner(self):
+        self.cfg = {"voice": {"cmd": "hear {wav}"}}   # what hears where voice control's own model does not know the language
         for code in ("en", "pt-BR", "zh-CN"):
             with mock.patch.object(i18n, "current", return_value=code):
                 self.assertEqual(diveweb._lead(self.web), leads.built(install.base(code), i18n.tr(code, leads.KEY)))
         with mock.patch.object(i18n, "current", return_value="xx"):   # a language the hub has no lead in: the first words alone
             self.assertIsNone(diveweb._lead(self.web))
+
+    def test_a_model_that_cuts_a_request_at_its_pauses_gets_no_lead(self):
+        # it hears the new words apart from the lead, so it writes the same with it and without it - only later
+        from modules.voice import transcribe
+        own = [("local", ["hear"])]
+        with mock.patch.object(i18n, "current", return_value="ko"), mock.patch.object(transcribe, "recognizers", return_value=own) as who:
+            with mock.patch.object(local, "installed", return_value={"model": "one-that-cuts"}):
+                self.assertIsNone(diveweb._lead(self.web))
+            with mock.patch.object(local, "installed", return_value={"model": local.WHOLE[0]}):
+                self.assertIsNotNone(diveweb._lead(self.web))
+            who.return_value = [("cloud", ["hear"]), *own]   # the cloud row hears it as it is
+            with mock.patch.object(local, "installed", return_value={"model": "one-that-cuts"}):
+                self.assertIsNotNone(diveweb._lead(self.web))
 
     def test_the_owners_own_file_comes_first_and_one_that_does_not_fit_is_not_taken(self):
         os.makedirs(local.runtime(self.state))
@@ -91,9 +107,15 @@ class Heard(unittest.TestCase):
         with open(base + ".txt", "w") as f:
             f.write("A few words said before.\n")
         with mock.patch.object(i18n, "current", return_value="en"):
+            os.rename(base + ".txt", base + ".off")   # the sound without its text is of no use: the text is cut out of what is heard
+            self.assertEqual(diveweb._lead(self.web)[1], i18n.tr("en", leads.KEY))
+            os.rename(base + ".off", base + ".txt")
             self.assertEqual([(len(p), t) for p, t in [diveweb._lead(self.web)]], [(stream.RATE * 2 * 2, "A few words said before.")])
             with wave.open(base + ".wav", "wb") as f:   # not the sound the stream is made of: the hub's own lead, as with no file
                 f.setnchannels(1), f.setsampwidth(2), f.setframerate(48000), f.writeframes(bytes(48000 * 2))
+            self.assertEqual(diveweb._lead(self.web)[1], i18n.tr("en", leads.KEY))
+            with wave.open(base + ".wav", "wb") as f:   # too long: every request would carry it
+                f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(bytes((diveweb.LEAD_MOST + 1) * stream.RATE * 2))
             self.assertEqual(diveweb._lead(self.web)[1], i18n.tr("en", leads.KEY))
 
 

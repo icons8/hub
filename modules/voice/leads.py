@@ -3,7 +3,7 @@ the person's first words of a talk. Those have no speech of their own before the
 for another language ("yes" in Russian came out as "Dach.", "Ta.", "The."); after the lead it comes in the letters of its
 language or not at all.
 
-The speech is synthesized (eSpeak NG, tools/voice_leads.py: no person's voice is in it), one file a language:
+The speech is synthesized (tools/voice_leads.py), one file a language:
 modules/voice/leads/<language>.pcm.z - PCM, 16 kHz, 16 bits, one channel, packed by zlib with nothing lost: the very sound
 the texts were chosen by (squeezed as the page's sound is, four bits a sample, the same lead was made out in other words).
 What is said in it is the catalog's text `voice.lead` of that language: the recognition makes out the lead together with

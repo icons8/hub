@@ -531,6 +531,37 @@ class Thoughts(unittest.TestCase):
         with g.stream._cond:   # the thought has had its end: nothing more of it is asked
             self.assertEqual((g.stream._from, g.stream._flying, g.asked), (None, None, ["tell maps to wait yes"]))
 
+    def test_a_lead_the_recognition_does_not_write_is_dropped_and_no_first_word_is_lost_to_it(self):
+        # the lead's own words came out otherwise every time (another model than the one it was made with): the place where the
+        # person's words begin was never found, and each of them was told as a sound with no words
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
+        whole = h.hear
+        h.stream._hear = lambda *a: whole(*a).replace("tell maps to wait", "no such words at all")
+        h.feed(sound("file", *["-"] * 6) + sound("logs", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(2), [("said", "file"), ("said", "logs")])
+        self.assertEqual([a for a in h.asked if a.startswith("tell maps")], ["tell maps to wait file"])   # it is not heard again in this talk
+
+    def test_a_lead_that_was_written_once_stays_whatever_comes_of_one_request(self):
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
+        whole, odd = h.hear, []
+        h.stream._hear = lambda *a: "" if not h.asked and whole(*a) else whole(*a)   # the first request gives no words at all: that says nothing of the lead
+        h.feed(sound("file", *["-"] * 6), 0.01)
+        h.ends(1)
+        self.assertIsNotNone(h.stream._lead)
+        h.feed(sound("logs", *["-"] * 6), 0.01)
+        h.ends(2)
+
+        def once(*a):
+            text = whole(*a)
+            return text if odd or odd.append(1) else text.replace("tell maps to wait", "no such words at all")
+        h.stream._hear = once
+        h.feed(sound("stop", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(3)[-1], ("said", "stop"))
+        self.assertEqual(h.asked[-1], "tell maps to wait stop")   # made out once more after the lead alone, as before
+        self.assertIsNotNone(h.stream._lead)
+
     def test_a_muffled_end_of_a_long_speech_does_not_take_its_beginning_away(self):
         # the last part of a long dictation was taken for muffled, and the parts made out before it went with it: the plate
         # said "not made out", and half a minute of what was said was nowhere
@@ -596,36 +627,6 @@ class Thoughts(unittest.TestCase):
         self.assertIsNone(stream.beyond("send it", "wait do not send it to maps", before="no stop"))
         self.assertIsNone(stream.beyond("open maps", "do not open maps now", before="no"))
         self.assertIsNone(stream.beyond("send it", "wait do not send it to maps", before="yes"))
-
-
-class Lead(unittest.TestCase):
-    def test_the_lead_is_the_owners_own_file_with_the_hub_and_without_it_the_first_words_are_heard_alone(self):
-        import os
-        import tempfile
-        import types
-        import wave
-        import platforms
-        from modules.voice import local
-        from modules.web import diveweb
-        state = tempfile.mkdtemp()
-        self.addCleanup(platforms.current.rmtree, state)
-        web = types.SimpleNamespace(state_dir=state)
-        self.assertIsNone(diveweb._lead(web))
-        os.makedirs(local.runtime(state))
-        base = os.path.join(local.runtime(state), "voice-lead-en")
-
-        def record(rate, seconds=2):
-            with wave.open(base + ".wav", "wb") as f:
-                f.setnchannels(1), f.setsampwidth(2), f.setframerate(rate), f.writeframes(bytes(rate * seconds * 2))
-        record(stream.RATE)
-        self.assertIsNone(diveweb._lead(web))   # the sound without its text is of no use: the text is cut out of what is heard
-        with open(base + ".txt", "w") as f:
-            f.write("A few words said before.\n")
-        self.assertEqual([(len(p), t) for p, t in [diveweb._lead(web)]], [(stream.RATE * 2 * 2, "A few words said before.")])
-        record(48000)
-        self.assertIsNone(diveweb._lead(web))   # not the sound the stream is made of
-        record(stream.RATE, diveweb.LEAD_MOST + 1)
-        self.assertIsNone(diveweb._lead(web))   # too long: every request would carry it
 
 
 if __name__ == "__main__":

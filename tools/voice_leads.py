@@ -8,16 +8,17 @@ speech is in what it says. It is not a part of the hub and is not shipped with i
 license of the program (GPL-3.0-or-later) does not reach what the program says (THIRD-PARTY-NOTICES.md). To run this:
 `pip install espeakng-loader` (the library with its data, 1.52.0 here) and ffmpeg on the PATH.
 
-Arabic is the one language the recognition did not make out in that voice: its lead is said by the Piper voice
-ar_JO-clartts-medium (https://huggingface.co/rhasspy/piper-voices, trained on the ClArTTS recordings, CC BY 4.0: the
-credit is in THIRD-PARTY-NOTICES.md). For it: `pip install piper-tts` (1.9.3 here) and the voice's two files in the folder
-PIPER_VOICES. That voice says a text a little differently each time: the sound in the repository is the one that was heard.
+Two languages the recognition did not make out in that voice, and their leads are said by Piper voices
+(https://huggingface.co/rhasspy/piper-voices): Arabic by ar_JO-clartts-medium (trained on the ClArTTS recordings, CC BY 4.0:
+the credit is in THIRD-PARTY-NOTICES.md), Russian by ru_RU-denis-medium (CC0). For them: `pip install piper-tts` (1.9.3
+here) and the two files of the voice in the folder PIPER_VOICES. Such a voice says a text a little differently each time: the
+sound in the repository is the one that was heard.
 
 A text is chosen by what the recognition makes of the sound, not by how it reads: the lead is cut out of what is heard by
 its words (modules/voice/stream.py beyond), so the catalog has the words the recognition writes, and a text it heard in
 another way each time was not taken. The sound is kept as it is made, nothing lost: squeezed, the same lead was heard in
-other words. After a change of a text here: hear the new sound a few times with the recognition the hub has, alone and with
-a short word after it.
+other words. After a change of a text here: hear the new sound a few times with the recognition voice control has in that
+language (modules/voice/control.py), alone and with a short word after it, laid out as the stream lays it out.
 
 stdlib and the things above; nothing of a running hub is touched."""
 import array
@@ -37,7 +38,7 @@ from modules.voice import leads, sound  # noqa: E402
 # catalog code -> the eSpeak NG voice, words a minute (slower where the recognition lost words at the usual pace); the Piper
 # voice, None
 VOICES = {"ar": ("ar_JO-clartts-medium", None), "de": ("de", 150), "en": ("en-us", 150), "es": ("es", 150), "fr": ("fr", 150), "hi": ("hi", 120),
-          "ja": ("ja", 150), "ko": ("ko", 150), "pt-BR": ("pt-br", 150), "ru": ("ru", 150), "tr": ("tr", 150), "uk": ("uk", 130),
+          "ja": ("ja", 150), "ko": ("ko", 150), "pt-BR": ("pt-br", 150), "ru": ("ru_RU-denis-medium", None), "tr": ("tr", 150), "uk": ("uk", 130),
           "zh-CN": ("cmn", 150)}
 # what is given to the synthesizer where it is not the catalog's text: eSpeak NG reads Japanese written in kana alone, and
 # the recognition writes the same words as the catalog has them

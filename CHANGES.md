@@ -5,6 +5,14 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-30
+- Voice control makes out the first short word of a talk in your language: "yes", "stop" or "file" said right after the
+  microphone comes on used to come out as a word of another language, or not at all, for there was no speech before it to
+  tell the language by. The hub now has a few seconds of synthesized speech of its own in each of its languages, which the
+  recognition hears before your first words; it is not played, and nothing of it stands in your text. There is nothing to
+  set up. A dictation model that hears each phrase apart (the built-in ones for Turkish, Arabic, Hindi, Japanese, Korean
+  and Chinese) gets no such speech: it would not help there. Works after `hub restart web`
+
 ## 2026-12-29
 - Voice control listens to one stream now, not to phrases cut out of the sound: while the microphone is on its sound goes to
   your hub all the time, and what you say is made out together with what you said just before it, by the recognition your

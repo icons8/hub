@@ -129,6 +129,7 @@ class Stream:
         self._longest, self._seam_in, self._pace, self._early = (tempo[k] for k in ("longest", "seam", "pace", "early"))
         self._hear, self._tell, self._clock, self._gone, self._most, self._dull = hear, tell, clock, gone, most, dull
         self._lead = (level(lead[0]), lead[1]) if lead else None
+        self._led = False        # the lead was found in a text once: this recognition writes it as its words are
         self._cond = threading.Condition()
         self._sound, self._base, self._n = bytearray(), 0, 0   # the sound kept; the number of its first sample; samples so far
         self._from = None        # the sample the thought being said begins at; None - nobody speaks
@@ -360,7 +361,10 @@ class Stream:
         """One request -> (the text or None, it failed, s between requests from now on, whether this sound is to be made out
         by itself instead)."""
         try:
-            new = beyond(q["earlier"], self._hear(q["sound"], q["cancel"], q["until"]) or "", q["begins"], q["ahead"], bool(self._lead))
+            heard = self._hear(q["sound"], q["cancel"], q["until"]) or ""
+            new = beyond(q["earlier"], heard, q["begins"], q["ahead"], bool(self._lead))
+            if heard and self._unled(q, new):
+                return None, False, 0.0, True
             if new is None and q["apart"]:   # after the lead alone its place is not found either: no words are made of it
                 return "", False, 0.0, False
             return new, False, 0.0, new is None
@@ -373,6 +377,17 @@ class Stream:
         except Exception:
             # with the earlier speech it failed (the sound is longer so): once more apart from it
             return None, q["apart"], self._apart, not q["apart"]
+
+    def _unled(self, q, new):
+        """The lead is of no use with this recognition, and is dropped for the rest of the talk: it has not been found in a
+        single text yet, and is not in this one. Kept, it would lose every first word of the person - its end is where theirs
+        begin; without it the same sound is heard as on a hub that has no lead."""
+        if not self._lead or q["earlier"] != self._lead[1]:
+            return False
+        self._led = self._led or new is not None
+        if not self._led:
+            self._lead = None
+        return not self._led
 
     def _take(self, q, got, failed):
         """What a request has brought for the thought being said."""

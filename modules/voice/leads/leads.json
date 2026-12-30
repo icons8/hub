@@ -55,9 +55,9 @@
  },
  "ru": {
   "text": "b5b12f39e45ccd69",
-  "voice": "ru",
-  "pace": 150,
-  "seconds": 3.5
+  "voice": "ru_RU-denis-medium",
+  "pace": null,
+  "seconds": 4.2
  },
  "tr": {
   "text": "42a490ec47719414",
