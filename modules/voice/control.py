@@ -106,7 +106,7 @@ def hear(audio, cfg, state, cancel=None, deadline=None):
     """A WAV of a talk -> its text, by voice control's model alone (transcribe.transcribe: the same errors)."""
     from modules.voice import transcribe
     return transcribe.transcribe(audio, cfg, suffix=".wav", state=state, cancel=cancel, deadline=deadline,
-                                 by=[("local", argv(state))])
+                                 by=[("local", argv(state))], first=True)
 
 
 class _Cancelled(Exception):
