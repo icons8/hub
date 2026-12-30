@@ -1,7 +1,7 @@
 # The stores' listing of the phone app
 
-What Google Play and the App Store show for the app, in English (the other languages are kept with the store accounts). The screenshots are made by
-`mobile/tools/store_shots.py`, the icon and Play's feature graphic are in `play/`. The answers about data are in
+What Google Play and the App Store show for the app, in English (the other languages are kept with the store accounts). The screens are shot from
+the demo stand, `tools/dev/readme_demo.py serve <port> <empty folder> store|store-iphone|store-android`; the icon and Play's feature graphic are in `play/`. The answers about data are in
 `privacy.md` (the policy itself and the stores' forms, both from the code).
 
 | Field | Limit | Value |
@@ -48,6 +48,13 @@ Getting started
 3. Scan the QR code with the app or with the phone's camera.
 
 Claude Code is a product of Anthropic, Codex is a product of OpenAI. Hub is an independent product of Icons8, not affiliated with or endorsed by either company.
+
+**Screenshots** (the captions, in the stores' order):
+1. Your AI agents ask, you answer
+2. See what needs you first
+3. Follow the work on your computer
+4. Give a task, the hub hands it out
+5. Runs on your computer
 
 **What's new** (first test build): The first build of Hub for phones: pairing by a QR code, the hub's page, a notification when a session waits for you, a direct connection at home.
 
