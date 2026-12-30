@@ -678,6 +678,14 @@ class Review(Case):
         self.assertIsNone(self.done(eid, "hub", text="nine tiles, counted by hub-x"))
         self.assertEqual(self.due(self.now + DAY), [])
 
+    def test_whoever_has_it_by_a_check_is_renamed(self):
+        eid, _ = self.say("docs")
+        e = self.e(eid)
+        e.update(to="notes", by_check="notes")   # an executor of theirs had it, handed in and sleeps (on_timer)
+        self.assertIsNone(self.ev("session.renamed", "notes", to="papers", **WEB))
+        self.assertEqual((self.e(eid)["to"], self.e(eid)["state"]), ("papers", "open"))
+        self.assertIsNone(self.done(eid, "papers"))
+
     def test_no_it_is_not_done_reaches_the_hub_when_whoever_had_it_is_gone(self):
         for how in ("handed in and asleep", "removed"):
             with self.subTest(how=how):

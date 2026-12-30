@@ -305,6 +305,37 @@ class Sessions(Fold):
         self.ev("turn.started", "tiles", **CORE)
         self.assertEqual(resume.due(self.st), [])
 
+    def test_the_first_renamed_while_it_is_busy(self):
+        self.answer(self.card(matter("/x/maps"), matter("/x/maps", "Add the search")), 0, 1)
+        self.up(0)
+        self.ev("session.started", "maps")
+        self.ev("turn.started", "maps", marker=next(m["id"] for m in self.st["messages"].values() if m["session"] == "maps"), **CORE)
+        self.assertIsNone(self.ev("session.renamed", "maps", to="tiles", **OWNER))
+        self.assertIn("maps", self.st["sessions"])
+        self.ev("turn.result", "maps", text="It works.")
+        self.assertIn("tiles", self.st["sessions"])
+        self.assertEqual(self.rec["deals"][0]["session"], "tiles")
+        self.ev("session.started", "tiles")
+        self.st["sessions"]["tiles"]["asks"] = [{"id": "q9", "request_id": "r9", "input": {}}]
+        self.assertEqual(resume.due(self.st), [])
+
+    def test_a_refused_first_holds_the_second(self):
+        for text in ("Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due",
+                     "API Error: 401 authentication_error"):
+            with self.subTest(text):
+                self.setUp()
+                self.answer(self.card(matter("/x/maps"), matter("/x/maps", "Add the search")), 0, 1)
+                self.up(0)
+                self.ev("session.started", "maps")
+                self.ev("turn.started", "maps", marker=next(m["id"] for m in self.st["messages"].values() if m["session"] == "maps"), **CORE)
+                self.ev("turn.result", "maps", text=text, is_error=True)
+                self.assertEqual((self.st["sessions"]["maps"]["state"], resume.due(self.st)), ("idle", []))
+                self.assertIsNone(self.ev("claude.signed_in", None, channel="web", owner=True))
+                self.assertEqual(resume.due(self.st), [])   # the first has its words again
+                self.ev("turn.started", "maps", **CORE)
+                self.ev("turn.result", "maps", text="It works.")
+                self.assertEqual(resume.due(self.st), [1])
+
     def test_a_name_out_of_any_folder(self):
         for folder, want in (("/x/My Shop!", "my-shop"), ("C:\\work\\Site", "site"), ("/x/" + "a" * 60, "a" * 32), ("/x/" + chr(0x3c7) * 3, "work"),
                              ("/x/hub", "hub-2"), ("/x/critic-notes", "work-critic-notes"), ("/x/liaison", "work-liaison"), ("/x/critic", "work-critic")):

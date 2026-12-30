@@ -21,7 +21,7 @@ expired - the card stood for a day with no answer (owner.ASK_TTL): the row stand
 import re
 import unicodedata
 
-from core import critic, firstrun, forms, i18n, liaison, questions
+from core import critic, firstrun, forms, i18n, liaison, questions, trouble
 from core.coretext import T
 from core.dispatch import NEXT
 
@@ -299,13 +299,13 @@ def _came_up(st, deals, name, data):
         st["sessions"][name].update(solo=True, deal=True)
 
 
-def _renamed(st, deals, name, data):
-    if data.get("to") in st["sessions"]:
-        _of(deals, name, session=data["to"])
+def renamed(st, old, new):
+    _of(record(st).get("deals") or [], old, session=new)
 
 
 def _turn_over(st, deals, name, data):
-    _of(deals, name, ended=True)
+    if not trouble.stands(data):   # refused to the account, a limit, no network: it is still on its first words
+        _of(deals, name, ended=True)
 
 
 def _of(deals, name, **now):
@@ -314,11 +314,11 @@ def _of(deals, name, **now):
             d.update(now)
 
 
-AFTER = {"session.requested": _came_up, "session.renamed": _renamed, "turn.result": _turn_over}
+AFTER = {"session.requested": _came_up, "turn.result": _turn_over}
 
 
 def follow(st, ev):
-    """After every event: a matter's session came up, was renamed, ended a turn."""
+    """After every event: a matter's session came up, ended a turn."""
     deals = record(st).get("deals")
     if deals and ev["type"] in AFTER:
         AFTER[ev["type"]](st, deals, ev.get("entity"), ev.get("data") or {})
@@ -334,7 +334,7 @@ def over(st, deal):
     if sess is None or sess["state"] in GONE:
         return True
     return bool(deal.get("ended")) and sess["state"] in ("idle", "parked") and not any(
-        sess.get(k) for k in ("pending", "asks", "background", "limit_cut", "net_cut", "cut_turn"))
+        sess.get(k) for k in ("pending", "asks", "background", "limit_cut", "net_cut", "cut_turn", "trouble"))
 
 
 def due(st):
