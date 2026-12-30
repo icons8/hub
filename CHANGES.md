@@ -91,6 +91,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   week refused it silently, and the notice that the phones' server does not answer too. Works after `hub restart web`
 - The page no longer stops at a letter from another hub whose files did not come in time. The list and the chats stood
   still from that letter on, and a restart of the hub could leave the page empty for minutes. Works after `hub restart web`
+- Words said to voice control are not lost in the places where they still were: the last word or two of a very long phrase, a
+  number said alone ("two" for the second option), the beginning of a sentence said in two pieces, and what waited to be
+  sent when the page was reloaded. Voice control no longer stands still after a step that did not work out, and the row
+  Voice in Settings goes on counting a download after the hub's page server restarts. "Show words while dictating" with
+  ChatGPT chosen shows them in Japanese and Chinese too. Works after `hub restart web`; reload the page
+- Security: update
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

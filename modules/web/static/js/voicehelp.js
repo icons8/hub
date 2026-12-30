@@ -56,10 +56,8 @@ async function load() {
   const was = local?.on;
   try {
     const r = await fetch("/api/voice/local", { headers: { "X-Hub": "1" } });
-    local = r.ok ? await r.json() : null;
-  } catch {
-    local = null;
-  }
+    if (r.ok) local = await r.json();
+  } catch { /* the page's server restarts: what was known stands, and is asked for again */ }
   // turned on or off: the group the row stands in comes with the modules list - ask for it again
   if (was !== undefined && local && local.on !== was) window.dispatchEvent(new Event("hub-modules"));
 }

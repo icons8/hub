@@ -194,6 +194,48 @@ class Dive(E.PageInChrome):
         got = self.evals(*said("Tell billing that", "..."), {"until": "asked.length === 2", "ms": 5000}, js("line('...')"), {"sleep": 3500}, {"eval": f"[asked.length, sent.length, {NOTE}]"})
         self.assertEqual(got, [[2, 0, "Not sent: “Tell billing that”|Send to design"]])
 
+    def test_the_end_of_a_phrase_that_is_with_the_model_before_the_model_waits_for_it_is_put_to_it(self):
+        # the second piece was asked while the first was still being read: the wait ran out all the same, the first piece was
+        # asked once more by itself, and the session got the second one alone
+        got = self.evals(js("phrase('Tell billing that')"), js("phrase('the price list is ready')"), js("line('...', '', 1)"), {"sleep": 3500}, {"eval": "[asked.length]"},
+                         js("line('pass billing', '', 2)"), {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
+        self.assertEqual(got, [[2], [[["billing", "Tell billing that the price list is ready", "sent"]]]])
+
+    def test_a_phrase_whose_end_failed_on_its_way_is_not_lost(self):
+        # what they said next did not reach the model: it is no end of anything, and the first piece is waited for as ever
+        got = self.evals(js("phrase('Tell billing that')"), js("(window.unheard = { error: 'no', data: { why: 'failed' } }, phrase('the price list is ready'))"), {"sleep": 300}, js("(window.unheard = null, line('...', '', 1))"),
+                         {"until": "asked.length === 3", "ms": 5000}, {"eval": "[asked.at(-1)[1]]"})
+        self.assertEqual(got, [["Tell billing that"]])
+
+    def test_a_plan_that_waited_behind_one_that_failed_ends_too(self):
+        # its end was told to nobody: everything the model said after it waited for good, until a "stop"
+        got = self.evals(js("window.ends = []"), js("D.run([{ id: 'open', run: () => new Promise((r) => setTimeout(r, 300)), check: () => false }]).then(() => ends.push('first'))"),
+                         js("D.run([{ id: 'open', run() {}, check: () => true }]).then(() => ends.push('second'))"), {"until": "ends.length === 2", "ms": 3000}, {"eval": "[ends]"})
+        self.assertEqual(got, [[["first", "second"]]])
+
+    def test_words_for_a_session_not_opened_yet_outlive_a_reload_under_their_number(self):
+        # the voice laid them into a field the page had not drawn: nothing kept them. And the hub that had not said what became of
+        # them may have them all the same: sent from the field they were a second message
+        got = self.evals(js("window.answers = (b) => (window.first ||= b.client_id, { ok: false, receipt: 'refused', error: 'no' })"), *said("tell billing to rebuild the south", "pass billing | rebuild the south"),
+                         {"until": f"{NOTE}.includes('Not sent')", "ms": 5000}, js("D.turn(false, 'again')"), {"sleep": 700},
+                         js("import('/static/js/drafts.js').then((m) => { window.drafts = m; })"), {"until": "!!window.drafts", "ms": 3000},
+                         {"eval": "[JSON.parse(localStorage.getItem('hub.drafts') || '{}').billing?.text || '', drafts.unsent.get('billing')?.client_id === first]"})
+        self.assertEqual(got, [["rebuild the south", True]])
+
+    def test_the_same_words_left_for_two_sessions_keep_each_its_own_number(self):
+        got = self.evals(js("window.answers = (b) => ((window.ids_ ||= {})[b.session] = b.client_id, { ok: false, receipt: 'refused', error: 'no' })"),
+                         *said("let maps and billing rebuild the south", "pass maps | rebuild the south", "pass billing | rebuild the south"), {"until": "sent.length === 2", "ms": 6000}, {"sleep": 500}, js("D.turn(false, 'again')"),
+                         js("import('/static/js/drafts.js').then((m) => { window.drafts = m; })"), {"until": "!!window.drafts", "ms": 3000},
+                         {"eval": "['maps', 'billing'].map((n) => drafts.unsent.get(n)?.client_id === ids_[n])"})
+        self.assertEqual(got, [[True, True]])
+
+    def test_one_news_is_said_at_a_time_and_only_that_one_is_taken_for_said(self):
+        # both parts were asked for theirs, and the one nobody saw was told to the core as shown
+        parts = "[() => ({ news: (free) => (free ? { line: 'maps has answered', press() {}, tally: true } : null), show: (v) => { window.little = v; } }), () => ({ news: (free) => { if (free) window.both = 1; return free ? { line: 'an errand is done' } : null; } })]"
+        got = self.evals({"eval": f"import('/ext/dive/main.js').then((m) => {{ D.turn(false); window.N = m.createDive(m.dive.hub, {{ ears: () => ({{ start: async () => '', hear() {{}}, stop() {{}} }}), parts: {parts} }}); N.turn(true); return 1; }})"},
+                         {"until": "window.little?.line === 'maps has answered'", "ms": 5000}, {"eval": "[!!window.both, little.press]"})
+        self.assertEqual(got, [[False, None]])   # (and the small window is given no press that has no name)
+
     def test_the_wait_for_the_end_of_a_phrase_outlives_a_cough_and_a_sound_that_was_not_made_out(self):
         # a sound began in the wait and had no words in it: the wait was never begun again, and the phrase stayed without an answer
         got = self.evals(*said("Tell billing that the price", "..."), {"sleep": 500}, js("D.hear.speech(true)"), {"sleep": 2500}, js("(D.hear.speech(false), D.hear.final(''))"),

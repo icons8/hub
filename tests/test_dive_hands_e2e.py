@@ -81,6 +81,18 @@ class Hands(D.Dive):
         self.assertEqual(got[2], [[["/api/voice/local", {"on": True, "model": "cloud"}]], "Pressed \u201cSelect / ChatGPT\u201d|"])
         self.assertEqual(got[3], [[["/api/voice/local", {"on": True, "model": "b"}]]])
 
+    def test_the_row_goes_on_counting_after_a_look_that_failed(self):
+        # the page's server restarted in the middle of a download: the row stood at its number for good, and its switch threw
+        load = js("""(window.f1 = window.fetch, window.looks = 0, window.fetch = (u, o) => {
+          if (new URL(u?.url || u, location.href).pathname !== '/api/voice/local') return f1(u, o);
+          looks += 1;
+          if (looks === 3) return Promise.reject(new TypeError('no network'));
+          return Promise.resolve(new Response(JSON.stringify({ on: false, keeps: true, model: '', models: [{ id: 'a', name: 'Alpha', size: 6e8, here: false }],
+            job: { step: 'voice', state: 'running', model: 'a', progress: [looks * 1e8, 9e8] } }), { status: 200 })); })""")
+        got = self.does("#/settings/theme", load, js("location.hash = '#/settings/modules'"), {"until": "looks > 3 && / of 900 MB/.test(document.querySelector('.voice-now')?.textContent.replace(/\\u00a0/g, ' ') || '')", "ms": 20000},
+                        {"sleep": 300}, {"eval": "[looks > 3, Number(document.querySelector('.voice-now').textContent.match(/(\\d+)\\D+900/)[1]) >= 400]"})
+        self.assertEqual(got, [[True, True]])
+
     def test_groups_of_the_list_fold_and_a_row_has_its_menu(self):
         head = "[...document.querySelectorAll('#list .sgroup-h')].find((n) => n.getClientRects().length)"
         got = self.does("design", js(f"(window.h = {head}, window.name_ = h.querySelector('.gt').textContent)"), {"eval": "[h.getAttribute('aria-expanded')]"}, js("(phrase('fold it'), line('fold ' + name_))"), {"sleep": 700},

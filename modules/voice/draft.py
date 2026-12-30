@@ -22,6 +22,7 @@ its last one, which is not said to its end yet; a pass that contradicts the one 
 
 A draft that fails takes nothing with it: the recording and its exact text do not pass through here."""
 import difflib
+import re
 import threading
 import time
 
@@ -58,10 +59,10 @@ class Steady:
         self._tail = []    # the words shown after them
 
     def text(self):
-        return " ".join((*self._fixed, *self._tail))
+        return _joined((*self._fixed, *self._tail))
 
     def words(self, text):
-        new = self._after(text.split())
+        new = self._after(_split(text))
         n = 0
         while n < min(len(new), len(self._last)) and _same(new[n], self._last[n]):
             n += 1
@@ -74,7 +75,7 @@ class Steady:
         # else it contradicts the pass before it, or there was none: what is seen stays as it is
 
     def end(self, text):
-        self._fixed += self._tail if text is None else self._after(text.split())
+        self._fixed += self._tail if text is None else self._after(_split(text))
         self._from, self._last, self._tail = len(self._fixed), [], []
 
     def _after(self, new):
@@ -88,6 +89,24 @@ class Steady:
             return new[len(fixed):]
         at = blocks[-1]
         return new[at.b + at.size + len(fixed) - at.a - at.size:]
+
+
+# a word with the space it had before it; in the scripts written without spaces, a character: a whole sentence taken for one word
+# was shown only once two passes gave it to the letter, and nothing was ever put to it
+_ALONE = f"[{stream._ALONE}]"
+_WORD = re.compile(rf"(\s*)({_ALONE}[^\w\s]*|(?:(?!{_ALONE})\S)+)")
+
+
+def _split(text):
+    return [" " * bool(space) + word for space, word in _WORD.findall(text.strip())]
+
+
+def _joined(words):
+    out = ""
+    for w in words:
+        # (the first word of a pass has no space of its own: the words that stand before it were told apart from it)
+        out += " " + w if out and not (w[0] == " " or re.match(_ALONE, w) or re.search(rf"{_ALONE}[^\w\s]*$", out)) else w
+    return out.strip()
 
 
 def _plain(word):
