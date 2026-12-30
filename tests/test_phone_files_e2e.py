@@ -156,10 +156,11 @@ class SectionOnPhone(E.PageInChrome):
         cfg = {"projects": {"maps": {"path": d}}}
         self.ev("session.requested", "a", session_id="s-a", cwd=d)
         self.ev("session.started", "a", session_id="s-a")
-        for i, (name, body) in enumerate((("plan.md", b"# The plan\n\nThree map layers.\n"), ("tiles.zip", b"PK\3\4\0\xff"))):
+        for i, (name, body) in enumerate((("plan.md", b"# The plan\n\nThree map layers.\n"), ("tiles.zip", b"PK\3\4\0\xff"),
+                                         ("gone.md", b"# Kept\n\nOnly the copy is left.\n"))):
             copy = os.path.join(self.state, "attachments", f"c{i}", name)
             os.makedirs(os.path.dirname(copy))
-            for p in (os.path.join(d, name), copy):
+            for p in (os.path.join(d, name), copy)[name == "gone.md":]:
                 with open(p, "wb") as f:
                     f.write(body)
             self.ev("owner.file", None, path=copy, source=os.path.join(d, name), caption=name, channel="session", owner=False, sender="a")
@@ -178,7 +179,7 @@ class SectionOnPhone(E.PageInChrome):
         press = """(() => { const pressed = []; addEventListener('click', (e) => { const a = e.target.closest('a[target=_blank]');
             if (a) { e.preventDefault(); pressed.push(a.href); } });
           const by = (n) => [...document.querySelectorAll('.flib-grid > *')].find((t) => t.querySelector('.flib-name').textContent === n);
-          by('plan.md').click(); by('tiles.zip').click(); return pressed; })()"""
+          by('plan.md').click(); by('tiles.zip').click(); by('gone.md').click(); return pressed; })()"""
         with mock.patch.object(weblib, "_tiles", lambda web, session, local, reading: tiles(web, session, False, reading)), \
                 mock.patch.object(self.web, "config", lambda: cfg):
             for look in ("classic", "clean"):
@@ -187,15 +188,31 @@ class SectionOnPhone(E.PageInChrome):
                             f"localStorage.setItem('hub.theme', JSON.stringify({{id: 'core:{look}'}}))")
                     got = self.page({"size": [390, 740]}, {"go": "about:blank", "look": None},
                                     {"go": f"http://127.0.0.1:{self.port}/#/x/files", "look": None, "init": init},
-                                    {"until": "document.querySelectorAll('.flib-grid > *').length === 2", "ms": 15000},
+                                    {"until": "document.querySelectorAll('.flib-grid > *').length === 3", "ms": 15000},
                                     *shot("section", look), {"eval": press})
-                    doc, archive = got[-1]["eval"]
+                    doc, archive, gone = got[-1]["eval"]
                     self.assertIn("/open?path=" + quote(os.path.join(d, "plan.md"), safe=""), doc)
                     self.assertIn("/api/file?path=", archive)
                     see = self.page({"size": [390, 740]}, {"go": "about:blank"}, {"go": doc},
                                     {"until": "!!document.querySelector('#view .md h1')", "ms": 8000}, *shot("opened", look),
                                     {"eval": "document.querySelector('#view .md').textContent"})
                     self.assertIn("Three map layers.", see[-1]["eval"])
+                    # only the copy is left: from the section and from the chat it opens, to read and to close
+                    feed = self.page({"size": [390, 740]}, {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": init},
+                                     {"until": "!!document.querySelector('.sent-file a[href*=\"gone.md\"]')", "ms": 15000},
+                                     {"eval": "document.querySelector('.sent-file a[href*=\"gone.md\"]').href"})[-1]["eval"]
+                    for where in (gone, feed):
+                        see = self.page({"size": [390, 740]}, {"go": "about:blank"}, {"go": where},
+                                        {"until": "!!document.querySelector('#view .md h1')", "ms": 8000}, *shot("copy", look),
+                                        {"eval": """({ text: document.querySelector('#view .md').textContent, title: document.title,
+                                          crumbs: document.querySelector('#crumbs').textContent, close: document.querySelector('#acts > .close').getAttribute('href'),
+                                          acts: [...document.querySelectorAll('#acts button, #acts a')].map((b) => b.textContent), hint: !!document.querySelector('.chint') })"""},
+                                        {"errors": 50})
+                        look_at = see[-2]["eval"]
+                        self.assertIn("Only the copy is left.", look_at["text"])
+                        self.assertEqual((look_at["close"], look_at["hint"], look_at["crumbs"].count("/")), ("#/", False, 1), look_at)
+                        self.assertNotIn("Edit", look_at["acts"])
+                        self.assertFalse(see[-1].get("errors"), see[-1])
 
 
 def load_tests(loader, standard, pattern):

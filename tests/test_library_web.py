@@ -391,27 +391,23 @@ class Gate(unittest.TestCase):
         os.remove(src)
         self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})
 
-    def test_a_sent_tile_leads_to_its_source_until_that_is_gone(self):
+    def test_a_sent_document_with_only_its_copy_left_opens_by_the_copy(self):
+        src, copy = self.sent("tmp", "plan.md")                          # outside the project folders, then gone
+        self.assertEqual(self.gate(shown={copy}).ways(copy, copy, src), {"api": copy, "files": True})
+        os.remove(src)
+        self.assertEqual(self.gate(shown={copy}).ways(copy, copy, src), {"api": copy, "files": True})
+        self.assertEqual(self.gate(shown={copy}).ways(copy), {"api": copy, "files": True})   # sent from the attachments
+        self.assertEqual(self.gate().ways(copy), {"api": copy})                              # uploaded, not sent
+        src, copy = self.sent("tmp", "tiles.zip", text=b"PK\3\4\0\0\xff\xfe")
+        self.assertEqual(self.gate(shown={copy}).ways(copy, copy, src), {"api": copy})
+
+    def test_a_sent_tile_leads_to_its_source_and_names_the_copy(self):
         src, copy = self.sent("proj", "docs", "plan.md")
         row = {"kind": "file", "seq": 5, "ts": 5, "path": copy, "source": src, "name": "plan.md"}
         (f,) = weblib.files_of(library.appearances("maps", row)).values()
         gate, people = self.gate(), {"sessions": {"maps": {}}}
         t = weblib.tile(f, gate, people)
         self.assertEqual((t["path"], t["copy"], t["api"], t.get("files")), (src, copy, copy, True))
-        os.remove(src)                                                   # what the disk said is kept for minutes
-        t = weblib.tile(f, gate, people)
-        self.assertEqual((t["api"], t.get("files")), (copy, None))
-
-    def test_on_the_machine_a_source_gone_is_not_looked_up_again_each_time(self):
-        src, copy = self.sent("proj", "docs", "plan.md")
-        row = {"kind": "file", "seq": 5, "ts": 5, "path": copy, "source": src, "name": "plan.md"}
-        (f,) = weblib.files_of(library.appearances("maps", row)).values()
-        os.remove(src)
-        gate, people = self.gate(), {"sessions": {"maps": {}}}
-        gate.local = True                                                # "Files" opens the copy itself here
-        self.assertTrue(weblib.tile(f, gate, people)["files"])
-        with mock.patch.object(gate, "ways", side_effect=AssertionError("asked the disk again")):
-            self.assertTrue(weblib.tile(f, gate, people)["files"])
 
     def test_a_folder_is_not_a_file(self):
         os.makedirs(os.path.join(self.dir, "proj", "box.d"))

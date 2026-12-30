@@ -163,9 +163,14 @@ class Gate:
         return bool(netpaths.reachable(source, lambda: self.files.roots(self.local)) and self._isfile(source)
                     and self.files.locate(source, self.local) and self._reads(source))
 
+    def _copy_opens(self, copy):
+        """Whether "Files" shows the kept copy of a sent file (modules/files/sentcopy.py: the source gone, or not this
+        client's to open)."""
+        return bool(attach.inside(self.web.state_dir, copy) and self._shown(copy) and self._reads(copy))
+
     def ways(self, path, copy=None, source=None):
         """{"api": the path /api/file serves, "files": whether "Files" opens it} — empty when neither: not listed. source:
-        what a sent file (path is its copy) was made of; "Files" opens that one, as from the feed."""
+        what a sent file (path is its copy) was made of; "Files" opens that one, or the copy, as from the feed."""
         path = os.path.expanduser(str(path))
         out = {}
         for p in (path, copy):
@@ -173,7 +178,7 @@ class Gate:
                 out["api"] = p
                 break
         here = path if self._isfile(path) else copy if copy and self._isfile(copy) else None
-        if here and self.files.locate(here, self.local) or source and self._source_opens(source):
+        if here and self.files.locate(here, self.local) or source and self._source_opens(source) or self._copy_opens(copy or path):
             out["files"] = True
         return out
 
@@ -213,18 +218,6 @@ def _source(f):
     return f["key"] if f["last"].get("copy") else None
 
 
-def _held(k, now, source, gate):
-    """What _disk keeps under k, or None. Not for a sent file whose source is gone since, asked from off the machine:
-    its copy is downloaded, the link of the source would open nothing (on the machine that link opens the copy). A source
-    on the network is not looked at again: that may hang."""
-    with _lock:
-        held = _DISK.get(k)
-    if not held or now >= held[0]:
-        return None
-    by_source = source and not gate.local and held[1] and held[1][0].get("files") and not netpaths.remote(source)
-    return None if by_source and not gate._isfile(source) else held
-
-
 def _disk(f, gate, copy, kind):
     """(ways, size, its pixels or None) of the file — what the disk and the gate say, None when it is not listed; kept
     DISK_TTL to twice that (each its own, so they do not all run out at one request) per file as asked (its last path,
@@ -237,8 +230,9 @@ def _disk(f, gate, copy, kind):
     # its appearances' count too: a Write of a file named before it existed is a new answer, not the cached "not listed"
     k = (gate.web.library, f["key"], last["path"], copy, f["how"] == "written", len(f["apps"]), gate.local, gate.roots_sig)
     now = time.monotonic()
-    held = _held(k, now, _source(f), gate)
-    if held:
+    with _lock:
+        held = _DISK.get(k)
+    if held and now < held[0]:
         return held[1]
     got = None
     if not (f["how"] == "written" and gate.in_git(os.path.expanduser(f["key"]))):
