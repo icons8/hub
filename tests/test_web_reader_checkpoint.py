@@ -222,6 +222,13 @@ class ReaderCheckpoint(unittest.TestCase):
                 mock.patch.object(reducer, "loaded", side_effect=KeyError("state")):
             self.assertIsNone(tailstart.restore(Tail(self.path, checkpoint=True)) or None)
 
+    def test_a_why_that_is_not_a_word_makes_no_row_and_ends_nothing(self):
+        # core.bus_files_release says its `why` by file ({file: {"code": ...}}): the page stopped reading the journal on it
+        state = self.saved().reader.state
+        for kind in ("core.bus_files_release", "session.exited"):
+            event = {"seq": 9, "ts": 9.0, "type": kind, "entity": None, "data": {"why": {"hb1-peer-7": {"code": "offline"}}}}
+            self.assertEqual(views._items(state, event), [])
+
     def test_a_reader_not_made_anew_is_not_saved_as_this_code_s(self):
         self.saved()
         tail, _ = self.started_by_other_code()

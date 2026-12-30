@@ -81,6 +81,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   so such a turn left an error in the journal — thanks: @Eugenius-S (PR #315)
 - A recording that a session transcribes (`hub voice transcribe`) is heard in your language: with the cloud recognition
   chosen, the recognizer was told the recording was in English — thanks: @Eugenius-S (PR #315)
+- The notice about a newly paired phone, with "Unpair" in Telegram, comes on every hub again. A hub that had worked for a
+  week refused it silently, and the notice that the phones' server does not answer too. Works after `hub restart web`
+- The page no longer stops at a letter from another hub whose files did not come in time. The list and the chats stood
+  still from that letter on, and a restart of the hub could leave the page empty for minutes. Works after `hub restart web`
 - Words said to voice control are not lost in the places where they still were: the last word or two of a very long phrase, a
   number said alone ("two" for the second option), the beginning of a sentence said in two pieces, and what waited to be
   sent when the page was reloaded. Voice control no longer stands still after a step that did not work out, and the row

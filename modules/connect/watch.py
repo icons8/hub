@@ -24,6 +24,7 @@ PUSHES = 2
 SETTLED = 35         # the server spoke again: the pushes it left count against it for this long yet — the waiting one goes at
 #                      once (modules/web/pushwait.py) and says how it is, within its two waits of 15 s
 NOTICE = "connect-down"
+FROM = {"channel": "web", "owner": False, "source": "connect"}   # who says it: the mailbox takes no fact on the core's channel (core/admit.py)
 
 _lock = threading.Lock()
 _lost = {}          # state dir → pushes in a row that did not go, by the server in use then: (shard, {platform: count})
@@ -113,8 +114,7 @@ class Watch:
         import os
 
         from core import spool
-        spool.put(os.path.join(self.link.state_dir, "spool"), kind, None, {**data, "channel": "core", "owner": False},
-                  src="web")
+        spool.put(os.path.join(self.link.state_dir, "spool"), kind, None, {**data, **FROM}, src="web")
 
     def held(self, s, now):
         """{shard: (on line, for how many seconds)} of every server of the hub"""

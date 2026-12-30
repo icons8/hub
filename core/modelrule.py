@@ -129,7 +129,7 @@ COMMON = {"none", "minimal", "low", "medium", "high", "max"}
 ENDINGS = ("", "a", "e", "i", "o", "u", "y", "om", "oi", "ei", "ov", "ami", "ah")
 # how the owner's language says a name, in Latin letters, where that is not the name itself (opus, astra, haiku are)
 SOUNDS = {"fable": ("feibl", "feibel", "faibl", "faibel", "fabl"), "sonnet": ("sonet",), "luna": ("lune", "lunu", "luny", "lunoi")}
-LEVEL_SOUNDS = {"high": ("vysok", "hai"), "medium": ("sredn",), "low": ("nizk", "lou"), "minimal": ("minimal",)}   # its level words: how they begin, a short one - whole
+LEVEL_SOUNDS = {"high": ("vysok", "hai"), "medium": ("sredn",), "low": ("nizk", "lou"), "minimal": ("minimal", "minimume"), "max": ("maximum",)}   # its level words: how they begin, a short one - whole
 NEAR = 2   # the level within this many words after the model's name (opus max, opus with max), or right before it
 
 
