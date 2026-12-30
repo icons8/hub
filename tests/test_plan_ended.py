@@ -178,6 +178,28 @@ class NotTheAccount(Pool):
         self.assertNotIn("limit_cut", self.maps)
 
 
+class A403WithNoPrefix(Pool):
+    """Claude Code 2.1.355 dropped "Failed to authenticate" before a 403: the refusals known by it were lost."""
+
+    def test_a_suspended_model_holds_the_account_until_the_named_time(self):
+        for head in ("Failed to authenticate. API Error: 403", "API Error: 403"):
+            self.setUp()
+            self.refused(f'{head} model: "claude-sonnet-5-5" is suspended for this organization until 2027-01-06T14:34:03Z')
+            self.assertEqual((self.seen()["type"], self.seen()["windows"]["suspended"]["resets"]), ("suspended", 1799246043), head)
+            self.assertIn("limit_cut", self.maps, head)
+
+    def test_the_other_refusals_of_the_account(self):
+        for text in ("API Error: 403 Forbidden", "Failed to authenticate. API Error: 403 Forbidden",
+                     "Failed to authenticate. API Error: 401 OAuth token has expired. Please obtain a new token",
+                     "Failed to authenticate. API Error: 401 Invalid bearer token",
+                     "Failed to authenticate: OAuth token revoked. Set CLAUDE_CODE_OAUTH_TOKEN to a new token from "
+                     "`claude setup-token`, or unset it and run `claude auth login`."):
+            self.setUp()
+            self.refused(text)
+            self.assertEqual(self.seen()["windows"]["auth"]["resets"], self.ts - 1 + reducer.AUTH_HOLD, text)
+            self.assertNotIn("plan", self.seen(), text)
+
+
 class TheHost(unittest.TestCase):
     def test_a_failed_result_carries_the_code_of_the_api(self):
         host = StreamHost(tempfile.mkdtemp(prefix="plan-"))

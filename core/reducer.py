@@ -6965,10 +6965,10 @@ def _wake_up(st, sess, ts):
 LIMIT_TEXT = re.compile(r"hit your .{0,40}limit|usage limit reached|limit reached", re.I)
 # the result of a turn where the account login was refused: the token is revoked, expired or invalid ("Failed to
 # authenticate: OAuth token revoked...", "Invalid API key · Please run /login", "API Error: 401 ... authentication_error").
-# Not a tool's text ("HTTP 403 ... requires authentication" from WebFetch is not about the Claude login).
-# The plan's end is trouble.PLAN
+# Not a tool's text ("HTTP 403 ... requires authentication" from WebFetch is not about the Claude login). A 403 comes with no
+# "Failed to authenticate" since Claude Code 2.1.355: "API Error: 403 <the API's words>"; the plan's end is trouble.PLAN
 AUTH_TEXT = re.compile(r"failed to authenticate|oauth token (has been )?(revoked|expired)|token (has been )?revoked|"
-                       r"invalid api key|authentication_error|api error: 401\b|please run /login", re.I)
+                       r"invalid api key|authentication_error|api error: 40[13]\b|please run /login", re.I)
 # the API refused a request from a network outside the organization's allowed ones (the VPN is off): a 403 "Request not
 # allowed" under the same "Failed to authenticate" prefix. The account and its token are fine: not a login refusal, the
 # turn waits for the network like a cut one (net_cut). Narrow: another 403 (permission_error, a suspension) is the account's

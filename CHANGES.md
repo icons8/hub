@@ -193,6 +193,11 @@ attaches to each session's next message only what it has not seen yet; the page 
 - For those who change the page: a part of the page is drawn through `js/parts.js`, a new screen gets its line in
   `js/routes.js`, and `tests/test_page_steady.py` walks every screen and names an element that is put in anew under a still
   mouse. What moves today is recorded in `tools/page_steady.json` and may only go.
+- Claude accounts: when a plan has ended or is not paid for, the hub moves to the next account of the pool and the turn goes on
+  there; before, it stayed on that account and every turn failed. The account is tried again after an hour, then once a day,
+  and "Refresh" in Settings → Accounts brings it back at once when it is paid for; its row names the plan, not a limit. Claude
+  Code 2.1.355 and later say a refusal in other words, so a model suspended for an organization, and other refusals of an
+  account, had stopped moving the pool too: they do again. Works after `hub restart` — thanks: @summers-julia
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
