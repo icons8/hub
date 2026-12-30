@@ -1,6 +1,6 @@
 """An executor's working copy that hangs or takes long: git's input goes through a file and not a pipe
-(hosts/gitinput.py), the wait for another copy of the same repo ends (core/copywait.turn), and whoever asked hears once
-that the copy is slow (task.run_slow)."""
+(hosts/gitinput.py), and the wait for another copy of the same repo ends when the repo's queue stands still
+(core/copywait.Repo)."""
 import tests  # noqa: F401 — do not see the machine's settings
 import contextlib
 import os
@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from core.tools import Rejected
+from core import copywait, modrun
 from hosts import worktree
 
 CLI = {"channel": "cli", "owner": True}
@@ -23,6 +23,17 @@ BIG = 1 << 20   # bytes: more than any pipe holds
 KIND = "import os, stat, sys; print('file' if stat.S_ISREG(os.fstat(0).st_mode) else 'no file')"
 TALKER = f"import sys; sys.stdout.write('o' * {BIG}); sys.stdout.flush(); print(len(sys.stdin.read()))"
 SILENT = "import time; time.sleep(60)"
+# What a Mac short of memory for pipes does, on any POSIX: select calls the pipe ready, and the write is bigger than the
+# room in it. subprocess writes _PIPE_BUF bytes at a time after select; git's output is bigger than its own pipe too
+STARVED = """
+import subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from hosts import worktree
+subprocess._PIPE_BUF = 1 << 24
+sha = worktree._git(sys.argv[2], "hash-object", "-w", sys.argv[3])[1]
+code, out, _ = worktree._git(sys.argv[2], "cat-file", "--batch", binary=True, input=(sha + "\\n").encode() * 5000, timeout=5)
+print(code, out.count(sha.encode()))
+"""
 
 
 class Input(unittest.TestCase):
@@ -43,6 +54,24 @@ class Input(unittest.TestCase):
         # a pipe hung only when the kernel had no memory left for pipes, too rough on a machine to bring about here
         self.assertEqual(self.git(KIND, input="x\n")[:2], (0, "file"))
         self.assertEqual(self.git(KIND, input=b"x\n", binary=True)[:2], (0, b"file" + os.linesep.encode()))
+
+    @unittest.skipUnless(hasattr(subprocess, "_PIPE_BUF"), "on Windows a thread writes the input")
+    def test_a_pipe_with_no_room_does_not_hang_git(self):
+        blob = os.path.join(self.tmp, "blob")
+        with open(blob, "w", encoding="utf-8") as f:
+            f.write("o" * 4096)
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        r = platforms.current.run([sys.executable, "-c", STARVED, root, self.tmp, blob], 40, capture_output=True, text=True,
+                                  start_new_session=True)   # its whole group ends at the timeout, a hung git too
+        self.assertEqual(r.stdout.split(), ["0", "5000"], r.stderr)
+
+    def test_a_dev_modules_ignored_files_are_asked_through_a_file(self):
+        seen, real = [], platforms.current.run
+        with open(os.path.join(self.tmp, ".gitignore"), "w", encoding="utf-8") as f:
+            f.write("*.log\n")
+        with mock.patch.object(platforms.current, "run", lambda *a, **kw: seen.append(kw) or real(*a, **kw)):
+            self.assertEqual(modrun.git_ignored(self.tmp, ["a.log", "α.log", "b.py"]), {"a.log", "α.log"})
+        self.assertEqual([("input" in kw, hasattr(kw["stdin"], "fileno")) for kw in seen], [(False, True)])
 
     def test_the_include_list_is_a_file_too(self):
         seen = []
@@ -114,15 +143,12 @@ class Wait(unittest.TestCase):
             if job:
                 self.jobs[n] = job
             self.assertTrue(self.inside.wait(10))   # the first one holds the repo before the second asks
-            end = time.monotonic() + 10
-            while job and "lock" not in job and time.monotonic() < end:   # and the second one stands at the lock
-                time.sleep(0.01)
 
     def told(self):
         return [str(m["text"]) for m in self.h.state["messages"].values() if m.get("to") == "maps"]
 
     def test_a_copy_does_not_wait_forever_for_another_of_the_repo(self):
-        with mock.patch.object(worktree, "COPY_TIMEOUT", 0.2):
+        with mock.patch.object(copywait, "WAIT", 0.2):
             self.ask("maps-1", "maps-2")
             job = self.h.preparing["maps-2"]
             self.assertTrue(job["done"].wait(10))
@@ -135,24 +161,8 @@ class Wait(unittest.TestCase):
         self.ask("maps-3")
         self.assertTrue("maps-3" in self.h.state["sessions"] or self.h.preparing["maps-3"]["done"].wait(10))
 
-    def test_both_locks_share_one_deadline(self):
-        from core import copywait
-        lock, asked = threading.Lock(), []
-
-        @contextlib.contextmanager
-        def file_lock(target, timeout):
-            if target == "x":
-                asked.append(timeout)
-            yield
-        lock.acquire()
-        threading.Timer(0.3, lock.release).start()
-        with mock.patch.object(worktree, "repo_lock", file_lock), copywait.turn({}, lock, "x", 30):
-            pass
-        self.assertLessEqual(asked[0], 29.8)   # what the first lock took is gone from the second one's time
-        self.assertFalse(lock.locked())
-
     def test_a_cancelled_request_does_not_hold_the_next_one_past_the_wait(self):
-        with mock.patch.object(worktree, "COPY_TIMEOUT", 0.2):
+        with mock.patch.object(copywait, "WAIT", 0.2):
             self.ask("maps-1")
             self.h.record("task.run_cancelled", "maps-1", CLI)
             self.ask("maps-2")
@@ -162,38 +172,70 @@ class Wait(unittest.TestCase):
         self.h.run_tasks()
         self.assertFalse(self.h.preparing)
 
-    def test_a_slow_copy_is_told_once_with_what_it_waits_for(self):
-        self.ask("maps-1", "maps-2")
-        self.assertFalse([t for t in self.told() if "is not up yet" in t])   # not slow yet: nothing said
-        for job in self.h.preparing.values():
-            job["since"] -= 185
-        for _ in range(3):
-            self.h.run_tasks()
-        got = sorted(t for t in self.told() if "is not up yet" in t)
-        self.assertEqual(len(got), 2, got)
-        self.assertIn("maps-1", got[0])
-        self.assertIn("for 3 min — git is still working on it", got[0])
-        self.assertIn("for 3 min — the repo is busy with the copy for maps-1", got[1])
-        self.assertIn(self.tmp, got[0])
-        self.go.set()   # a word, not a refusal: both come up
-        for job in list(self.h.preparing.values()):
-            self.assertTrue(job["done"].wait(10))
-        self.h.run_tasks()
-        self.assertLessEqual({"maps-1", "maps-2"}, set(self.h.state["sessions"]))
 
-    def test_a_restart_of_the_core_does_not_say_it_again(self):
-        self.ask("maps-1")
-        fact = {"channel": "core", "repo": self.tmp, "minutes": 2, "git": True, "holder": None}
-        self.h.record("task.run_slow", "maps-1", fact)
-        self.h.preparing["maps-1"]["since"] -= 185   # the new process knows nothing of what was said, the request does
-        self.h.run_tasks()
-        self.h.record("task.run_slow", "maps-1", fact)
-        self.assertEqual(len([t for t in self.told() if "is not up yet" in t]), 1)
+class Turn(unittest.TestCase):
+    """The deadline of the wait on a clock of the test's own: no real waiting."""
 
-    def test_only_the_core_says_it(self):
-        from core import executors
-        with self.assertRaises(Rejected):
-            executors.on_slow({"runs": {}, "sessions": {}}, {"src": "cli", "entity": "maps-1"}, {}, {})
+    def setUp(self):
+        self.now, self.repo = 1000.0, copywait.Repo()
+        self.files = []   # the timeouts the file lock was asked with
+        clock = types.SimpleNamespace(monotonic=lambda: self.now)
+        for patch in (mock.patch.object(copywait, "time", clock), mock.patch.object(worktree, "repo_lock", self.file_lock)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    @contextlib.contextmanager
+    def file_lock(self, target, timeout):
+        self.files.append(timeout)
+        yield
+
+    def wait(self, *steps):
+        """A turn asked now while the lock is held; each try at it runs a step (time passes, others move) -> the
+        timeouts of the tries. A step that returns True: the lock was given in that try."""
+        steps, asked = iter(steps), []
+
+        def acquire(timeout):
+            asked.append(timeout)
+            return next(steps)()
+        self.repo.lock = types.SimpleNamespace(acquire=acquire, release=lambda: None)
+        try:
+            with self.repo.turn("x"):
+                pass
+        except TimeoutError:
+            asked.append("busy")
+        return asked
+
+    def passes(self, seconds, moved=None, got=False):
+        def step():
+            if moved is not None:
+                self.repo.moved = self.now + moved
+            self.now += seconds
+            return got
+        return step
+
+    def test_a_queue_that_moves_is_waited_for_however_long_it_is(self):
+        w = copywait.WAIT
+        got = self.wait(*[self.passes(w, moved=w - 60) for _ in range(9)], self.passes(5, got=True))
+        self.assertEqual(got, [w] + [w - 60] * 9)   # ten waits in a row, hours in all, and no refusal
+        self.assertGreaterEqual(w, 2 * worktree.COPY_TIMEOUT)   # and one copy at work is no standstill: its git, then its files
+
+    def test_a_queue_that_stands_still_is_not(self):
+        w = copywait.WAIT
+        self.assertEqual(self.wait(self.passes(w)), [w, "busy"])
+        self.assertEqual(self.wait(self.passes(w, moved=30), self.passes(30)), [w, 30, "busy"])
+
+    def test_a_repo_that_moved_long_ago_gives_the_whole_wait(self):
+        self.repo.moved = 1.0   # a fast-forward of the folder holds it now: no copy moved since the morning
+        self.assertEqual(self.wait(self.passes(200, got=True)), [copywait.WAIT])
+
+    def test_the_file_lock_gets_what_is_left_of_the_wait(self):
+        self.wait(self.passes(200, got=True))
+        self.assertEqual(self.files, [copywait.WAIT - 200])
+
+    def test_a_failure_inside_gives_the_repo_back(self):
+        with self.assertRaises(OSError), self.repo.turn(None):
+            raise OSError("no space")
+        self.assertTrue(self.repo.acquire(timeout=0))
 
 
 if __name__ == "__main__":

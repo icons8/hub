@@ -1891,7 +1891,7 @@ class Hub:
                 common = worktree.common_dir(top)
                 repo = common or top
                 with self.repo_locks_lock:
-                    one = self.repo_locks.setdefault(repo, threading.Lock())
+                    one = self.repo_locks.setdefault(repo, copywait.Repo())
                 # the hold of the folder's sessions ends by itself (reducer.FORWARD_HOLD): a copy being checked out
                 # in the same repo (start_prepare) is not waited for longer than FORWARD_LOCK_WAIT
                 end = time.monotonic() + FORWARD_LOCK_WAIT
@@ -2970,7 +2970,7 @@ class Hub:
                     if job is None:
                         cwd, info = None, None
                     elif not job["done"].wait(0 if job["waited"] else max(0, until - time.monotonic())):
-                        copywait.not_ready(self, name, run, job)
+                        job["waited"] = True
                         continue   # git is still checking out the copy — the next tick will take the result
                     else:
                         del self.preparing[name]
@@ -3024,7 +3024,7 @@ class Hub:
         """The executor's working copy — in the background (hosts/worktree.prepare): `git worktree add` of a big repo on a slow
         disk takes minutes, the tick would stand still (10-21: a 30 s timeout in the tick — git killed, the executor did not spawn). The background
         does not touch the state: run_tasks takes the result."""
-        job = copywait.job(base, moved, key)
+        job = {"done": threading.Event(), "result": None, "moved": moved, "waited": False, "key": key}
         codex = engines.only(self.config, engines.CODEX)
         # several hubs on one machine (machine_hubs): an instance's namespace; with other hubs here — the owner mark,
         # another hub's copy refused, and the repo's file lock across the hubs
@@ -3041,13 +3041,13 @@ class Hub:
                 common = worktree.common_dir(base)
                 repo = common or base
                 with self.repo_locks_lock:
-                    one = self.repo_locks.setdefault(repo, threading.Lock())
-                with copywait.turn(job, one, worktree.lock_target(base, machine["owner"], common), worktree.COPY_TIMEOUT):
+                    one = self.repo_locks.setdefault(repo, copywait.Repo())
+                with one.turn(worktree.lock_target(base, machine["owner"], common)):
                     job["result"] = worktree.prepare(base, name, branch=branch, **({"from_main": True} if from_main else {}),
                                                      # experiment, slice C: the copy's base — only on a hub on Codex
                                                      **({"with_base": True} if codex else {}), **hubs)
             except TimeoutError:
-                job["result"] = (None, None, worktree.LOCK_BUSY.format(seconds=worktree.COPY_TIMEOUT))
+                job["result"] = (None, None, worktree.LOCK_BUSY.format(seconds=copywait.WAIT))
             except Exception as e:   # noqa: BLE001 — the background is not silent: whoever spawned it gets the reason
                 job["result"] = (None, None, worktree.disk_full(self.copy_disk(base)) if worktree.no_room(repr(e))
                                  else repr(e)[:300])

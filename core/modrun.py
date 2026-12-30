@@ -36,6 +36,7 @@ import platforms
 from core import i18n, modules, spool, version
 from core.coretext import T
 from core.tools import Rejected
+from hosts import gitinput
 
 STOPPED_REFUSAL = T("core.modrun.stopped", "module {name} is stopped after failures — hub modules reset {name}")
 
@@ -717,8 +718,8 @@ def git_ignored(folder, rels):
         return set()
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
     try:
-        r = subprocess.run(["git", "-C", folder, "check-ignore", "--stdin", "-z"], input="\0".join([".", *rels]) + "\0",
-                           capture_output=True, text=True, timeout=2, env=env)
+        r = gitinput.run(["git", "-C", folder, "check-ignore", "--stdin", "-z"], 2, input="\0".join([".", *rels]) + "\0",
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     except (OSError, subprocess.SubprocessError):
         return set()
     got = {x for x in r.stdout.split("\0") if x} if r.returncode == 0 else set()

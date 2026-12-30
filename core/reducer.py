@@ -2163,16 +2163,16 @@ def _account_limits(st, ev, kind, data, actions, ctx):
     return NEXT
 
 
-@APPLY.on("account.switched", "account.exhausted", "account.waiting", *CODEX_POOL_KINDS, *executors.FACTS,
+@APPLY.on("account.switched", "account.exhausted", "account.waiting", *CODEX_POOL_KINDS, "executor.unmerged",
           "engines.set", "session.engine_off", "engines.pinned", "codex.host", "codex.login", "codex.logout",
           "codex.auth_lost", "codex.limit_reset", "codex.spent", *CODEX_ACCOUNT_KINDS, "account.token",
           "account.no_token", "account.unblocked", "gateway.changed", "budget.mode", "speech.said")
 def _accounts_and_engines(st, ev, kind, data, actions, ctx):
-    """The account pools, the engines, the gateway, the budget mode; an unmerged branch, a slow copy; a voiced reply."""
+    """The account pools, the engines, the gateway, the budget mode; an unmerged branch; a voiced reply."""
     if kind in ("account.switched", "account.exhausted", "account.waiting") + CODEX_POOL_KINDS:
         return _account(st, ev, data, ctx)   # the Claude pool, or the Codex pool (codex.*: the same rules, its record)
-    if kind in executors.FACTS:   # an executor's branch is not merged into its base; its copy takes long to make
-        return executors.FACTS[kind](st, ev, data, ctx)
+    if kind == "executor.unmerged":   # an executor's branch is not merged into its base
+        return executors.on_unmerged(st, ev, data, ctx)
     if kind == "engines.set":   # the daemon: the hub's main engine and the ones it has (core/engines.enabled)
         if data.get("channel") != "core":
             raise Rejected("engines.set is written by the core")
