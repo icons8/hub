@@ -1534,6 +1534,7 @@
  "cli.voice.failed": "hub voice: {path} was not transcribed: {why}. The file stays.",
  "cli.voice.no_file": "hub voice: cannot read {path}: {why}",
  "cli.voice.no_speech": "hub voice: no speech in {path}. The file stays.",
+ "voice.lead": "Good afternoon. This is a test recording of a voice in English.",
  "cli.voice.not_removed": "hub voice: the text is out, but {path} was not removed: {why}",
  "cli.voice.off": "hub voice: voice is off on this hub, nothing transcribed. The owner turns it on: hub setup voice on (or voice.cmd in hub.json). The file stays.",
  "cli.setup.voice_starting": "Turning voice on: downloading the model…",

@@ -2019,6 +2019,7 @@
  "cli.voice.failed": "hub voice：{path} 未能转写：{why}。文件保留。",
  "cli.voice.no_file": "hub voice：无法读取 {path}：{why}",
  "cli.voice.no_speech": "hub voice：{path} 中没有语音。文件保留。",
+ "voice.lead": "你好。这是一段中文语音测试录音。",
  "cli.voice.not_removed": "hub voice：文本已输出，但 {path} 未删除：{why}",
  "cli.voice.off": "hub voice：此 Hub 的语音已关闭，未转写任何内容。由所有者开启：hub setup voice on（或 hub.json 中的 voice.cmd）。文件保留。",
  "cli.wait.armed": {

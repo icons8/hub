@@ -2046,6 +2046,7 @@
  "cli.voice.failed": "hub voice: {path} no se transcribió: {why}. El archivo se queda.",
  "cli.voice.no_file": "hub voice: no se puede leer {path}: {why}",
  "cli.voice.no_speech": "hub voice: no hay voz en {path}. El archivo se queda.",
+ "voice.lead": "Buenos días. Esta es una grabación de prueba de la voz en español.",
  "cli.voice.not_removed": "hub voice: el texto salió, pero {path} no se eliminó: {why}",
  "cli.voice.off": "hub voice: la voz está desactivada en este hub, no se transcribió nada. La activa el titular: hub setup voice on (o voice.cmd en hub.json). El archivo se queda.",
  "cli.wait.armed": {

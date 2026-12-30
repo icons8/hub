@@ -21,6 +21,7 @@ files are named in the "Where" column.
 | Geist | n/a (copyright 2024) | SIL OFL 1.1 | `modules/web/static/clean/f/GeistVariable.woff2` |
 | Lora (Bold) | n/a (copyright 2011) | SIL OFL 1.1 | `modules/web/static/clean/lora-700-*.woff2`, `mobile/shell/lora-700-*.woff2` |
 | Emoji names (CLDR annotations) | 49.0.0 | Unicode License v3 | `modules/web/static/emoji/*.json` (the license text is `UNICODE-LICENSE.txt` there) |
+| Speech of voice control's leads (synthesized) | made with eSpeak NG 1.52.0; Arabic and Russian with the Piper voices `ar_JO-clartts-medium` and `ru_RU-denis-medium` | the sound is the hub's, Apache-2.0; the Arabic one credits the ClArTTS recordings, CC BY 4.0 (below) | `modules/voice/leads/*.pcm.z` |
 | Icons8 icons | n/a | Icons8 LLC, distributed with its permission as part of Hub by Icons8 (not Apache-2.0) | below |
 
 ## Material Icons
@@ -61,6 +62,28 @@ modification and distribution when the copyright and permission notice goes with
 `modules/web/static/emoji/UNICODE-LICENSE.txt`, next to the files. The files are rebuilt by `tools/emoji_names.py`: the
 selection and the order of the emoji follow the `emoji-test.txt` of Emoji 16.0 (only which emoji, no text of it is
 copied), the names are CLDR's as they are.
+
+## Speech of voice control's leads
+
+`modules/voice/leads/*.pcm.z`, one file per language of the catalogs, is a few seconds of synthesized speech that
+voice control hears before a person's first words (what is said is the catalog's text `voice.lead`). The files are made by
+`tools/voice_leads.py`; neither synthesizer is a part of the hub or shipped with it - only the sound they made is.
+
+Eleven of them are said by eSpeak NG 1.52.0 (https://github.com/espeak-ng/espeak-ng), a formant synthesizer: no person's
+voice and no recording is in its speech. The program is licensed under GPL-3.0-or-later; that license covers the output of
+a program only when the output is itself a covered work (GPL-3.0, section 2), and the speech of a text is not - the
+author of eSpeak says the same of the WAV files made with it
+(https://sourceforge.net/p/espeak/discussion/538920/thread/c6944a60). The sound is the hub's own, under the Apache License
+2.0 as the rest of it.
+
+The Arabic one is said by the Piper voice `ar_JO-clartts-medium` (https://huggingface.co/rhasspy/piper-voices, made with
+Piper 1.9.3, https://github.com/OHF-Voice/piper1-gpl). The voice was trained on the ClArTTS recordings - Classical Arabic
+Text-to-Speech, https://www.clartts.com/ - which are licensed under Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/); it was fine-tuned from the `nl_BE-rdh` voice, whose recordings are CC0.
+This notice is the credit that license asks for. The text said is the hub's own.
+
+The Russian one is said by the Piper voice `ru_RU-denis-medium`, made in the same way; its recordings
+(https://github.com/OHF-Voice/voice-datasets) and those of the `nl_BE-rdh` voice it was fine-tuned from are CC0.
 
 ## Icons8 icons
 

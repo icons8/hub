@@ -6,6 +6,16 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-30
+- Voice control makes out the first short word of a talk in your language: "yes", "stop" or "file" said right after the
+  microphone comes on used to come out as a word of another language, or not at all, for there was no speech before it to
+  tell the language by. The hub now has a few seconds of synthesized speech of its own in each of its languages, which the
+  recognition hears before your first words; it is not played, and nothing of it stands in your text. There is nothing to
+  set up. A dictation model that hears each phrase apart (the built-in ones for Turkish, Arabic, Hindi, Japanese, Korean
+  and Chinese) gets no such speech: it would not help there. Works after `hub restart web`
+- Voice control does not lose a "not": when the first try at a growing phrase came out without it ("send the file"), the
+  whole phrase, made out right a moment later ("do not send the file"), was cut to match. Works after `hub restart web`
+- The news of an errand by voice reads as two sentences: "maps has done it: Rebuild the south. Nine tiles are ready" had
+  two full stops in the middle. Reload the page
 - A session's question is not lost when you write to that session about something else. Words you write while its only card is
   open still answer the card; if they turn out to be about another matter ("tell me point by point what is done"), the
   session puts the same card back: its number, options and place under "Waiting for you", and in Telegram once more. Your

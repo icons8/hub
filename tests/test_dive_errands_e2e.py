@@ -119,8 +119,9 @@ class Errands(C.Core):
         self.assertEqual((got, self.told(eid)), ([[""]], (1, 1)))
 
     def test_an_errand_closed_when_nobody_waits_for_an_answer_is_told_of_by_the_plate_once(self):
-        """Closed later, by a turn of its own: the plate says so, with what the person asked and what came of it."""
-        eid = self.errand()
+        """Closed later, by a turn of its own: the plate says so, with what the person asked and what came of it. The
+        recognition ends every phrase with a stop, and the news of every errand by voice had two of them in a row."""
+        eid = self.errand("Rebuild the south.")
         self.turn("maps", "Rebuild the south", done="Started on the south.")
         self.then({"until": "document.querySelector('main .feed')?.innerText.includes('Started on the south')", "ms": 8000}, {"sleep": 600})
         self.ev("errand.closed_requested", eid, how="done", text="the south is rebuilt, nine tiles", **BY("maps"))

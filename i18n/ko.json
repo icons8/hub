@@ -2019,6 +2019,7 @@
  "cli.voice.failed": "hub voice: {path}을(를) 받아쓰지 못했습니다: {why}. 파일은 그대로 있습니다.",
  "cli.voice.no_file": "hub voice: {path}을(를) 읽을 수 없습니다: {why}",
  "cli.voice.no_speech": "hub voice: {path}에 음성이 없습니다. 파일은 그대로 있습니다.",
+ "voice.lead": "안녕하세요. 오늘은 한국어로 이야기합니다.",
  "cli.voice.not_removed": "hub voice: 텍스트는 출력했지만 {path}은(는) 삭제하지 못했습니다: {why}",
  "cli.voice.off": "hub voice: 이 허브에서 음성이 꺼져 있어 아무것도 받아쓰지 않았습니다. 소유자가 켭니다: hub setup voice on (또는 hub.json의 voice.cmd). 파일은 그대로 있습니다.",
  "cli.wait.armed": {

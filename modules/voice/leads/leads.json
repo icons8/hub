@@ -1,0 +1,80 @@
+{
+ "ar": {
+  "text": "4622520b35be6f34",
+  "voice": "ar_JO-clartts-medium",
+  "pace": null,
+  "seconds": 4.1
+ },
+ "de": {
+  "text": "428ef34c2bc8470e",
+  "voice": "de",
+  "pace": 150,
+  "seconds": 3.7
+ },
+ "en": {
+  "text": "ab81cf892c1d30ce",
+  "voice": "en-us",
+  "pace": 150,
+  "seconds": 4.0
+ },
+ "es": {
+  "text": "db31587c65f0e058",
+  "voice": "es",
+  "pace": 150,
+  "seconds": 4.5
+ },
+ "fr": {
+  "text": "399832c7a0a5f950",
+  "voice": "fr",
+  "pace": 150,
+  "seconds": 3.8
+ },
+ "hi": {
+  "text": "d874b82ffa760b5a",
+  "voice": "hi",
+  "pace": 120,
+  "seconds": 4.1
+ },
+ "ja": {
+  "text": "591da0a46cc7c5d1",
+  "voice": "ja",
+  "pace": 150,
+  "seconds": 3.3
+ },
+ "ko": {
+  "text": "756bb86bfb140ffe",
+  "voice": "ko",
+  "pace": 150,
+  "seconds": 4.0
+ },
+ "pt": {
+  "text": "023b4032595daa31",
+  "voice": "pt-br",
+  "pace": 150,
+  "seconds": 4.4
+ },
+ "ru": {
+  "text": "b5b12f39e45ccd69",
+  "voice": "ru_RU-denis-medium",
+  "pace": null,
+  "seconds": 4.2
+ },
+ "tr": {
+  "text": "42a490ec47719414",
+  "voice": "tr",
+  "pace": 150,
+  "seconds": 5.1
+ },
+ "uk": {
+  "text": "25bfee64022c6084",
+  "voice": "uk",
+  "pace": 130,
+  "seconds": 5.0
+ },
+ "zh": {
+  "text": "fe35baddb463cb47",
+  "voice": "cmn",
+  "pace": 150,
+  "seconds": 4.8
+ }
+}

@@ -51,7 +51,7 @@ import wave
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout, spoken
-from modules.voice import decide, feeds, head_claude, heard, people, sound, stream, talk, trace
+from modules.voice import decide, feeds, head_claude, heard, leads, people, sound, stream, talk, trace
 from modules.voice import transcribe as voice
 from modules.web import divemodel, diveread, micweb, spokenweb
 
@@ -235,7 +235,7 @@ def _start(web, body):
     # the page that went without a word (the browser fell, the network is gone) ends the conversation by its silence
     # (talk.py), and the stream with it: no sound is kept or made out for nobody
     flow = _streams[run] = stream.Stream(lambda pcm, cancel, until: _make_out(web, run, pcm, cancel, until), lambda event: _told(run, event),
-                                         lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT, dull=_dull())
+                                         lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT, dull=_dull(divemodel.lang(web)))
     flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
     flow.heard = None   # the sample of the stream the next piece is to begin at; None - the sound has not begun, or had stopped
     _langs[run] = divemodel.lang(web)
@@ -284,7 +284,7 @@ def _recognise(web, pcm, cancel, until, said=None):
         raise
 
 
-def _dull():
+def _dull(said=None):
     """-> dull(pcm, text, short, bare) for the stream: whether the text made of a sound was said (modules/voice/stream.py).
     Words in the letters of the hub's language were: a muffled microphone (modules/voice/sound.py) that the recognition
     still makes out is heard - a whole right phrase was thrown away for the sound of the microphone, and the person was
@@ -294,7 +294,7 @@ def _dull():
     two is not made out, as before."""
     from core import i18n
     from modules.voice import install
-    language = install.base(i18n.current()) or "en"
+    language = install.base(said or i18n.current()) or "en"   # said - the language the talk is made out in
 
     def judge(pcm, text, short, bare=False):
         if not sound.scripted(language):
@@ -308,21 +308,26 @@ def _dull():
 def _lead(web):
     """A few seconds of speech in the hub's language that are heard before the person's first words, which have no speech of
     their own before them: alone, a first short word ("file", "yes") is taken for another language. The owner's own files
-    with the hub, <state>/runtime/voice-lead-<language>.wav (16 kHz, 16 bits, one channel, up to LEAD_MOST s) and .txt (what
-    is said in it); without them the first words are heard alone. -> (pcm, text) or None."""
+    with the hub come first, <state>/runtime/voice-lead-<language>.wav (16 kHz, 16 bits, one channel, up to LEAD_MOST s) and
+    .txt (what is said in it); without them, the lead the hub has of its own in that language (modules/voice/leads.py);
+    with neither the first words are heard alone. The hub's own is only for a recognition that hears a request as one
+    (divemodel.in_one); one that does not write it as its words are loses it (stream.py _count). -> (pcm, text) or None."""
     from core import i18n
     from modules.voice import install, local
-    base = os.path.join(local.runtime(web.state_dir), f"voice-lead-{install.base(i18n.current()) or 'en'}")
+    said = divemodel.lang(web)   # the language the talk is made out in
+    language = install.base(said) or "en"
+    base = os.path.join(local.runtime(web.state_dir), f"voice-lead-{language}")
     try:
         with wave.open(base + ".wav", "rb") as f:
-            if (f.getframerate(), f.getsampwidth(), f.getnchannels()) != (stream.RATE, 2, 1) or f.getnframes() > LEAD_MOST * stream.RATE:
-                return None
-            pcm = f.readframes(f.getnframes())
+            fits = (f.getframerate(), f.getsampwidth(), f.getnchannels()) == (stream.RATE, 2, 1) and f.getnframes() <= LEAD_MOST * stream.RATE
+            pcm = f.readframes(f.getnframes()) if fits else b""
         with open(base + ".txt", encoding="utf-8") as f:
             text = f.read(1000).strip()
+        if pcm and text:
+            return pcm, text
     except (OSError, EOFError, wave.Error, ValueError):
-        return None
-    return (pcm, text) if pcm and text else None
+        pass
+    return leads.built(language, i18n.tr(said, leads.KEY)) if divemodel.in_one(web, said) else None
 
 
 def _told(run, event):

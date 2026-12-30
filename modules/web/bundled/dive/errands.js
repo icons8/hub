@@ -19,6 +19,10 @@ const COUNT = { done: "web.dive.errand_n_done", dropped: "web.dive.errand_n_drop
 const ON = ["open", "waiting", "stalled"];   // not over yet: the first number of the line
 const short = (text) => { const s = String(text || "").trim().split("\n")[0]; return s.length > HEAD ? `${s.slice(0, HEAD).replace(/\s+\S*$/, "")}\u2026` : s; };
 
+// one sentence after another: the words of a phrase by voice end in a stop of their own (the recognition puts it)
+const ENDS = /[.!?\u2026\u3002\uff01\uff1f\u061f\u0964]$/;
+const then = (line, next) => (next ? `${line}${ENDS.test(line) ? "" : "."} ${next}` : line);
+
 export function attachErrands(dive) {
   let news = null, timer = 0, round = 0;   // news - what the plate is to say: { note, seen }
   let open = false, entry = false;         // the list stands under the plate; closed again, its line alone does
@@ -49,7 +53,7 @@ export function attachErrands(dive) {
   }
   function one(e) {
     const name = dive.named(e.to), words = short(e.text), came = e.state === "waiting" ? "" : short(e.result);
-    const line = [`${dive.t(LINE[e.state], { name })}: ${words}`, came].filter(Boolean).join(". ");
+    const line = then(`${dive.t(LINE[e.state], { name })}: ${words}`, came);
     const hub = e.to === hubName();
     // one that has stalled: the hub takes it over; the hub itself stalled - it is opened
     const press = e.state !== "stalled" ? {} : hub ? { press: () => go(e.to), label: dive.t("web.dive.errand_open_hub") }
@@ -62,7 +66,7 @@ export function attachErrands(dive) {
   async function handed(id, line) {
     const mine = news, why = await give(id);
     if (news !== mine || !mine) return;
-    if (why) mine.note = { ...mine.note, line: `${line}. ${why}` }; else news = null;
+    if (why) mine.note = { ...mine.note, line: then(line, why) }; else news = null;
     dive.redraw();
   }
   // several at once, or what changed while the voice was off: one line, and its press opens the list

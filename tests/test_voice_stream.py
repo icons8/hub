@@ -531,6 +531,137 @@ class Thoughts(unittest.TestCase):
         with g.stream._cond:   # the thought has had its end: nothing more of it is asked
             self.assertEqual((g.stream._from, g.stream._flying, g.asked), (None, None, ["tell maps to wait yes"]))
 
+    def test_a_lead_the_recognition_does_not_write_is_dropped_and_no_first_word_is_lost_to_it(self):
+        # the lead's own words came out otherwise every time (another model than the one it was made with): the place where the
+        # person's words begin was never found, and each of them was told as a sound with no words
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
+        whole = h.hear
+        h.stream._hear = lambda *a: whole(*a).replace("tell maps to wait", "no such words at all")
+        said = ["file", "logs", "stop", "no", "yes"]
+        for n, word in enumerate(said, 1):
+            h.feed(sound(word, *["-"] * 6), 0.01)
+            self.assertEqual(h.ends(n), [("said", w) for w in said[:n]])
+        lead_in = [a.split()[-1] for a in h.asked if "tell maps to wait" in a]
+        self.assertEqual(list(dict.fromkeys(lead_in)), said[:stream.MISSES])   # it is not heard again in this talk
+
+    def test_a_long_first_phrase_is_one_miss_of_the_lead_and_its_own_words_do_not_prove_it(self):
+        # a phrase is several requests as it grows: three of them without the lead's words took it from the whole talk. And the
+        # phrase found again by its own beginning is not the lead found
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        odd = Heard(self, clock=lambda: fed[0] * 0.25, lead=lead)
+        whole, fed = odd.hear, [0]
+        odd.stream._hear = lambda *a: whole(*a).replace("tell maps to wait", "no such words at all")
+        for piece in drawl("open", "the", "last", "file", "logs", "no", "stop") + sound(*["-"] * 6):
+            odd.stream.feed(*piece)
+            fed[0] += 1
+            time.sleep(0.01)
+        self.assertEqual(odd.ends(1), [("said", "open the last file logs no stop")])
+        self.assertGreater(sum("tell maps" in a for a in odd.asked), 1)
+        self.assertEqual((odd.stream._led, odd.stream._unled, bool(odd.stream._lead)), (False, 1, True))
+
+    def test_an_earlier_phrase_of_nearly_six_seconds_is_heard_again(self):
+        fed = [0]
+        h = Heard(self, clock=lambda: fed[0] * 0.25)
+        for piece in drawl("open", "the", "last", "file", "tell", "maps", word=0.92) + sound(*["-"] * 6):   # and the silence kept around them
+            h.stream.feed(*piece)
+            fed[0] += 1
+            time.sleep(0.004)
+        h.ends(1)
+        n = len(h.stream._done[-1][0]) / 2 / stream.RATE
+        self.assertTrue(stream.CONTEXT - stream.GAP < n <= stream.CONTEXT, n)
+        h.feed(sound("logs", *["-"] * 6), 0.01)
+        h.ends(2)
+        self.assertIn("open the last file tell maps logs", h.asked)
+
+    def test_one_text_without_the_lead_does_not_take_it_from_the_talk(self):
+        # the first sound of a talk came back alone, as it does at times: the lead was gone, and the next short word was heard
+        # with nothing before it
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
+        whole = h.hear
+        h.stream._hear = lambda *a: whole(*a).replace("tell maps to wait ", "") if not h.asked else whole(*a)
+        h.feed(sound("file", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(1), [("said", "file")])
+        h.feed(sound("logs", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(2)[-1], ("said", "logs"))
+        self.assertEqual(h.asked, ["tell maps to wait file", "file", "file tell maps to wait logs"])
+
+    def test_a_word_is_not_lost_when_the_leads_end_came_out_otherwise(self):
+        # the place of the new words was not found with the lead alone before them: "no words" was told of a word that was heard
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
+        h.feed(sound("open", "the", "file", *["-"] * 6), 0.01)
+        h.ends(1)
+        whole = h.hear
+        h.stream._hear = lambda *a: whole(*a).replace("to wait", "to way")
+        h.feed(sound("stop", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(2)[-1], ("said", "stop"))
+        self.assertEqual(h.asked[-2:], ["tell maps to wait stop", "stop"])
+
+    def test_what_was_made_out_a_moment_ago_never_takes_a_not_away_and_never_brings_the_lead_back(self):
+        # the first try of a growing phrase lost its "not"; the whole of it had one, and it was cut off as if it were not theirs
+        self.assertEqual(stream.beyond("tell maps to wait", "Tell maps to wait. Do not send the file.", "send the file", firm=True), "Do not send the file.")
+        self.assertEqual(stream.beyond("open maps", "Open maps. Do not send the file.", "send the file"), "Do not send the file.")   # after their own words too
+        # ... and a first try that was a piece of the lead put the whole lead into their words
+        self.assertEqual(stream.beyond("tell maps to wait", "Tell maps to wait. Open the logs.", "tell maps", firm=True), "Open the logs.")
+        # words of theirs that begin as the earlier ones did: what was done is not asked for again
+        self.assertEqual(stream.beyond("send it to maps", "Send it to maps. No, send it to Bob.", "send it to Bob"), "No, send it to Bob.")
+        self.assertEqual(stream.beyond("open the file", "Open the file. Please open the logs.", "open the lock"), "Please open the logs.")
+        # the lead's last word came out otherwise, and they said that word themselves: it is not the lead's end
+        self.assertEqual(stream.beyond("tell maps to wait", "Tell maps to weight. Do not wait for me.", "do not", firm=True), "Do not wait for me.")
+        # the lead's last word written twice is not theirs
+        self.assertEqual(stream.beyond("tell maps to wait", "Tell maps to wait. Wait. Open the logs.", "open the", firm=True), "Open the logs.")
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
+        whole = h.hear
+        h.stream._hear = lambda *a: (lambda t: t if "now" in t else t.replace("do not ", ""))(whole(*a))
+        h.feed(sound("do", "not", "send", "the", "file"), 0.05)
+        end = time.monotonic() + 3
+        while time.monotonic() < end and not any(e["k"] == "words" and e["text"].startswith("send the") for e in h.told):
+            time.sleep(0.01)
+        self.assertTrue([e for e in h.told if e["k"] == "words" and e["text"].startswith("send the")])
+        h.feed(sound("now", *["-"] * 6), 0.05)
+        self.assertEqual(h.ends(1), [("said", "do not send the file now")])
+
+    def test_a_lead_takes_nothing_from_the_earlier_speech_that_is_heard_again(self):
+        lead = (b"".join(p for p, _, _ in drawl("tell", "maps", "to", "wait", word=1.25)), "tell maps to wait")   # five seconds
+        h = Heard(self, lead=lead)
+        h.feed(sound("open", "the", "last", "file", *["-"] * 6) + sound("logs", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(2), [("said", "open the last file"), ("said", "logs")])
+        self.assertEqual(h.asked[-1], "open the last file tell maps to wait logs")
+
+    def test_nothing_is_put_before_a_thought_that_would_not_be_heard_as_one_with_it(self):
+        # the built-in model hears a request of up to 24 s as one: a longer one it cuts at its pauses, and a short word between
+        # two of them is heard by itself again
+        lead = (b"".join(p for p, _, _ in drawl("tell", "maps", "to", "wait", word=1.25)), "tell maps to wait")
+        h = self.long(["open", "the", "last", "file", "logs", "no"] * 5, lead=lead)   # half a minute and no pause
+        h.ends(1)
+        self.assertTrue(any(s < 20 and a.startswith("tell") for s, a in zip(h.sizes, h.asked)))
+        for size, asked in zip(h.sizes, h.asked):
+            self.assertTrue(size <= stream.AS_ONE or not asked.startswith("tell maps"), (size, asked))
+        self.assertEqual(h.ends(1), [("said", " ".join(["open", "the", "last", "file", "logs", "no"] * 5))])
+
+    def test_a_lead_that_was_written_once_stays_whatever_comes_of_one_request(self):
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
+        whole, odd = h.hear, []
+        h.stream._hear = lambda *a: "" if not h.asked and whole(*a) else whole(*a)   # the first request gives no words at all: that says nothing of the lead
+        h.feed(sound("file", *["-"] * 6), 0.01)
+        h.ends(1)
+        self.assertIsNotNone(h.stream._lead)
+        h.feed(sound("logs", *["-"] * 6), 0.01)
+        h.ends(2)
+
+        def once(*a):
+            text = whole(*a)
+            return text if odd or odd.append(1) else text.replace("tell maps to wait", "no such words at all")
+        h.stream._hear = once
+        h.feed(sound("stop", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(3)[-1], ("said", "stop"))
+        self.assertEqual(h.asked[-1], "tell maps to wait stop")   # made out once more after the lead alone, as before
+        self.assertIsNotNone(h.stream._lead)
+
     def test_a_muffled_end_of_a_long_speech_does_not_take_its_beginning_away(self):
         # the last part of a long dictation was taken for muffled, and the parts made out before it went with it: the plate
         # said "not made out", and half a minute of what was said was nowhere
@@ -596,36 +727,6 @@ class Thoughts(unittest.TestCase):
         self.assertIsNone(stream.beyond("send it", "wait do not send it to maps", before="no stop"))
         self.assertIsNone(stream.beyond("open maps", "do not open maps now", before="no"))
         self.assertIsNone(stream.beyond("send it", "wait do not send it to maps", before="yes"))
-
-
-class Lead(unittest.TestCase):
-    def test_the_lead_is_the_owners_own_file_with_the_hub_and_without_it_the_first_words_are_heard_alone(self):
-        import os
-        import tempfile
-        import types
-        import wave
-        import platforms
-        from modules.voice import local
-        from modules.web import diveweb
-        state = tempfile.mkdtemp()
-        self.addCleanup(platforms.current.rmtree, state)
-        web = types.SimpleNamespace(state_dir=state)
-        self.assertIsNone(diveweb._lead(web))
-        os.makedirs(local.runtime(state))
-        base = os.path.join(local.runtime(state), "voice-lead-en")
-
-        def record(rate, seconds=2):
-            with wave.open(base + ".wav", "wb") as f:
-                f.setnchannels(1), f.setsampwidth(2), f.setframerate(rate), f.writeframes(bytes(rate * seconds * 2))
-        record(stream.RATE)
-        self.assertIsNone(diveweb._lead(web))   # the sound without its text is of no use: the text is cut out of what is heard
-        with open(base + ".txt", "w") as f:
-            f.write("A few words said before.\n")
-        self.assertEqual([(len(p), t) for p, t in [diveweb._lead(web)]], [(stream.RATE * 2 * 2, "A few words said before.")])
-        record(48000)
-        self.assertIsNone(diveweb._lead(web))   # not the sound the stream is made of
-        record(stream.RATE, diveweb.LEAD_MOST + 1)
-        self.assertIsNone(diveweb._lead(web))   # too long: every request would carry it
 
 
 if __name__ == "__main__":

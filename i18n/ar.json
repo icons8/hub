@@ -2099,6 +2099,7 @@
  "cli.voice.failed": "hub voice: لم يُفرَّغ {path}: {why}. بقي الملف.",
  "cli.voice.no_file": "hub voice: تعذّرت قراءة {path}: {why}",
  "cli.voice.no_speech": "hub voice: لا يوجد كلام في {path}. بقي الملف.",
+ "voice.lead": "مرحبا. هذا تسجيل تجريبي للصوت باللغة العربية.",
  "cli.voice.not_removed": "hub voice: خرج النص، لكن {path} لم يُحذف: {why}",
  "cli.voice.off": "hub voice: الصوت متوقف في هذا المركز، لم يُفرَّغ شيء. يشغّله المالك: hub setup voice on (أو voice.cmd في hub.json). بقي الملف.",
  "cli.wait.armed": {

@@ -57,6 +57,17 @@ def hears(web, said=None):
     return (control.ready(web.state_dir) or control.adopt(web.state_dir)) and install.has_ffmpeg(web.config())
 
 
+def in_one(web, said=None):
+    """What hears takes the sound of a request as one: voice control's model, a command, the cloud row, a model of
+    local.WHOLE. Any other built-in model cuts it at its pauses and hears the new words apart from the speech put before
+    them: a lead (diveweb._lead) changes nothing of what it writes, and only makes every request longer."""
+    from modules.voice import local, transcribe
+    if own(web, said):
+        return True
+    who = [w for w, _ in transcribe.recognizers(web.config(), web.state_dir, off_too=True)]
+    return who[:1] != ["local"] or (local.installed(web.state_dir) or {}).get("model") in local.WHOLE
+
+
 def _never(web):
     """The dictation was never set up on this hub: no model, no command, no cloud row - and nobody turned it off."""
     from modules.voice import transcribe
