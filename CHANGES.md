@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-31
+
+- Plugins can take ready-made buttons from the page: `hub.ui.button` and `hub.ui.iconButton` look like the hub's own in light
+  and dark and need no CSS (Plugin API 1.55, EXTENDING.md, "Components"; the catalog "Components" in Settings → Plugins shows
+  every variant). The page looks the same — thanks: @kalimullin (PR #313)
+
 ## 2026-12-30
 
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
