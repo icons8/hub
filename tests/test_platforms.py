@@ -82,6 +82,7 @@ class Platforms(unittest.TestCase):
                 mock.patch.object(posix.subprocess, "run", run), mock.patch.object(posix, "_moved", return_value=True) as moved:
             for code in (0, 1):
                 self.assertIs(posix.go_first(4242), code == 0)
+            self.assertEqual(len(asked), 1 + 3)   # refused with what it had started, twice, and alone
             code, moved.return_value = 0, None   # it was over before systemd moved it: the empty scope goes
             self.assertIs(posix.go_first(4242), False)
             self.assertEqual(asked[-1], ["systemctl", "--user", "stop", "hub-first-4242.scope"])

@@ -29,6 +29,17 @@ from modules.voice import local, stream
 LOOK = 0.05   # s between looks at a cancel while an answer is awaited
 
 
+def go_first(proc):
+    """What a person waits for right now is made out before the tests and builds of the sessions (platforms: go_first). In a
+    thread: the system's answer holds nobody up, and with a refusal the process hears as it did."""
+    def ask():
+        try:
+            platforms.current.go_first(proc.pid)
+        except Exception as e:  # noqa: BLE001 — whatever the system says to it
+            print(f"voice: no priority: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+    threading.Thread(target=ask, daemon=True).start()
+
+
 class Held:
     """The hub's side: the process of `script` and the way to it."""
 
@@ -38,6 +49,7 @@ class Held:
         self._lock = threading.Lock()
         self._p = subprocess.Popen([sys.executable, os.path.abspath(script), "--state", state, *more], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **platforms.current.apart())
+        go_first(self._p)
         threading.Thread(target=self._read, daemon=True).start()
 
     def stop(self, why="stopped"):

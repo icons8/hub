@@ -187,5 +187,5 @@ def make_out(web, wav, cancel, until, said=None):
     # whole: the speech before the new words is in the sound to be heard with them - a built-in model that cut the
     # sound at its pauses heard a short word alone, and gave "File" for it
     cfg = web.config()
-    return transcribe.transcribe(wav, cfg, suffix=".wav", state=web.state_dir, cancel=cancel, deadline=until, whole=True,
+    return transcribe.transcribe(wav, cfg, suffix=".wav", state=web.state_dir, cancel=cancel, deadline=until, whole=True, first=True,
                                  by=transcribe.recognizers(cfg, web.state_dir, whole=True, off_too=True))

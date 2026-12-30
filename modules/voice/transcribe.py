@@ -109,9 +109,10 @@ def cloud_proxy(cfg):
     return catalog.settings_proxy()
 
 
-def _child(cfg, who):
-    """How a recognizer's process starts: no input; the cloud row alone takes the proxy (cloud_proxy)."""
-    return {"stdin": subprocess.DEVNULL, "env": {**os.environ, **(cloud_proxy(cfg) if who == "cloud" else {})}}
+def _child(cfg, who, first=False):
+    """How a recognizer's process starts: no input; the cloud row alone takes the proxy (cloud_proxy),
+    the local model alone may go first (_run)."""
+    return {"stdin": subprocess.DEVNULL, "first": first and who == "local", "env": {**os.environ, **(cloud_proxy(cfg) if who == "cloud" else {})}}
 
 
 def turned_off(state=None):
@@ -212,16 +213,24 @@ def header_only(raw):
     return True
 
 
-def _run(argv, timeout, cancel, deadline, **kw):
+def _begun(argv, first, kw):
+    p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **platforms.current.apart(), **kw)
+    if first:
+        from modules.voice import held
+        held.go_first(p)
+    return p
+
+
+def _run(argv, timeout, cancel, deadline, first=False, **kw):
     """A command in its own process group: on timeout, on cancel (threading.Event) and on deadline
     (time.monotonic) it is stopped as a whole — ffmpeg, the recognition command and its descendants (also without cancel and deadline: the page,
     Telegram — with subprocess.run only the direct process was stopped on timeout, descendants stayed orphans). A process that has exited —
-    its result stands, even if the time ran out while the output was being read."""
+    its result stands, even if the time ran out while the output was being read. first — it gets the processor before the
+    other work of the machine (held.go_first)."""
     if cancel is not None and cancel.is_set():
         raise Stopped("cancelled")
     end = time.monotonic() + timeout if deadline is None else min(deadline, time.monotonic() + timeout)
-    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **platforms.current.apart(),
-                          **kw) as p:
+    with _begun(argv, first, kw) as p:
         while True:
             try:
                 left = end - time.monotonic()   # without cancel there is nothing to wait for except the deadline
@@ -260,12 +269,13 @@ def _partial(stdout):
     return ""
 
 
-def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None, whole=False, by=None):
+def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None, whole=False, by=None, first=False):
     """Audio bytes → text; VoiceError — what is wrong (Empty — no speech; Stopped — cancel or deadline). The command
     first; without it the cloud row when chosen (its refusal — the local model on disk recognizes the recording, the
     refusal is noted for the row), then the local model. whole — the audio is one talk to hear as one, not a dictation
     with pauses: the local model does not cut it at them; a command and the cloud hear all of it anyway. by — who
-    recognizes instead of all those ([(who, argv with {wav})]): voice control's own model (modules/voice/control.py)."""
+    recognizes instead of all those ([(who, argv with {wav})]): voice control's own model (modules/voice/control.py). first — a person waits for this text now: the local model goes
+    before the other work of the machine; a plugin's recordings and `hub voice transcribe` do not."""
     plan = by or recognizers(cfg, state, whole)
     if not plan:
         raise VoiceError("voice is not set up (voice.cmd in hub.json, or the built-in model)")
@@ -286,7 +296,7 @@ def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None
             raise _fail(f"ffmpeg rc={conv.returncode}: {conv.stderr.decode(errors='replace').strip()[-200:]}", "ffmpeg_failed")
         for i, (who, argv) in enumerate(plan):
             try:
-                return _answered(state, who, _recognize(argv, wav, who, cancel, deadline, cfg))
+                return _answered(state, who, _recognize(argv, wav, who, cancel, deadline, cfg, first))
             except (Empty, Stopped):   # no speech is the answer; a cancel or a deadline stops the fallback too
                 raise
             except VoiceError as e:
@@ -306,13 +316,13 @@ def _answered(state, who, text):
     return text
 
 
-def _recognize(argv, wav, who, cancel, deadline, cfg=None):
+def _recognize(argv, wav, who, cancel, deadline, cfg=None, first=False):
     """One recognizer on the WAV: the command (cmd), the cloud row or the local model -> the text."""
     # the cloud has its own time: 30 s and the length of the recording (16 kHz, 16 bit: 32000 bytes a second), then
     # the local model still has its own
     timeout = CLOUD_WAIT + os.path.getsize(wav) // 32000 if who == "cloud" else TIMEOUT
     try:
-        out = _run([a.replace("{wav}", wav) for a in argv], timeout, cancel, deadline, **_child(cfg, who))
+        out = _run([a.replace("{wav}", wav) for a in argv], timeout, cancel, deadline, **_child(cfg, who, first))
         # bytes — and parsing is done here: on Windows text=True decodes in the reader thread, and non-UTF-8 output gave
         # stdout None instead of an error (ValueError — the output is not UTF-8)
         stdout = out.stdout.decode("utf-8")
@@ -403,7 +413,7 @@ def transcribe_retry(audio, cfg, suffix=".ogg", sleep=time.sleep, state=None):
     pauses = list(LOCAL_BACKOFF if local else ((cfg or {}).get("voice") or {}).get("backoff") or BACKOFF)
     for attempt in range(len(pauses) + 1):
         try:
-            return transcribe(audio, cfg, suffix, state=state)
+            return transcribe(audio, cfg, suffix, state=state, first=True)
         except Empty:   # no speech — a retry will hear the same (before: 5 attempts, ~6.7 min of pauses for an empty voice message)
             raise
         except VoiceError as e:

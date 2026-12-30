@@ -317,24 +317,25 @@ def give_way():
 
 
 FIRST = 10000   # the most of cgroup v2's cpu.weight; every service and session of the hub together has 100
+SCOPE = ("busctl", "--user", "--quiet", "--timeout=10", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+         "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))")
 
 
 def go_first(pid):
-    """A process somebody waits for right now (the ears of voice control) gets the processor before the hub's own work - its
-    sessions' tests, builds, browsers. -> it does. A lower nice needs root; Linux: the user's systemd takes the running
+    """A process somebody waits for right now (the ears of voice control, the model that answers), with what it has started,
+    gets the processor before the hub's own work - its sessions' tests, builds, browsers. -> it does. A lower nice needs root; Linux: the user's systemd takes the running
     process into a scope of its own, next to the hub's service, with a weight a hundred times that of the service. The
     process stays the same one: its number, its pipes and its group are as they were. No systemd, no cgroup v2, a refusal -
     it goes on as it is. macOS gives nothing above an ordinary process without root, and the hub's service is Interactive."""
     if not sys.platform.startswith("linux") or not shutil.which("busctl"):
         return False
     name = f"hub-first-{pid}.scope"
-    unit = [name, "fail", "4", "PIDs", "au", "1", str(pid), "CPUWeight", "t", str(FIRST),
-            "CollectMode", "s", "inactive-or-failed", "Description", "s", "Agents Hub: goes first", "0"]
     quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "timeout": 15}
     try:
-        if subprocess.run(["busctl", "--user", "--quiet", "--timeout=10", "call", "org.freedesktop.systemd1",
-                           "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit",
-                           "ssa(sv)a(sa(sv))", *unit], **quiet).returncode:
+        # one of them that is over by now is a refusal of them all: once more as they are then, and at last the process alone
+        if all(subprocess.run([*SCOPE, name, "fail", "4", "PIDs", "au", str(len(pids)), *map(str, pids), "CPUWeight", "t", str(FIRST),
+                               "CollectMode", "s", "inactive-or-failed", "Description", "s", "Agents Hub: goes first", "0"],
+                              **quiet).returncode for pids in (f(pid) for f in (_descendants, _descendants, lambda p: [p]))):
             return False
         there = _moved(pid, name)
         if there is None:   # it was over before it was moved: nothing would ever end a scope that had no process in it
@@ -342,6 +343,19 @@ def go_first(pid):
         return bool(there)
     except (OSError, subprocess.SubprocessError):
         return False
+
+
+def _descendants(pid):
+    """The process and all it has started so far: a cgroup takes the ones named, their children only from then on."""
+    out = [pid]
+    for p in out:
+        try:
+            for task in os.listdir(f"/proc/{p}/task"):
+                with open(f"/proc/{p}/task/{task}/children", encoding="utf-8") as f:
+                    out += map(int, f.read().split())
+        except OSError:   # over meanwhile
+            pass
+    return out
 
 
 def _moved(pid, name, wait=5):
@@ -352,6 +366,9 @@ def _moved(pid, name, wait=5):
             with open(f"/proc/{pid}/cgroup", encoding="utf-8") as f:
                 if name in f.read():
                     return True
+            with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as f:
+                if f.read().rpartition(")")[2].split()[0] in "ZX":   # killed, and nobody has asked for its code yet
+                    return None
         except OSError:
             return None
         time.sleep(0.02)

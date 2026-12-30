@@ -29,8 +29,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Voice control hears you sooner: the model that makes your speech out stays loaded for as long as the microphone of voice
   control is on, instead of being loaded again for every piece of a phrase, and on Linux and Windows it goes before the
   other work of the hub - tests, builds and browsers of the sessions no longer hold up what you say. It takes about 1.2 GB
-  of memory while voice control is on, and all of it is free again when you turn it off. Nothing to set up; where the
-  system gives no such priority it hears as before. Works after `hub restart web`
+  of memory while voice control is on, and all of it is free again when you turn it off. The same goes for the model that
+  answers you, and for dictation: on a busy machine the words come into the field while you speak and not many seconds
+  later, and so does the exact text after you stop. Nothing to set up; where the system gives no such priority it all works
+  as before. After `hub restart web`; for voice messages in Telegram - after `hub restart`
 - The liaison, the session that talks to other hubs, can see where a card it has put to you stands: open, answered or
   withdrawn. Only its own recent card opens to it: your other cards, messages, tasks and the sessions' conversations stay
   closed, for it reads other hubs' words. Nothing to set or restart — thanks: @eniwito
