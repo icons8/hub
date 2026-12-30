@@ -290,10 +290,14 @@ def _at_hand(web, run, pcm, cancel, until):
     - neither gives one now: this request goes by the command, as one of no talk's model."""
     kind, held, cloud = divemodel.who(web), _warm.get(run), _cloud.get(run)
     text = cloud.hear(pcm, cancel, until) if kind == "cloud" and cloud else None
+    now, (was, phrase) = cloudears.NAME if text is not None else divemodel.name(web), _by.get(run, ("", ""))
     if run in _talks:
-        _by[run] = [cloudears.NAME if text is not None else divemodel.name(web), _by.get(run, ("", ""))[1]]
-    if held and (text is not None or kind == "cmd"):   # the model of the talk does not stay in memory for nothing
-        held.release()
+        _by[run] = [now, phrase]
+    if was and was != now and run in _streams:   # another one hears: whether a lead stands before the words is a matter of who
+        _streams[run].relead(_lead(web, _langs.get(run)))
+    if held and (text is not None or kind == "cmd"):
+        if divemodel.who(web) != "local":   # (chosen while ChatGPT was being asked: it loads already)
+            held.release()   # the model of the talk does not stay in memory for nothing
         return text
     return text if text is not None or not held else held.hear(pcm, cancel, until)
 
@@ -342,7 +346,7 @@ def _dull(said=None):
     return judge
 
 
-def _lead(web):
+def _lead(web, said=None):
     """A few seconds of speech in the hub's language that are heard before the person's first words, which have no speech of
     their own before them: alone, a first short word ("file", "yes") is taken for another language. The owner's own files
     with the hub come first, <state>/runtime/voice-lead-<language>.wav (16 kHz, 16 bits, one channel, up to LEAD_MOST s) and
@@ -351,7 +355,7 @@ def _lead(web):
     (divemodel.in_one); one that does not write it as its words are loses it (stream.py _count). -> (pcm, text) or None."""
     from core import i18n
     from modules.voice import install, local
-    said = divemodel.lang(web)   # the language the talk is made out in
+    said = said or divemodel.lang(web)   # the language the talk is made out in
     language = install.base(said) or "en"
     base = os.path.join(local.runtime(web.state_dir), f"voice-lead-{language}")
     try:

@@ -76,7 +76,7 @@ def _at_once(web, model):
         from modules.voice import chatgpt
         chatgpt.choose(state)
         install.cloud_answered(state)   # a refusal of an earlier time is history
-    elif model == rec.get("model"):
+    elif model == rec.get("model") and rec.get("language") in (None, install.base(web.lang_now())):   # (one told a language of before: the step tells it anew)
         install.drop_cloud(state)
     else:
         return False

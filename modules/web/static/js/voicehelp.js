@@ -69,6 +69,7 @@ async function act(card, body) {
   const r = await post("/api/voice/local", body);
   refused = r.error ? (typeof r.error === "string" ? r.error : tv("why_other")) : "";
   if (r.data && typeof r.data === "object" && "on" in r.data) local = r.data;
+  if (body.model && !refused && !busy()) failedAt = 0;   // chosen at once: the failure of a download before it is history
   else await load();
   if (local && was !== undefined && local.on !== was) window.dispatchEvent(new Event("hub-modules"));
   draw(card);

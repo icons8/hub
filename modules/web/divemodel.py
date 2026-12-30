@@ -64,6 +64,13 @@ def in_one(web):
     return bool(record) and (local.installed(web.state_dir, record) or {}).get("model") in local.WHOLE
 
 
+def _mine(web):
+    """The model the person has chosen, when it is here and only something beside it is missing (ffmpeg): what the plate
+    brings is for that one, not the recommended in its place. None - there is none."""
+    got = (local.installed(web.state_dir) or {}).get("model")
+    return got if got and install.model_pin(lang(web), got) else None
+
+
 def _shown(web, job, step):
     """A running step as the page is told of it."""
     from modules.setup import job as jobs
@@ -96,7 +103,7 @@ def status(web, handler=None):
         need = job.get("need")
         return {"state": "failed", "why": job["why"] if job.get("why") in WHY else "other",
                 **({"need": need} if type(need) is int else {})}
-    offer = install.offer(lang(web), cfg=web.config(), state=web.state_dir)
+    offer = install.offer(lang(web), cfg=web.config(), state=web.state_dir, model=_mine(web))
     if offer.get("why"):
         return {"state": "cannot", "why": offer["why"]}
     return {"state": "offer", "size": offer["get"]}
@@ -106,7 +113,7 @@ def _get(web, step):
     # a start of its own: an earlier «Turn off» or «Cancel» left no mark that would stop it
     install.clear_off(web.state_dir)
     began = time.time()   # before the step's process is: what it writes is never older than this
-    code, said = web.setup().run(step, lang(web))
+    code, said = web.setup().run(step, lang(web), **({"arg": _mine(web)} if _mine(web) else {}))
     if code < 300 and not said.get("already"):
         _asked[web.state_dir] = began
 
@@ -146,7 +153,7 @@ def act(web, body):
 def hold(web, said):
     """The model of this machine loaded for a talk that begins, for as long as it goes on (modules/voice/warm.py), whichever
     is chosen; while a command or ChatGPT hears it is not loaded."""
-    return warm.Warm(web.state_dir, lambda: control.named(web.state_dir), idle=who(web) != "local" and hears(web, said))
+    return warm.Warm(web.state_dir, lambda: control.named(web.state_dir), idle=who(web) == "cmd" or cloudears.ready(web.state_dir, said))
 
 
 def make_out(web, wav, cancel, until):

@@ -232,11 +232,11 @@ def row_view(r):
                                   "file_license", "memory", "author", "lang", "cloud", "note", "act", "file")}
 
 
-def offer(lang, plat=None, cfg=None, state=None):
+def offer(lang, plat=None, cfg=None, state=None, model=None):
     """What «Turn on voice» would download here: {name, lang, size, get, models} — size: the recommended model, with the
     engine and the detector when they are not in place yet (state); get — the bytes that would really come: the same
-    without the model when its file is on disk already — or {why: lang | platform | ffmpeg}."""
-    e, m = engine_pin(plat), model_pin(lang)
+    without the model when its file is on disk already (model — that one instead of the recommended) — or {why: lang | platform | ffmpeg}."""
+    e, m = engine_pin(plat), model_pin(lang, model)
     if not m:
         return {"why": "lang"}
     if not e:

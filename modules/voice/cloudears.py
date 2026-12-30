@@ -91,6 +91,8 @@ class Ears:
                 text = self._answer(pcm, cancel, until)
             except Refused as e:
                 self._refused(e.code)
+                if not control.name(self.state):   # nobody stands in: the stream asks more seldom, as of any recognition
+                    raise (stream.TooMany if e.code == "cloud_limit" else RuntimeError)(e.code) from None
             else:
                 self.fresh()
                 install.cloud_answered(self.state)

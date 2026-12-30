@@ -223,6 +223,12 @@ class Stream:
             del self._sound[:(keep - self._base) * 2]
             self._base = keep
 
+    def relead(self, lead):
+        """Another recognition hears from now on: the lead it is to be given, None - none; whether it writes it is found anew."""
+        with self._cond:
+            self._lead = (level(lead[0]), lead[1]) if lead else None
+            self._led, self._unled, self._missed = False, 0, None
+
     def end(self):
         with self._cond:
             self._close()

@@ -193,6 +193,57 @@ class Choice(tvw.Warm):
         self.assertIsInstance(got[0], stream.Cancelled)
         self.assertEqual((self.told, self.process()), ([], None))   # no refusal, and nobody else was asked
 
+    def test_with_no_model_here_a_limit_slows_the_requests_down(self):
+        self.service.on = True
+        os.remove(os.path.join(local.runtime(self.state), local.RECORD))
+        web = self.talk()
+        self.service.refuse("cloud_limit")
+        with self.assertRaises(stream.TooMany):
+            self.make_out(web, 1)
+
+    def test_a_model_chosen_while_chatgpt_is_being_asked_goes_on_loading(self):
+        self.service.on = True
+        web, got = self.talk(), []
+        self.service.hold = threading.Event()
+        self.addCleanup(self.service.hold.set)
+        threading.Thread(target=lambda: got.append(self.make_out(web, 1)), daemon=True).start()
+        self.assertTrue(waiting.until(lambda: self.service.asked))
+        self.choose(web, control.MODEL)
+        loading = self.process()
+        self.service.hold.set()
+        self.assertTrue(waiting.until(lambda: got))
+        self.assertEqual((got, self.process() is loading, loading.off), (["from the cloud"], True, ""))
+
+    def test_a_lost_sign_in_loads_the_model_that_stands_in_at_the_start(self):
+        self.service.on, self.service.act = True, "login"
+        self.talk()
+        self.assertIsNotNone(self.process())
+
+    def test_another_one_that_hears_is_asked_anew_whether_it_writes_the_lead(self):
+        web, flow = self.talk(), mock.Mock()
+        with mock.patch.dict(diveweb._streams, r=flow):
+            self.make_out(web, 1)
+            self.make_out(web, 1)
+            self.assertEqual(flow.relead.call_count, 0)
+            self.choose(web, "chatgpt")
+            self.make_out(web, 1)
+            self.assertEqual(flow.relead.call_count, 1)
+
+    def test_a_model_told_another_language_is_told_anew_by_the_step(self):
+        self.lay(model="whisper-small", name="Whisper Small", file="q.gguf", language="de")
+        self.service.on = True
+        web = self.talk()
+        voiceweb.act(web, {"on": True, "model": "whisper-small"})
+        self.assertEqual((web.steps.ran, self.service.on), ([("voice", "whisper-small")], True))
+
+    def test_what_the_plate_brings_is_for_the_chosen_model_where_only_ffmpeg_is_missing(self):
+        web = self.talk()
+        self.lay(model="whisper-small", name="Whisper Small", file="q.gguf")
+        self.addCleanup(divemodel._asked.pop, self.state, None)
+        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False):
+            divemodel.act(web, {"get": True})
+        self.assertEqual(web.steps.ran, [("voice", "whisper-small")])
+
     def test_a_choice_that_is_not_in_place_goes_by_the_step(self):
         web = self.talk()
         self.service.act = "login"   # no sign-in: the step says why it cannot be chosen
