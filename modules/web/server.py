@@ -36,7 +36,7 @@ from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.files import mediacsp, netpaths  # noqa: E402 — the policy of a served file; a path inside its folder
 from modules.web import apphello, errandweb, firstweb, modelentry, pagecache, plainget, preload, refusallog, resumeweb, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
-from modules.web import diveweb, draftweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
+from modules.web import catalogicon, diveweb, draftweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import iconsearch, stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
@@ -2504,7 +2504,7 @@ class Web:
                         # its process keeps exiting by itself: {code, count, at} from hub-up, otherwise None
                         "exits": exits.get(f"ext:{name}"),
                         **({"market": ext["market"]} if isinstance(ext.get("market"), str) else {})})
-        return out
+        return catalogicon.over(out, self.state_dir, self.config())
 
     def plugin_manifest(self, path):
         """The hub-plugin.json of a plugin's folder; {} when there is none or it is not an object."""
@@ -3737,7 +3737,7 @@ class Web:
                 if self.path == "/api/marketplaces":   # "Plugins": connected catalogs and their entries
                     from core import catalog, marketplaces
                     try:
-                        got = marketplaces.page(web.state_dir, catalog.config_path(web.state_dir))
+                        got = catalogicon.entries(marketplaces.page(web.state_dir, catalog.config_path(web.state_dir)), web.state_dir, web.config())
                     except (RuntimeError, ValueError, OSError) as err:   # hub.json has the wrong shape, git does not run
                         got = {"catalogs": [], "entries": [], "error": str(err)[:300]}
                     # "Claude and Codex plugins": what the hub installed from the engines' catalogs, with what is inside;
@@ -3750,12 +3750,11 @@ class Web:
                         pass   # the page keeps its own view of them (from the entries and the snapshot's catalog)
                     return self.send(200, json.dumps({**got, "official": marketplaces.OFFICIAL_NAME}, ensure_ascii=False))
                 if self.path.startswith("/api/marketplaces/icon?"):  # an entry's icon — from the catalog clone, for <img> only
-                    from core import catalog, marketplaces
                     from modules.market import market
                     q = parse_qs(urlparse(self.path).query)
                     try:
-                        got = marketplaces.icon(web.state_dir, catalog.config_path(web.state_dir),
-                                                (q.get("catalog") or [""])[0], (q.get("entry") or [""])[0])
+                        got = catalogicon.file(web.state_dir, web.config(),
+                                               (q.get("catalog") or [""])[0], (q.get("entry") or [""])[0])
                     except (RuntimeError, ValueError, OSError):
                         got = None
                     kind = market.ICON_TYPES.get(got[1]) if got else None

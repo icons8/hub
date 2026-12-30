@@ -106,7 +106,13 @@ function icon(p) {
     img.alt = "";
     img.loading = "lazy";
     img.src = src;
-    img.addEventListener("error", () => { img.remove(); box.classList.remove("tile"); letterIcon(box, p); }, { once: true });
+    let own = p.icon_own;   // the marketplace's icon did not load: the plugin's own, then the letter
+    img.addEventListener("error", () => {
+      if (own) { box.classList.toggle("tile", !!p.tile_own); img.src = own; own = null; return; }
+      img.remove();
+      box.classList.remove("tile");
+      letterIcon(box, p);
+    });
     box.append(img);
     list[n] = box;
   }

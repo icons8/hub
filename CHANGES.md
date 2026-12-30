@@ -20,6 +20,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   open still answer the card; if they turn out to be about another matter ("tell me point by point what is done"), the
   session puts the same card back: its number, options and place under "Waiting for you", and in Telegram once more. Your
   message stays an ordinary line of the chat, and nobody takes it for your yes. Works after `hub restart` — thanks: @Serjiios
+- A plugin installed from a marketplace wears the icon of its marketplace entry in the list of the installed. When a
+  marketplace gives its plugins new icons, the list shows them at once, without a new version of each plugin, and a new
+  version that still carries the old picture does not bring it back. Plugins from elsewhere, and those whose entry has no
+  icon, keep their own. The rows of the marketplace itself draw such a new icon whole too, without the frame and the
+  rounded box of an ordinary picture. Nothing to set; on update restart the page: `hub restart web`
+  — thanks: @Eugenius-S (PR #310)
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
