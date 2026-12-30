@@ -285,17 +285,22 @@ def _make_out(web, run, pcm, cancel, until):
     return text
 
 
-def _recognise(web, run, pcm, cancel, until):
-    kind, held, cloud, text = divemodel.who(web), _warm.get(run), _cloud.get(run), None
-    if kind == "cloud" and cloud:
-        text = cloud.hear(pcm, cancel, until)
-    if held and (text is not None or kind == "cmd"):   # the model of the talk does not stay in memory for nothing
-        held.release()
+def _at_hand(web, run, pcm, cancel, until):
+    """The text by what a talk keeps at hand: ChatGPT where it is chosen, the loaded model where one on this machine is; None
+    - neither gives one now: this request goes by the command, as one of no talk's model."""
+    kind, held, cloud = divemodel.who(web), _warm.get(run), _cloud.get(run)
+    text = cloud.hear(pcm, cancel, until) if kind == "cloud" and cloud else None
     if run in _talks:
         _by[run] = [cloudears.NAME if text is not None else divemodel.name(web), _by.get(run, ("", ""))[1]]
-    if text is None and held and kind != "cmd":
-        text = held.hear(pcm, cancel, until)
-    if text is not None:   # None - the loaded model gives nothing now: this request goes by the command, as one of no talk's model
+    if held and (text is not None or kind == "cmd"):   # the model of the talk does not stay in memory for nothing
+        held.release()
+        return text
+    return text if text is not None or not held else held.hear(pcm, cancel, until)
+
+
+def _recognise(web, run, pcm, cancel, until):
+    text = _at_hand(web, run, pcm, cancel, until)
+    if text is not None:
         return text
     out = io.BytesIO()
     with wave.open(out, "wb") as f:
