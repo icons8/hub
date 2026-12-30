@@ -442,6 +442,9 @@ def busy_note(seq):
     st = current()
     d = st["delegations"].get(f"d{seq}")
     msg = st["messages"].get(d["message"] if d else f"m{seq}") or {}
+    from core import wakes
+    if name := wakes.queued_letter(st, seq):   # to a sleeping executor of its with no place: it waits, not delivered
+        return queued_note(name, seq)
     who = st["sessions"].get(msg.get("session") or "") or {}
     ref = d["id"] if d else msg.get("id")
     # the bus passed it to the executor's mini-hub: the sender learns where it went (10.11: the hub got "accepted" for

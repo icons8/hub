@@ -5,6 +5,14 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-31
+
+- A session no longer gets one more working executor than its limit by writing to one that sleeps. With all its places taken,
+  a letter or a rework (`hub session wake <name> --about dN "…"`) to an executor that fell asleep after its task was closed, or
+  was parked, raised it at once: three were allowed and four worked. Now the words wait in the queue, as for an executor that
+  handed in, and arrive once when a place is free; the sender reads that they wait and how to cancel. You and the hub wake
+  anyone at once, as before. Restart the whole hub — thanks: @kalimullin (PR #NNN)
+
 ## 2026-12-30
 
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

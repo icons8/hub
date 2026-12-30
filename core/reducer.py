@@ -12,7 +12,7 @@ import traceback
 
 from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, fyistep, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
-                  taskabout, tools, toolsuggest)
+                  taskabout, tools, toolsuggest, wakes)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
 from core.dispatch import NEXT, Chain
@@ -3072,11 +3072,11 @@ def _wake_and_park(st, ev, data, actions, name, kind, ts, sess, current):
             # job has nothing to wait in the queue with, so it is refused with the reason; with a job it takes the queue
             *_, wait = _raiser_terms(st, ev, data, sess)
             if wait:
-                raise Rejected(T("core.reducer.wake_waits",
-                                 "{name} cannot be woken now — {wait}. With a task (hub session wake {name} \"<what to "
-                                 "do>\") it takes the queue and comes up by itself").format(name=name, wait=wait))
+                raise Rejected(WAKE_WAITS.format(name=name, wait=wait))
         delegations.trail(st, _last_task(st, name), delegations.BY_CORE,
                           T("core.msg.trail_wake_asked", "{name} woken").format(name=name))
+    elif kind == "session.wake_requested":
+        wakes.bare(st, ev, data, sess)
     if kind == "session.parked":
         # only the core parks (hubd: after a restart and after idleness), and only a free session with nothing to do
         # (core/parking); after a restart (why restart) the process is gone, so a compaction in progress is no
@@ -5622,37 +5622,10 @@ def _received(st, ev, data, actions=None, queued=None):
             routing.append(note.strip())
             data = {**data, "redirected": True}
             name = up
-    elif sleeper and sleeper.get("role") == "executor" and sleeper["state"] not in ("removed", "closed", "failed") \
-            and data.get("wake") and data.get("about") and not queued:
-        # awake still (a hub's executor stays so for half an hour after its report, another's for two minutes), or asleep
-        # the way any message wakes (parked, put to sleep when its task was closed): a wake with --about takes the closed
-        # task back to work all the same — a personal hub closed its executor's task and woke it in that time, the task
-        # stayed closed and the second round's result reached nobody (the week's journal: 19 such wakes).
-        # Who may is who wakes a sleeper (_wake_who: a direction's raiser is not); anyone else's wake stays a letter
-        hub = (st["sessions"].get(data.get("sender") or "") or {}).get("kind") == "hub"
-        direct = tools.from_owner(data) or hub
-        raiser = data.get("channel") == "session" and guards.from_hub_owner_or_raiser(
-            st, {**data, **_target(st, sleeper)}) is None
-        if direct or raiser:
-            reopen = _wake_task(st, data, sleeper, direct=direct)
-        if reopen and sleeper["state"] not in ("idle", "starting", *SLEEP):
-            # mid-turn (or at a form): that turn's late output would answer the rework before it is read; refused with
-            # the reason, not a letter whose result reaches nobody — wake it again after the turn. Starting is no turn
-            # yet: brought back (hub session revive) and woken at once, the week's journal has it
-            raise Rejected(WAKE_REFUSED.format(name=name, why=guards.NOT_FREE.format(state=sleeper["state"])))
-        about = str(data["about"]).strip()
-        mine = reworkable(st, name, data["sender"]) if raiser and not direct and not reopen else None
-        if mine is not None and about not in mine and not any(
-                d["session"] == name and d["state"] in ("working", "waiting-owner")
-                and about in (d["id"], d.get("for"), d.get("message")) for d in st["delegations"].values()):
-            # a task it cannot take back (not its, not this executor's, archived): the same hint as for a sleeper
-            # (_raiser_terms), not a letter the raiser takes for a rework under way. One it handed in goes on as before
-            # (_followup); an open one (by any of its ids, as below) takes the words as an addition
-            raise Rejected(WAKE_REWORK.format(name=name, ids="|".join(mine[-3:])) if mine
-                           else WAKE_NO_TASK.format(name=name))
-        if reopen:   # the task's record says why it is in progress again
-            delegations.trail(st, reopen, delegations.BY_CORE,
-                              TRAIL_WOKEN.format(name=name, text=str(data.get("text") or "")[:200]))
+    elif sleeper and sleeper.get("role") == "executor" and sleeper["state"] not in ("removed", "closed", "failed"):
+        reopen = wakes.letter(st, ev, data, sleeper, queued)
+        if reopen is wakes.WAITS:
+            return   # no room: the letter waits in the core's queue and is delivered from it
     # a deleted or crashed session gets neither "accepted" nor silence (owner decision 2026-10-03: never lose or
     # freeze; on 30.09 the owner's decisions went to a deleted session and vanished): a session gets a refusal with a
     # reason; the owner's words go to the hub with a note so that it passes them to whoever needs them
@@ -9571,6 +9544,9 @@ WAKE_NOT_HANDED = T("core.msg.wake_not_handed", "{what} of {name} cannot be hand
 WAKE_CONTINUES = T("core.reducer.wake_continues", "; {up} continues: hub send {up} \"…\"")
 COPY_TAKEN = T("core.reducer.copy_taken",
                "its copy {top} is taken by {who}; wait until {who} hands in, or a new job — to a new executor")
+WAKE_WAITS = T("core.reducer.wake_waits",
+               "{name} cannot be woken now — {wait}. With a task (hub session wake {name} \"<what to do>\") it takes the "
+               "queue and comes up by itself")
 WAKE_REFUSED = T("core.reducer.wake_refused", "{name} cannot be woken — {why}")
 
 
@@ -9598,19 +9574,24 @@ def _raiser_wakes(st, ev, data, sleeper):
     name, me = sleeper["name"], data["sender"]
     about, mini, live, wait = _raiser_terms(st, ev, data, sleeper)
     if wait:
-        d = st["delegations"].get(about) or {}
-        runs = st.setdefault("runs", {})
-        runs[name] = {"by": me, "task": str(data.get("text") or ""), "ts": ev["ts"], "state": "queued",
-                      **forms.why_fields(wait),
-                      "engine": _engine(st, sleeper),   # its own engine's budget and card hold it (budget.run_engine)
-                      **({"minihub": True} if mini else {}), "root": chain.turn_root(st, me),
-                      **({"live": True} if live else {}),
-                      # the mini-hub task it reworks for waits for the request too (core/minihub.waiting_on)
-                      **({"parent": d["parent"]} if mini and d.get("parent") else {}),
-                      "wake": {"about": about, "text": str(data.get("text") or ""),
-                               "attachments": list(data.get("attachments") or [])}}
+        _queue_wake(st, ev, data, sleeper, about, mini, live, wait)
         return None
     return about
+
+
+def _queue_wake(st, ev, data, sleeper, about, mini, live, wait, **letter):
+    """The raiser's words to a sleeping executor of its take the queue: wait is why. letter - marks of a plain letter
+    (core/wakes.py)."""
+    me = data["sender"]
+    d = st["delegations"].get(about) or {}
+    st.setdefault("runs", {})[sleeper["name"]] = {
+        "by": me, "task": str(data.get("text") or ""), "ts": ev["ts"], "state": "queued", **forms.why_fields(wait),
+        "engine": _engine(st, sleeper),   # its own engine's budget and card hold it (budget.run_engine)
+        **({"minihub": True} if mini else {}), "root": chain.turn_root(st, me), **({"live": True} if live else {}),
+        # the mini-hub task it reworks for waits for the request too (core/minihub.waiting_on)
+        **({"parent": d["parent"]} if mini and d.get("parent") else {}),
+        "wake": {"about": about, "text": str(data.get("text") or ""), "attachments": list(data.get("attachments") or []),
+                 **letter}}
 
 
 REVIVE_OTHER = T("core.reducer.revive_other",
@@ -9665,18 +9646,24 @@ def _raiser_terms(st, ev, data, sleeper):
     if (mini or about) and about not in mine:
         raise Rejected((WAKE_MINI_ABOUT.format(name=name) if mini and not about else "")
                        + (WAKE_REWORK.format(name=name, ids="|".join(mine[-3:])) if mine else WAKE_NO_TASK.format(name=name)))
+    return (about, mini, *_wake_wait(st, ev, me, sleeper, st["delegations"].get(about) or {}))
+
+
+def _wake_wait(st, ev, me, sleeper, d):
+    """Whether a wake of sleeper by its raiser me has a place: (live, the reason to wait or None); refused if one waits
+    already. d - the task it is about, or {}."""
+    name = sleeper["name"]
     queued = (st.get("runs") or {}).get(name)
     if queued:
         raise Rejected(WAKE_QUEUED.format(name=name, n=executors.position(st, name),
                                           kind=KIND_REWORK if (queued.get("wake") or {}).get("about") else KIND_WAKE))
-    d = st["delegations"].get(about) or {}
     # the budget is the limit economy mode (core/budget.py; those waiting on it go in one card to the owner, not as a line
     # to the hub): a rework on the owner's live word, or the raiser's turn on it, goes at once
     # the executor's own engine (its conversation's), not its raiser's: that engine's budget holds the wake
     eng = _engine(st, sleeper)
     live = bool(budget.mode(st, budget.run_engine(st, me, own=eng)) and (_live(st, me) or chain.task_root(d)
                                                                           and not d.get("via_schedule")))
-    return about, mini, live, executors.waits(st, me, now=ev["ts"], live=live, engine=eng)
+    return live, executors.waits(st, me, now=ev["ts"], live=live, engine=eng)
 
 
 def _free(st, name):
@@ -9762,9 +9749,7 @@ def _wake_ready(st, ev, name, actions):
                     what=KIND_REWORK_CAP if w["about"] else KIND_WAKE_CAP, name=name, why=why, task=run["task"][:200]),
                     ev["ts"], origin=forms.ORIGIN_CORE, **_for_parent(st, run))
             return
-    data = {"to": name, "text": w["text"], "wake": True, "about": w["about"], "channel": "session", "owner": False,
-            "sender": by, **({"attachments": w["attachments"]} if w.get("attachments") else {})}
-    _received(st, ev, data, actions, queued=w["about"] or True)
+    _received(st, ev, wakes.as_letter(st, sleeper, by, w), actions, queued=w["about"] or True)
 
 
 def _wake_refusal(st, sleeper, direct):
