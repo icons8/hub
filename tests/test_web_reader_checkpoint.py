@@ -10,7 +10,7 @@ import threading
 import unittest
 from unittest import mock
 
-from core import i18n, journal, reader_cache, reducer, tailstart, views
+from core import history, i18n, journal, reader_cache, reducer, tailstart, tailwait, views
 from core.tail import Tail, _cache_key
 
 OWNER = {"channel": "web", "owner": True}
@@ -228,6 +228,93 @@ class ReaderCheckpoint(unittest.TestCase):
         for kind in ("core.bus_files_release", "session.exited"):
             event = {"seq": 9, "ts": 9.0, "type": kind, "entity": None, "data": {"why": {"hb1-peer-7": {"code": "offline"}}}}
             self.assertEqual(views._items(state, event), [])
+
+    def core_saves(self):
+        """hubd's state file at the journal's end."""
+        journal.save_state(self.tmp.name, reducer.replay(journal.read(self.path)))
+
+    def test_a_line_that_cannot_be_shown_makes_no_row_and_the_read_goes_on(self):
+        self.saved()
+        self.j.append("message.received", None, {"to": "a", "text": "cannot be shown", **OWNER})
+        self.j.append("message.received", None, {"to": "a", "text": "after it", **OWNER})
+        real, said = views._items, io.StringIO()
+
+        def items(st, event):
+            if (event.get("data") or {}).get("text") == "cannot be shown":
+                raise TypeError("a new shape")
+            return real(st, event)
+        with mock.patch.object(views, "_items", items), mock.patch("sys.stderr", said):
+            tail, _ = self.started_by_other_code()
+            clock = Tail(self.path, page=False)
+            clock.poll()
+        self.assertTrue(tailstart.foreign(tail))   # not dropped for one line
+        self.assertIn("after it", str(tail.snapshot["timelines"]))
+        self.assertNotIn("cannot be shown", str(tail.snapshot["timelines"]))
+        self.assertIn("cannot be shown", str(clock.reader.state["messages"]))   # the state has it: only the row is missing
+        self.assertIn("no row for message.received (#", said.getvalue())
+        self.assertIn("a new shape", said.getvalue())
+
+    def test_with_no_checkpoint_the_page_shows_the_core_s_state_first_and_the_feeds_follow(self):
+        # 12-30: the page of a hub with hundreds of sessions said "No sessions" for minutes, till the journal was read
+        self.core_saves()
+        self.j.append("message.received", None, {"to": "a", "text": "after the state file", **OWNER})
+        tail = Tail(self.path, checkpoint=True)
+        self.assertTrue(tail.poll())
+        self.assertTrue(tail.ready and tail.published)
+        self.assertEqual([s["name"] for s in tail.snapshot["sessions"]], ["a"])
+        self.assertIn("after the state file", str(tail.reader.state["messages"]))
+        self.assertTrue(tailwait.is_bare(tail))
+        past = history.History(self.tmp.name)
+        with self.assertRaises(tailwait.Busy):   # "later", not an empty feed
+            past.timeline(tail, lambda: tail.reading, "a", 0, "", lambda it: True)
+        store = os.path.join(self.tmp.name, reader_cache.STORE)
+        self.assertFalse(os.path.exists(store))   # a reader with no feeds is not what the next start begins with
+        epoch = tail.snapshot["epoch"]
+        self.assertTrue(tailstart.renewed(tail, threading.Event()))
+        self.assertFalse(tailwait.is_bare(tail))
+        self.assertNotEqual(tail.snapshot["epoch"], epoch)
+        fresh = Tail(self.path)
+        fresh.poll()
+        self.equal_reader(tail, fresh)
+        self.assertTrue(past.timeline(tail, lambda: tail.reading, "a", 0, "", lambda it: True)["items"])
+        tail.poll()   # no event came: saved all the same, or the next restart of a quiet hub reads it all again
+        self.assertTrue(os.path.exists(store))
+        self.assertIsNotNone(reader_cache.Checkpoint(self.path).restore())
+
+    def test_a_dropped_reader_leaves_the_core_s_state_on_the_page(self):
+        self.saved()
+        self.core_saves()
+        self.j.append("message.received", None, {"to": "a", "text": "newer", **OWNER})
+        real = views.Reader.feed
+
+        def feed(reader, event, known=None):
+            if tail.foreign is reader and not tailwait.is_bare(tail):
+                raise KeyError("a shape of older code")
+            return real(reader, event, known)
+        with mock.patch.object(reader_cache, "code_signature", return_value="new code"), \
+                mock.patch.object(views.Reader, "feed", feed):
+            tail = Tail(self.path, checkpoint=True)
+            self.assertTrue(tail.poll())
+        self.assertTrue(tailwait.is_bare(tail) and tail.ready)
+        self.assertEqual([s["name"] for s in tail.snapshot["sessions"]], ["a"])
+
+    def test_with_no_state_of_the_core_the_page_is_loading_not_empty(self):
+        tail = Tail(self.path, checkpoint=True)
+        self.assertTrue(tailwait.unread(tail))
+        with self.assertRaises(tailwait.Busy):
+            tailwait.shown(tail)
+        pings = []
+
+        def ping():
+            pings.append(1)
+            tail.poll()
+        tailwait.until_read(tail, threading.Event(), ping)   # a stream: pings, then the snapshot
+        self.assertEqual(len(pings), 1)
+        self.assertEqual([s["name"] for s in tailwait.shown(tail)[0]["sessions"]], ["a"])
+        with tempfile.TemporaryDirectory(prefix="web-new-hub-") as d:   # a new hub: nothing to read, an empty list is the truth
+            new = Tail(os.path.join(d, "journal.jsonl"), checkpoint=True)
+            new.poll()
+            self.assertEqual(tailwait.shown(new)[0]["sessions"], [])
 
     def test_a_reader_not_made_anew_is_not_saved_as_this_code_s(self):
         self.saved()

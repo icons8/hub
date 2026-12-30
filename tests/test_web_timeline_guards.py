@@ -41,6 +41,21 @@ const answer=async(index,body=data())=>{calls[index].resolve({ok:true,json:async
                                 cwd=ROOT, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr[-4000:])
 
+    def test_a_hub_still_reading_its_journal_is_loading_not_failed(self):
+        # right after a start the page has its list and /api/timeline says 503 until the journal is read: "Connecting to
+        # the hub" over a working hub, and pauses grown to half a minute after the feeds were there
+        self.js(r'''
+for(let i=0;i<9;i++){
+  const p=m.sync('sample');calls.at(-1).resolve({ok:false,status:503});await p;
+  assert.equal(m.failed('sample'),false);assert.equal(m.loaded('sample'),false);
+  assert.ok(m.nextTry('sample')-now<=1000);now+=1000;timers.clear();
+}
+let p=m.sync('sample');calls.at(-1).reject(new Error('network'));await p;
+assert.equal(m.failed('sample'),true);
+now+=60000;timers.clear();p=m.sync('sample');await answer(calls.length-1);await p;
+assert.equal(m.loaded('sample'),true);assert.equal(m.failed('sample'),false);
+''')
+
     def test_new_epoch_shows_old_rows_until_its_whole_feed_and_never_accepts_a_late_response(self):
         # a restart of the page server (a new epoch) used to drop the open chat at once: it went empty under the
         # reader ("Loading the feed…", a dark void on a phone while it scrolled) and was drawn anew from its top. The

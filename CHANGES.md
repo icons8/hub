@@ -83,8 +83,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   chosen, the recognizer was told the recording was in English — thanks: @Eugenius-S (PR #315)
 - The notice about a newly paired phone, with "Unpair" in Telegram, comes on every hub again. A hub that had worked for a
   week refused it silently, and the notice that the phones' server does not answer too. Works after `hub restart web`
-- The page no longer stops at a letter from another hub whose files did not come in time. The list and the chats stood
-  still from that letter on, and a restart of the hub could leave the page empty for minutes. Works after `hub restart web`
+- The page shows your sessions within seconds of any restart. On a big hub it could say "No sessions" for minutes after an
+  update, until it had read the whole journal; now the list, the statuses and the cards are there at once and the chats
+  follow, with "Loading" in their place. One event the page cannot show no longer stops it either: a letter from another
+  hub whose files did not come in time did that, and the list and the chats stood still. Works after `hub restart web`
 - Security: update. Works after `hub restart web`
 
 ### For sessions

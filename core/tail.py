@@ -7,7 +7,7 @@ import threading
 import time
 
 import platforms
-from core import i18n, journal, reducer, tailstart, views
+from core import i18n, journal, readskip, reducer, tailstart, tailwait, views
 from core.hold import Hold
 
 
@@ -69,6 +69,7 @@ class Tail:
         self.checkpoint_tried = False
         self.foreign = None     # the reader of a checkpoint of other code: to be made anew (core/tailstart.py)
         self.renewing = False   # ... and the thread that does it was started
+        self.bare = None        # the reader with the core's state and no feeds yet (tailstart.bare)
         self.core_of = None     # the reader whose state was last found to be the core's (adopt_core_state)
         self.adopt_next = 0.0   # monotonic: when the state is compared with the core's next
         self.adopt_misses = 0   # the comparisons in a row that found no usable state file
@@ -94,7 +95,7 @@ class Tail:
             self.ready = not self.fresh
             if self.ready and time.monotonic() >= self.adopt_next and self.adopt_core_state(snap):
                 fed = self._publish(True) or fed
-            job = self.checkpoint.capture(self.reader, self.offset, self.ino, tailstart.foreign(self)) if fed and self.ready and self.checkpoint else None
+            job = tailstart.capture(self, fed)
         if job:
             self.checkpoint.write(job)   # hashing the journal and writing the file - without holding page requests
         return fed
@@ -104,11 +105,15 @@ class Tail:
         journal after it, as a command does (journal.load_state) — not from the journal's first line: that fold (two
         minutes of a whole core on a day of a busy hub) ended with the same state being taken in its place
         (adopt_core_state). False — it has started already, or no file fits this journal: read it from the start, as before."""
-        if self.page or not self.fresh or self.offset:
+        if self.page or not self.fresh or self.offset or not self.take_core(journal.identity(self.path)):
             return False
-        state_dir = os.path.dirname(self.path) or "."
+        return self._publish(True)
+
+    def take_core(self, ino):
+        """The reader starts at the place of the core's state file, with its state -> whether there is one that fits
+        journal ino."""
         try:
-            ino, snap = journal.identity(self.path), journal.read_state_file(state_dir)
+            snap = journal.read_state_file(os.path.dirname(self.path) or ".")
             if not journal.joins(snap, self.path) or journal.identity(self.path) != ino:
                 return False
             state = reducer.loaded({**reducer.empty(), **snap["state"]})
@@ -117,7 +122,7 @@ class Tail:
         state["seq"] = snap["seq"]
         self.reader.state, self.offset, self.ino, self.fresh, self.had = state, snap["offset"], ino, False, True
         self.adopt_next = time.monotonic() + ADOPT_EVERY   # it is the core's own: compared after the usual interval
-        return self._publish(True)
+        return True
 
     EARLY_FOR = 10.0   # seconds an answer of the journal's end is kept (one read for every poll of that time)
 
@@ -180,7 +185,7 @@ class Tail:
             i18n.use(want)
             self.reader, self.offset, self.ready, self.fresh = views.Reader(), 0, False, True
             went_on = False
-        self.ino = ino
+        went_on |= tailstart.bare(self, ino, light)
         try:
             with open(self.path, "rb") as f:
                 if os.fstat(f.fileno()).st_ino != ino:   # another rotation happened while we were deciding: this file - next time
@@ -531,6 +536,7 @@ def _go_on(state_dir, path, saved, ino, code, full):
     journal it cannot go on into, rotated under it, or a fact folded otherwise with records set aside)."""
     from core import reducer
     reader, offset, adopted, changed = saved["reader"], saved["offset"], _mark(saved), False
+    skips = readskip.skips(reader)
     if saved["ino"] != ino:
         # hub journal scrub started this journal: what the reader carried over is not masked
         got = None if full or journal.scrubbed(path) else journal.go_on(path, saved["ino"], offset, ino)
@@ -557,7 +563,7 @@ def _go_on(state_dir, path, saved, ino, code, full):
     events, end = got
     if events:
         reader.feed_all(events)
-    if reader.diverged:
+    if reader.diverged or readskip.skips(reader) != skips:
         return None
     return reader, offset + end, adopted, changed or bool(events)
 

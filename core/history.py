@@ -43,7 +43,7 @@ import threading
 import time
 
 import platforms
-from core import archivefile, asiderows, forms, i18n, journal, reducer, spoken, tools, views
+from core import archivefile, asiderows, forms, i18n, journal, reducer, spoken, tailwait, tools, views
 
 CACHE = ".items.json"
 INDEX = ".index.json"
@@ -271,6 +271,8 @@ class History:
         answer the rows a rotation dropped from the tail, back from the parsed archives in their place (lost)."""
         with reading():
             reader = tail.reader
+            if tailwait.is_bare(tail):   # its feeds are still being read
+                raise tailwait.Busy()
             out = reader.timeline(session, since, epoch)
             live = list(reader.timelines.get(session) or []) if out["full"] else []
             known = names(reader.state, session) if live else []
