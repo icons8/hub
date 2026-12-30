@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, cardback, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, firstrun, flow, forms, hubrun, i18n, infeed, journal, minihub, modprompt, reducer, schedule, tools
-from core import asiderows, calmlist, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, resume, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest, trouble
+from core import asiderows, calmlist, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, readskip, refusals, restart, resume, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest, trouble
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -311,7 +311,7 @@ class Reader:
     def feed(self, event, known=None):
         back = self._unshelve(event) if self.shelf and event["type"] != "core.snapshot" else ()
         try:
-            self._feed(event, known)
+            readskip.fed(self, event, known)
         finally:
             for name in back:   # still removed: aside again
                 sess = self.state["sessions"].get(name)

@@ -345,7 +345,7 @@ def server_of(state_dir):
 
 def available(state_dir):
     """Whether the module has anything to show on this hub: on, a paired device, or a server it knows (no network).
-    A hub with none of them shows no "Phone" section and no /devices in Telegram."""
+    A hub with none of them shows no "Devices" section and no /devices in Telegram."""
     s = read(state_dir)
     return bool(s.get("enabled") or s["devices"] or known_server(state_dir, s)[0])
 

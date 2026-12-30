@@ -8,7 +8,7 @@ phrase: while the person is silent nothing is spent. Everything goes through the
 import datetime
 import time
 
-from core import zones
+from core import tailwait, zones
 from modules.voice import decide, people
 
 MOST = 120_000            # characters of whole(): questions about the whole hub are answered right only from about this much
@@ -190,9 +190,9 @@ class Feeds:
     def _lines(self, names, now):
         """Session -> the rows of its feed of the last day, as lists of parts; and the number each feed ends at."""
         def of(r):
-            rows = {n: [x for x in (self._row(it, now) for it in (r.timelines.get(n) or []) if now - (it.get("ts") or 0) < DAY) if x]
+            rows = {n: [x for x in (self._row(it, now) for it in (tailwait.feeds(r).get(n) or []) if now - (it.get("ts") or 0) < DAY) if x]
                     for n in names}
-            return rows, {n: self._seq(line) for n, line in r.timelines.items()}
+            return rows, {n: self._seq(line) for n, line in tailwait.feeds(r).items()}
         got = self._read(of)
         return got if isinstance(got, tuple) else ({}, {})
 
@@ -236,7 +236,7 @@ class Feeds:
         """The rows the feeds have got since they were last read."""
         def of(r):
             out = []
-            for name, line in r.timelines.items():
+            for name, line in tailwait.feeds(r).items():
                 was = self._seen.get(name, 0)
                 self._seen[name] = max(was, self._seq(line))
                 rows = [x for x in (self._row(it, now) for it in line if it.get("seq", 0) > was) if x]

@@ -1,5 +1,6 @@
 """Live reading of the core journal - for processes next to hubd (the page, the schedule clock): they only read, and
 write facts to the mailbox."""
+import functools
 import json
 import os
 import sys
@@ -7,7 +8,7 @@ import threading
 import time
 
 import platforms
-from core import i18n, journal, reducer, tailstart, views
+from core import i18n, journal, readskip, reducer, tailstart, tailwait, views
 from core.hold import Hold
 
 
@@ -69,6 +70,7 @@ class Tail:
         self.checkpoint_tried = False
         self.foreign = None     # the reader of a checkpoint of other code: to be made anew (core/tailstart.py)
         self.renewing = False   # ... and the thread that does it was started
+        self.unmade = self.unmade_at = None   # the feeds of a reader that has none yet could not be made: this error, when
         self.core_of = None     # the reader whose state was last found to be the core's (adopt_core_state)
         self.adopt_next = 0.0   # monotonic: when the state is compared with the core's next
         self.adopt_misses = 0   # the comparisons in a row that found no usable state file
@@ -94,7 +96,7 @@ class Tail:
             self.ready = not self.fresh
             if self.ready and time.monotonic() >= self.adopt_next and self.adopt_core_state(snap):
                 fed = self._publish(True) or fed
-            job = self.checkpoint.capture(self.reader, self.offset, self.ino, tailstart.foreign(self)) if fed and self.ready and self.checkpoint else None
+            job = tailstart.capture(self, fed)
         if job:
             self.checkpoint.write(job)   # hashing the journal and writing the file - without holding page requests
         return fed
@@ -104,11 +106,15 @@ class Tail:
         journal after it, as a command does (journal.load_state) — not from the journal's first line: that fold (two
         minutes of a whole core on a day of a busy hub) ended with the same state being taken in its place
         (adopt_core_state). False — it has started already, or no file fits this journal: read it from the start, as before."""
-        if self.page or not self.fresh or self.offset:
+        if self.page or not self.fresh or self.offset or not self.take_core(journal.identity(self.path)):
             return False
-        state_dir = os.path.dirname(self.path) or "."
+        return self._publish(True)
+
+    def take_core(self, ino):
+        """The reader starts at the place of the core's state file, with its state -> whether there is one that fits
+        journal ino."""
         try:
-            ino, snap = journal.identity(self.path), journal.read_state_file(state_dir)
+            snap = journal.read_state_file(os.path.dirname(self.path) or ".")
             if not journal.joins(snap, self.path) or journal.identity(self.path) != ino:
                 return False
             state = reducer.loaded({**reducer.empty(), **snap["state"]})
@@ -117,7 +123,7 @@ class Tail:
         state["seq"] = snap["seq"]
         self.reader.state, self.offset, self.ino, self.fresh, self.had = state, snap["offset"], ino, False, True
         self.adopt_next = time.monotonic() + ADOPT_EVERY   # it is the core's own: compared after the usual interval
-        return self._publish(True)
+        return True
 
     EARLY_FOR = 10.0   # seconds an answer of the journal's end is kept (one read for every poll of that time)
 
@@ -155,6 +161,8 @@ class Tail:
             if poll:
                 self._poll(light=True, settled=settled)
             return fn(self.reader)
+        except tailwait.Busy:   # it is not in a reader with no feeds yet (tailstart.Bare)
+            return self.BUSY
         finally:
             self.reading.release()
 
@@ -180,7 +188,7 @@ class Tail:
             i18n.use(want)
             self.reader, self.offset, self.ready, self.fresh = views.Reader(), 0, False, True
             went_on = False
-        self.ino = ino
+        went_on |= tailstart.bare(self, ino, light)
         try:
             with open(self.path, "rb") as f:
                 if os.fstat(f.fileno()).st_ino != ino:   # another rotation happened while we were deciding: this file - next time
@@ -390,12 +398,15 @@ class Tail:
         """The reader of run for /api/health and the page: {"ok": True}, or {"ok": False, "error", "since"} — its
         reads fail (they are retried), run ended with an error, or one read has gone on for STALE seconds once the
         first pass was over (a read that hangs). A Tail with no run (a reader for one look) is ok."""
+        if self.unmade and not self.failed and tailwait.is_bare(self):
+            return {"ok": False, "error": self.unmade[:300], "since": self.unmade_at}
         if self.failed:
             return {"ok": False, "error": self.failed[:300], "since": self.failed_since}
         began = self.poll_started
         if self.ready and began is not None and time.monotonic() - began > STALE:
             return {"ok": False, "error": "stalled", "since": time.time() - (time.monotonic() - began)}
-        return {"ok": True}
+        skipped = readskip.skips(self.reader)   # events that made no row: a bug of this code, said beside the "ok"
+        return {"ok": True, **({"skipped": skipped} if skipped else {})}
 
 
 # --- hub show: the parsed journal sits next to it, the next call reads only what is new (07.10: 10.7 s on 14.7 MB) ---
@@ -433,6 +444,7 @@ def _cache_key(state_dir):
 # its rows stay as they were drawn, its state becomes the core's (_adopt). It was the code's mtime: every update of
 # reducer.py or views.py threw the parse away, and a cold one took minutes on a big hub (12.26)
 FORMAT = 2
+ONE_AT_A_TIME = 300   # seconds a call waits for the one that parses (_alone)
 
 
 def _code():
@@ -531,6 +543,7 @@ def _go_on(state_dir, path, saved, ino, code, full):
     journal it cannot go on into, rotated under it, or a fact folded otherwise with records set aside)."""
     from core import reducer
     reader, offset, adopted, changed = saved["reader"], saved["offset"], _mark(saved), False
+    skips = readskip.skips(reader)
     if saved["ino"] != ino:
         # hub journal scrub started this journal: what the reader carried over is not masked
         got = None if full or journal.scrubbed(path) else journal.go_on(path, saved["ino"], offset, ino)
@@ -540,6 +553,8 @@ def _go_on(state_dir, path, saved, ino, code, full):
         reader.feed_all(events)
         reader.drop_removed()
         changed = True
+    if saved.get("holes") not in (None, readskip.stamp(1)):
+        return None   # a line other code could not show: this one may
     if adopted[0] != code:
         # the code changed: the new lines fold on the core's state (its migrations, its new keys), not on what the older
         # code made of it; a state file ahead of the reader — the load every state goes through, the records aside too
@@ -557,11 +572,28 @@ def _go_on(state_dir, path, saved, ino, code, full):
     events, end = got
     if events:
         reader.feed_all(events)
-    if reader.diverged:
+    if reader.diverged or readskip.skips(reader) != skips:
         return None
     return reader, offset + end, adopted, changed or bool(events)
 
 
+def _alone(parse):
+    """One call at a time: with nothing saved yet each of the calls made meanwhile parsed the whole journal for itself
+    (five of them, a gigabyte each, for minutes); now the first one does, and the rest go on from what it saved."""
+    @functools.wraps(parse)
+    def call(state_dir, full=False):
+        lock = os.path.join(state_dir, "cache", "show.lock")
+        try:
+            os.makedirs(os.path.dirname(lock), exist_ok=True)
+            os.close(os.open(lock, os.O_WRONLY | os.O_CREAT, 0o600))
+            with platforms.current.exclusive(lock, timeout=ONE_AT_A_TIME):
+                return parse(state_dir, full)
+        except (OSError, TimeoutError):   # a folder it may not write into, a call that hangs: for itself, as before
+            return parse(state_dir, full)
+    return call
+
+
+@_alone
 def cached(state_dir, full=False, again=True):
     """The journal reader (views.Reader) with the feeds of all sessions as of now. full — every row the journal holds
     (`hub show --grep`): the feeds are not cut to the last TIMELINE_LIMIT rows and the fold starts at the journal's first
@@ -603,7 +635,7 @@ def cached(state_dir, full=False, again=True):
         got = _fresh(path, ino, full, code)
     if got is None:   # the journal was rotated between taking its identity and reading it: once more, on the new file
         if again:
-            return cached(state_dir, full, again=False)
+            return cached.__wrapped__(state_dir, full, again=False)
         return _fresh(path, None, full, code)[0]   # and again: what is there now, not saved (its file is not known)
     reader, offset, adopted, changed = got
     now, stamp = time.time(), _state_stamp(state_dir)
@@ -617,7 +649,7 @@ def cached(state_dir, full=False, again=True):
     try:
         os.makedirs(os.path.dirname(store), exist_ok=True)
         blob = pickle.dumps({"format": FORMAT, "lang": lang, "ino": ino, "offset": offset, "reader": reader,
-                             "adopted": adopted}, protocol=pickle.HIGHEST_PROTOCOL)
+                             "adopted": adopted, "holes": readskip.stamp(readskip.skips(reader))}, protocol=pickle.HIGHEST_PROTOCOL)
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(store), prefix=".show.")
         with os.fdopen(fd, "wb") as f:
             f.write(hmac.new(secret, blob, hashlib.sha256).digest() + blob)

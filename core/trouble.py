@@ -1,7 +1,9 @@
 """A turn the Claude or ChatGPT account did not let through, said in plain words on a hub born with the new first run
 (st["first_run"], core/firstrun.py): the page showed a person the raw English line of the API ("API Error: 403 ...").
 
-- `trouble` of a snapshot's row: {"kind", "engine", "until"?}, while it holds. "plan": the account has no access (its plan);
+- `trouble` of a snapshot's row: {"kind", "engine", "until"?, "own"?}, while it holds. `own`: refused again after another
+  session's turn went through - the refusal is of this session alone (a key in its project), until its own turn goes
+  through or another sign-in (`refused_alone` of the session: the engine). "plan": the account has no access (its plan);
   "auth": the sign-in is over; "net": the network is down, it goes on by itself; "limit": the window is used up, `until` when it renews, None when nobody said. The page has the
   words and the buttons (static/js/trouble.js).
 - the way is open again after "plan" or "auth": another sign-in (claude.signed_in, written by the setup's step; codex.login), the
@@ -20,7 +22,7 @@ On any other hub the rows and the state stay as they were. One thing here is eve
 ended is a refused account (no_plan, held; reducer._login_refused, _refuse_login) - the pool takes the next one."""
 import re
 
-from core import codexshared, forms, limitresume, taskcarry
+from core import codexshared, forms, limitresume, netcut, taskcarry
 from core.coretext import T
 
 SIGNED_IN = "claude.signed_in"
@@ -145,15 +147,18 @@ def on_result(st, sess, ev):
         got, sess["failed_ask"] = kind(data), _asked(st, sess)
         if got:
             sess["trouble"] = {**got, "engine": engine, "ts": ev["ts"]}
-        if reducer.net_cut(data) and not sess.get("net_cut") and sess.get("net_tries", 0) >= reducer.NET_TRIES:
+            if sess["failed_ask"].get("tried"):
+                sess["refused_alone"] = engine
+        if netcut.spent(sess, data):
             infeed.gave_up(st, sess, ev)
     elif data.get("turns") != 0:   # (a built-in command asks nobody)
-        sess.pop("trouble", None), sess.pop("failed_ask", None)
+        sess.pop("trouble", None), sess.pop("failed_ask", None), sess.pop("refused_alone", None)
         signed_in(st, ev, engine, before=sess.get("turn_ts") or 0)
 
 
-def on_turn(sess):
+def on_turn(st, sess, ts):
     """A turn began: it will tell by itself, and one the network cut is not continued any more."""
+    netcut.goes_on(st, sess, ts)
     sess.pop("trouble", None)
     sess.pop("net_cut", None)
 
@@ -164,7 +169,8 @@ def view(st, sess):
         return {}
     got, cut = sess.get("trouble"), sess.get("limit_cut")
     if got:   # before the cut: with a pool of accounts a refused sign-in is a cut too
-        return {"trouble": {k: got[k] for k in ("kind", "engine", "maybe") if k in got}}
+        own = {"own": True} if sess.get("refused_alone") == got["engine"] else {}
+        return {"trouble": {**{k: got[k] for k in ("kind", "engine", "maybe") if k in got}, **own}}
     if isinstance(cut, dict):
         return {"trouble": {"kind": "limit", "engine": cut.get("engine") or "claude", "until": limitresume.view(cut)["resets"]}}
     if sess.get("net_cut"):   # it goes on by itself once the API answers (reducer._net_resume)
@@ -200,8 +206,10 @@ def unpaid(account):
 
 def refused(rows, engine, account):
     """Does a session (the snapshot's rows) stand because the sign-in of this engine is refused now? Then the page asks to
-    sign in at once, whatever the sessions answered last week. account() - what `claude auth status` says."""
-    found = [r["trouble"] for r in rows if (r.get("trouble") or {}).get("kind") in ("plan", "auth") and r["trouble"].get("engine") == engine]
+    sign in at once, whatever the sessions answered last week. One refused on its own (`own`) says nothing of the hub's
+    sign-in: another one would not help it. account() - what `claude auth status` says."""
+    found = [x for x in (r.get("trouble") or {} for r in rows)
+             if x.get("kind") in ("plan", "auth") and x.get("engine") == engine and not x.get("own")]
     return any(not x.get("maybe") for x in found) or bool(found) and unpaid(account())
 
 
@@ -229,6 +237,8 @@ def signed_in(st, ev, engine=None, before=None):
     from core import reducer
     main, has = reducer.hub_engines(st)
     for sess in list(st["sessions"].values()):
+        if before is None and engine:
+            _anew(st, sess, engine)
         got = sess.get("trouble")
         if not got or (before is not None and (got["ts"] > before or sess["failed_ask"].get("tried"))):
             continue
@@ -236,6 +246,16 @@ def signed_in(st, ev, engine=None, before=None):
             sess.pop("trouble")
             _moved(st, ev, sess, main, has)
             _again(st, ev, sess, before is not None)
+
+
+def _anew(st, sess, engine):
+    """Another sign-in of the engine: what was tried and refused on the one before says nothing of it. The message given
+    again may still wait for its turn: there is no trouble to lift then, only the mark."""
+    from core import reducer
+    if sess.get("refused_alone") == engine:
+        sess.pop("refused_alone")
+    if reducer.engine_of(st, sess) == engine:
+        (sess.get("failed_ask") or {}).pop("tried", None)
 
 
 def _moved(st, ev, sess, main, has):
@@ -251,6 +271,7 @@ def _moved(st, ev, sess, main, has):
 def _again(st, ev, sess, tried):
     from core import reducer
     name, asked = sess["name"], sess["failed_ask"]
+    asked.pop("tried", None)   # before the returns: a later "go on" of the core's takes `asked` over (_asked)
     sess.pop("net_cut", None)   # the same refusal taken for the network's (NO_ROUTE_TEXT): one continuation, not two
     if sess["state"] not in OPEN or sess.get("limit_cut"):
         return   # asleep: whoever wakes it says what to do; a pool's cut: the pool goes on with it on another account

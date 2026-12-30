@@ -155,7 +155,8 @@ class ANewHub(Refused):
             notes = [m["text"] for m in self.st["messages"].values() if m["session"] == "hub" and m["text"].startswith("STOPPED") and f": {name} " in m["text"]]
             self.assertEqual(len(notes), told, (text, notes))
 
-    def test_the_hub_hears_of_it_once_the_core_goes_on_no_more(self):
+    def test_the_hub_hears_of_it_once_the_core_goes_on_no_more(self, **mark):
+        self.ev("core.started", None, pid=2, i18n=1, first_run=1, hub_batch=1, **mark)
         self.ev("session.requested", "hub", kind="hub", cwd="/h", session_id="s-h", **OWNER)
         self.ev("session.started", "hub")
         self.ev("session.requested", "maps", cwd="/d", session_id="s-maps", task=TASK, deliver=True, in_feed=True, words=True, **OWNER)
@@ -167,6 +168,9 @@ class ANewHub(Refused):
             self.ev("turn.result", "maps", text="API Error: Can't reach the API server (ENOTFOUND)", is_error=True, turns=0)
             self.ev("turn.stopped", "maps")
             self.assertEqual(len(told()), int(n >= reducer.NET_TRIES), n)
+
+    def test_the_hub_hears_of_it_with_the_task_kept_in_work_too(self):
+        self.test_the_hub_hears_of_it_once_the_core_goes_on_no_more(net_kept=1)
 
     def test_a_turn_refused_in_the_middle_goes_on_and_repeats_nothing(self):
         self.ev("message.received", None, to="disk", text=TASK, **OWNER)
@@ -189,8 +193,55 @@ class ANewHub(Refused):
                 self.st["sessions"]["disk"]["dirty"] = False
                 self.turn("Invalid API key", is_error=True, turns=0)
         self.assertEqual(len(self.again()), 1)
+        row, paid = self.row(), lambda: {"authMethod": "claude.ai", "subscriptionType": "max"}
+        self.assertEqual(row["trouble"], {"kind": "auth", "engine": "claude", "own": True})
+        self.assertFalse(trouble.refused([row], "claude", paid))   # the others work: the hub is not asked to sign in
+        self.assertTrue(trouble.refused([row, {"trouble": {"kind": "auth", "engine": "claude"}}], "claude", paid))
+        self.refused("Invalid API key")   # the person writes to it again: still its own
+        self.assertEqual(self.row()["trouble"], {"kind": "auth", "engine": "claude", "own": True})
+        n = len(self.again())
         self.ev(trouble.SIGNED_IN, None, **OWNER)   # a sign-in of the person's tries it anew
-        self.assertEqual(len(self.again()), 2)
+        self.assertEqual(len(self.again()), n + 1)
+        self.st["sessions"]["disk"]["dirty"] = False
+        self.turn("Invalid API key", is_error=True, turns=0)   # nobody has worked on the new account yet: the hub asks
+        self.assertEqual(self.row()["trouble"], {"kind": "auth", "engine": "claude"})
+
+    def alone(self):
+        """disk refused, maps works on the same sign-in: the core gives disk its message again."""
+        self.ev("session.requested", "maps", cwd="/m", session_id="s-m", **OWNER)
+        self.ev("session.started", "maps")
+        self.refused("Invalid API key")
+        self.ev("message.received", None, to="maps", text="hello", **OWNER)
+        self.turn("hi", "maps", turns=1)
+        self.assertEqual(len(self.again()), 1)
+        self.st["sessions"]["disk"]["dirty"] = False
+
+    def test_cut_by_a_limit_at_another_sign_in_its_next_refusal_is_the_hubs(self):
+        self.alone()
+        self.turn("Invalid API key", is_error=True, turns=0)
+        self.assertTrue(self.row()["trouble"]["own"])
+        self.st["sessions"]["disk"]["limit_cut"] = {"ts": 1, "account": None}
+        self.ev(trouble.SIGNED_IN, None, **OWNER)   # the cut is not this sign-in's to go on with
+        self.ev("session.resume_requested", "disk", **OWNER)   # it goes on in the core's words
+        self.turn("Invalid API key", is_error=True, turns=0)
+        self.assertEqual(self.row()["trouble"], {"kind": "auth", "engine": "claude"})
+
+    def test_cut_by_a_limit_when_its_engine_went_off_its_next_refusal_is_the_hubs(self):
+        self.alone()
+        self.turn("Invalid API key", is_error=True, turns=0)
+        self.st["sessions"]["disk"]["limit_cut"] = {"ts": 1, "account": None}
+        self.ev("engines.set", None, main="codex", allowed=["codex"], **CORE)
+        self.st["sessions"]["disk"]["dirty"] = False
+        self.ev("session.resume_requested", "disk", **OWNER)
+        self.st["sessions"]["disk"].pop("engine_switch", None)   # its new process is up
+        self.turn("401 Unauthorized", is_error=True, turns=0, engine="codex", auth_lost=True)
+        self.assertEqual(self.row()["trouble"], {"kind": "auth", "engine": "codex"})
+
+    def test_another_sign_in_before_the_message_given_again_had_its_turn(self):
+        self.alone()
+        self.ev(trouble.SIGNED_IN, None, **OWNER)
+        self.turn("Invalid API key", is_error=True, turns=0)
+        self.assertEqual(self.row()["trouble"], {"kind": "auth", "engine": "claude"})
 
     def test_a_pools_cut_is_the_pools_to_go_on_with(self):
         self.refused(REVOKED)

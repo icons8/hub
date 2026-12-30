@@ -7,7 +7,7 @@
 // before its restart) answers 404 — no block.
 import { saysNew } from "./answers.js";
 import { el } from "./dom.js";
-import { post } from "./api.js";
+import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
 import { keepOpen } from "./keepopen.js";
 import { menuButton } from "./setrows.js";
@@ -101,7 +101,8 @@ function hubRow(h) {
     url && { label: t("web.instances.open"), href: url, blank: true },
     h.me && h.signin === "password" && { label: t("web.pass.sign_out"), onClick: async () => {
       const r = await post("/api/signout", {});
-      if (!r.error) location.reload();
+      if (r.error) banner(r.error);   // still signed in: the person must know it
+      else location.reload();
     } },
     !h.main && removing !== h.name && { label: t("web.instances.remove"), danger: true, cls: "inst-remove", onClick: () => {
       removing = h.name; passFor = null; typed = ""; draw(true);

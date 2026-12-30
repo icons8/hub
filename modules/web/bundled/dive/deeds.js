@@ -1,9 +1,10 @@
 // What the voice does with a control of the page (controls.js), each a step of the runner (plan.js): press, choose from a
-// list, write in a field, open the menu of a row. What it writes to the hub goes through the guard: a write that is not for
-// the voice does not go, the control is put back as it was and stays shown, for the person's own press.
+// list, write in a field, open the menu of a row. What it writes to the hub goes through the guard: what cannot be taken back
+// stands on the plate first (held.js), and a window or a second press the page itself asks is gone through here (passage).
+// What opens another site does not: the button stays shown, for the person's own press.
 import { menus } from "/static/js/menu.js";
-import { again, choices, fields, folds, itemsOf, over, stateOf, valueOf } from "./controls.js";
-import { begin, failed, guardedly, refusedNow, waits } from "./guard.js";
+import { again, belongs, choices, fields, folds, inRow, itemsOf, over, stateOf, valueOf } from "./controls.js";
+import { begin, failed, guardedly, held, reason, refusedNow, waits, wrote as written } from "./guard.js";
 import { layoutNow, putLayout } from "/static/js/groups.js";
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -14,32 +15,61 @@ function key(at, name) { const e = new KeyboardEvent("keydown", { key: name, cod
 // the page answers a deed at once or a moment later: a refused write is known by then
 const LONG = 2000;   // ms the hub's answer to a write is waited for
 async function settled() {
-  for (let i = 0; i < 15 && !refusedNow(); i += 1) await nap(20);
-  for (const end = performance.now() + LONG; waits() && !refusedNow() && performance.now() < end;) await nap(20);
+  const over_ = () => refusedNow() || held();
+  for (let i = 0; i < 15 && !over_(); i += 1) await nap(20);
+  for (const end = performance.now() + LONG; waits() && !over_() && performance.now() < end;) await nap(20);
 }
 // an item of a menu, once the menu is open
 const itemNode = (c) => [...document.querySelectorAll(".menu .menu-item")].find((n) => n.textContent.trim().startsWith(c.item.label));
-const danger = () => document.querySelector("#confirm-dlg[open] #confirm-ok.danger");
 
 // what the light stands on: a switch or a field is shown with its row, the words of it are there
 const row = (n) => (n.matches("input, select, textarea") && n.closest("label")) || n;
-// true - done, false - refused by the guard or by the hub, null - the hub has not answered yet
-const went = (s) => !!s.ran && !s.refused && (s.same || (failed() ? false : waits() ? null : true));
+// true - done or on the plate, false - refused by the guard or by the hub, null - the hub has not answered yet
+const went = (s) => !!s.ran && !s.refused && (s.same || !!s.held || (failed() ? false : waits() ? null : true));
 // a step over a control that may be drawn anew meanwhile: `from` finds it again
 function step(id, c, from, more) {
-  const s = { id, name: c.title, refused: "",
+  const s = { id, name: c.title, refused: "", about: about(c),
     target: () => row(c.node), guard() { const now = c.node.isConnected ? c : again(c.id, from); if (now) Object.assign(c, now); return !!now; },
     check: () => went(s), ...more(() => s) };
   const { run, undo } = s, look = () => JSON.stringify(layoutNow());
   let was = "", now = "";
   s.undo = () => {   // the arrangement of the list (a group renamed, dissolved, a session moved) is put back whole
+    if (s.held?.off) return "cannot";   // it never went: there is nothing to put back
+    begin(about(c));
     if (was === now) return undo();
     if (look() !== now) return "kept";
     guardedly(() => putLayout(JSON.parse(was), JSON.parse(now)));
     return "undone";
   };
-  s.run = async () => { begin(); was = look(); await run(); now = look(); s.ran = true; await settled(); s.refused = refusedNow() || (danger() ? "asks" : ""); s.after?.(); };
+  s.run = async () => {
+    const mine = s.deed = begin(about(c));
+    was = look(); await run(); now = look(); s.ran = true;
+    await settled();
+    s.refused = refusedNow(); s.held = held() ? mine : null; s.why = reason(); await s.after?.();
+  };
   return s;
+}
+// what the plate says of a write of this control that waits (held.js). of - what its row is of, of a button that says no more than
+// "Remove"; a sentence is no name
+const LONG_NAME = 40;
+function about(c) {
+  const of = c.names && (c.item || inRow(c.node)) ? c.of || belongs(c.node, c.names[0]) : "";
+  return { name: c.title, label: c.names?.[0] || c.title, of: of.length <= LONG_NAME ? of : "", sure: c.node.id === "confirm-ok" || "sure" in c.node.dataset, flips: !c.item && c.node.matches('input[type="checkbox"], [role="switch"]') ? !stateOf(c) : null, ...c.about };   // sure - it is the page's second asking; flips - what a switch is about to be
+}
+
+// The page asks once more before some of its deeds: a window ("Put to sleep?"), or the same button with other words
+// ([data-sure]). The voice goes through it: the plate asks already, and one asking is enough. Not where there is something to
+// fill in, nor where words typed and not saved would be lost (data-unsaved). before - what asked already before the press
+const asking = () => [...document.querySelectorAll("#confirm-dlg[open] #confirm-ok, [data-sure]")].filter((n) => n.getClientRects().length > 0 && !n.disabled);
+const key_ = (n) => (n.id === "confirm-ok" ? `${n.id} ${document.getElementById("confirm-title").textContent}` : `${n.textContent} ${belongs(n, "")}`);
+export const asked = () => new Set(asking().map(key_));
+// from - what was pressed (about)
+export function passage(before, from, say) {
+  const n = asking().find((x) => !before.has(key_(x)));
+  if (!n || document.querySelector("[data-unsaved]")) return null;
+  const dlg = n.closest("dialog"), title = n.id === "confirm-ok" ? document.getElementById("confirm-title").textContent.trim() : "";
+  if (n.id === "confirm-ok" && dlg.querySelector("#confirm-text input, #confirm-text textarea, #confirm-text select")) return null;
+  return press({ id: "", title: from.name, names: [title ? n.textContent.trim() : from.label], node: n, about: { title, name: from.name, of: from.of, sure: true } }, null, say);
 }
 
 // the one that is chosen now among the neighbours of an item: in its own list (the levels of a model), else in the menu, with its level
@@ -50,6 +80,8 @@ function chosen(key, item) {
   const top = all.find((it) => it.checked && it.onClick && it !== item && it !== own);
   return top ? level(top) || name(top) : own?.checked ? name(own) : null;
 }
+const REDRAW = 1500;   // ms
+const STOOD = "it stands as it stood: look what the page asks for";
 // want - true or false for a switch or what folds, null - a plain press; say - what a refused write answers
 export function press(c, want, say) {
   const from = location.hash, key = c.item && c.node.dataset.key;
@@ -71,14 +103,22 @@ export function press(c, want, say) {
       me().same = typeof want === "boolean" && want === was;   // it is so already
       if (!me().same) { if (c.item) guardedly(() => c.item.onClick(), say); else hit(c.node); }
     },
-    after() {
+    async after() {
       at = location.hash;
+      // a switch the page left as it stood, with nothing written: it wants something first (a name, a consent) and says so itself
+      // (a page draws itself anew in a moment, on a busy machine a longer one)
+      // (an item of a menu says how it stood when the menu was read)
+      const stands = () => { const now = c.node.isConnected && !c.item ? c : again(c.id); return !!now && stateOf(now) === was; };
+      if (typeof want === "boolean" && !me().same && !me().refused && !me().held && !written()) {
+        for (const end = performance.now() + REDRAW; stands() && performance.now() < end;) await nap(50);
+        if (stands() && !asking().length) me().stood = STOOD;   // (it asks once more: passage)
+      }
       if (!me().refused) return;
       // the switch says what is: nothing was changed. The item of a closed menu is shown where it stands
       if (box() && c.node.checked !== was) { if (other) other.checked = true; else c.node.checked = was; }
-      if (c.item && !danger() && c.node.isConnected) { c.node.click(); me().shown = () => itemNode(c); }
-      if (danger()) me().shown = danger;
+      if (c.item && c.node.isConnected) { c.node.click(); me().shown = () => itemNode(c); }
     },
+    check: () => (me().stood ? false : went(me())),
     undo() {
       if (location.hash !== at) return "kept";   // gone somewhere else since: that is the person's own move
       if (at !== from) { location.hash = from || "#/"; return "undone"; }
@@ -94,8 +134,8 @@ export function press(c, want, say) {
     } }));
 }
 
-// what is the person's own press alone: the light shows it, nothing is pressed
-export const point = (c) => ({ id: "press", name: c.title, refused: "danger", target: () => c.node, shown: () => (c.item ? itemNode(c) : c.node), check: () => false, run() { if (c.item) c.node.click(); } });
+// a card's answer and the field's send have lines of their own: the light shows the button, nothing is pressed
+export const point = (c) => ({ id: "press", name: c.title, refused: "own", target: () => c.node, shown: () => (c.item ? itemNode(c) : c.node), check: () => false, run() { if (c.item) c.node.click(); } });
 
 // one of a list, by its place in it
 export function choose(c, index, say) {

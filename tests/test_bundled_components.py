@@ -12,7 +12,7 @@ from modules.market import market
 from modules.web import server
 from tests.test_web_e2e import PageInChrome
 
-NAMES = ["Button", "Badge", "Switch", "Dropdown", "Empty", "Alert"]
+NAMES = ["Button", "Badge", "Switch", "Dropdown", "Empty", "Alert", "hub.ui.button", "hub.ui.iconButton"]
 
 
 class ComponentsCatalog(PageInChrome):

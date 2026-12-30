@@ -1,8 +1,10 @@
-// Components: a catalog of the page's controls as they are today (stories.js). A view of the ☰ menu: a tree "Group / Component"
+// Components: a catalog of the page's controls as they are today (stories.js) and of the components a plugin takes from hub.ui
+// (their stories lie beside them, static/ui). A view of the ☰ menu: a tree "Group / Component"
 // on the left, and for the chosen component one example for every value of every prop, each in a light and a dark frame side by
 // side. It changes nothing on the page and sends nothing anywhere. It is built for Clean, the look new components are drawn in.
 import { components } from "./stories.js";
 import { tokens } from "./tokens.js";
+import { stories } from "/static/ui/stories.js";
 
 let hub = null, list = [], chosen = "", root = null, drawn = "";
 const GROUPS = () => ({ common: hub.t("web.components.group_common"), "data-entry": hub.t("web.components.group_data_entry"),
@@ -91,7 +93,7 @@ function paint() {
 
 export default function register(h) {
   hub = h;
-  list = components(hub);
+  list = [...components(hub), ...stories.map((make) => make(hub))];
   hub.addView({
     id: "components", title: hub.t("web.components.title"), subtitle: hub.t("web.components.hint"), icon: "icon.svg",
     // the core calls render with the same root when the theme changes: draw again then, not only for a new root

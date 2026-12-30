@@ -176,8 +176,10 @@ function askBox(key) {
   box.append(list);
   if (!a.preview) box.append(el("p", null, t("web.plugins.consent_keep")));
   if (!(a.preview && a.list.some((w) => w.startsWith("!")))) {   // "! …" in the preview — the core will not install such an entry
-    box.append(action(t(a.preview ? "web.plugins.install_with_rights" : "web.plugins.consent_allow"), a.path, a.body, { dataset: { key } },
-      a.preview ? "btn small primary" : "btn small danger", a.after));
+    const go = action(t(a.preview ? "web.plugins.install_with_rights" : "web.plugins.consent_allow"), a.path, a.body, { dataset: { key } },
+      a.preview ? "btn small primary" : "btn small danger", a.after);
+    go.dataset.sure = "1";   // the second press of what was pressed already: voice control goes through it (bundled/dive/deeds.js)
+    box.append(go);
   }
   return box;
 }
@@ -725,6 +727,7 @@ function removeOf(p, have, note, main) {
   const box = el("div", "plugin-give");
   const no = el("button", "btn quiet small", t("web.plugins.engine_give_cancel"));
   no.type = "button";
+  drop.dataset.sure = "1";
   on(no, "click", "no", () => { removing.delete(p.key); redraw(); });
   box.append(el("span", "hint", t("web.plugins.engine_remove_from", { names: have.join(", ") })), drop, no);
   main.append(box);

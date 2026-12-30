@@ -152,7 +152,7 @@ class Conversation(unittest.TestCase):
             return self.hub
         t = talk.Talk(open_, new, self.events.append, stamp, grow=grow)
         self.addCleanup(t.end)
-        self.assertTrue(until(lambda: self.models and self.models[0].got))
+        self.assertTrue(until(lambda: self.models and self.models[0].got and t._now["conv"]))
         return t
 
     def lines(self):
@@ -236,7 +236,7 @@ class Conversation(unittest.TestCase):
             return made[-1]
         t = talk.Talk(open_, lambda: self.hub, self.events.append, grow=10)
         self.addCleanup(t.end)
-        self.assertTrue(until(lambda: made and made[0].got))
+        self.assertTrue(until(lambda: made and made[0].got and t._now["conv"]))
         t.ask(1, "one", {})
         self.assertTrue(until(lambda: len(made) == 2 and made[1].ended))
         t.ask(2, "two", {})
@@ -298,6 +298,56 @@ class Conversation(unittest.TestCase):
             t.ask(1, "one", {})
             self.assertTrue(until(lambda: self.events and self.events[-1].get("why") == "slow", 4000), self.events)
             self.assertTrue(self.models[0].ended)
+
+    def test_a_model_that_hangs_at_its_start_is_ended_all_the_same(self):
+        # it did not read its input: the hub's words were being written under the lock, and neither the end of the voice nor
+        # the limit of an answer could come to it
+        gone = threading.Event()
+
+        class Hung(Backend):
+            def send(self, text, part, done):
+                self.got.append(text)
+                gone.wait(10)
+                return False
+
+            def end(self):
+                super().end()
+                gone.set()
+        t = talk.Talk(lambda prompt: self.models.append(Hung()) or self.models[-1], lambda: self.hub, self.events.append)
+        self.addCleanup(gone.set)
+        self.assertTrue(until(lambda: self.models and self.models[0].got))
+        asked = threading.Thread(target=t.ask, args=(1, "one", {}), daemon=True)
+        asked.start()
+        ended = threading.Thread(target=t.end, daemon=True)
+        ended.start()
+        ended.join(3)
+        self.assertFalse(ended.is_alive())
+        self.assertTrue(until(lambda: self.models[0].ended, 3000))
+
+    def test_two_phrases_close_together_begin_one_conversation_beside_the_old(self):
+        # both found it due, and the first of the two begun was held by nobody: its process stayed for good
+        gate, first = threading.Event(), Backend()
+
+        def open_(prompt):
+            self.models.append(Backend() if self.models else first)
+            if len(self.models) > 1:
+                gate.wait(5)
+            return self.models[-1]
+        t = talk.Talk(open_, lambda: self.hub, self.events.append)
+        self.addCleanup(t.end)
+        self.assertTrue(until(lambda: t._now["conv"]))
+        t._begin()
+        t._begin()
+        time.sleep(0.1)
+        gate.set()
+        self.assertEqual(len(self.models), 2)
+
+    def test_a_hub_that_cannot_be_put_in_words_fails_the_phrase_and_leaves_no_model(self):
+        self.hub.whole = lambda: 1 / 0
+        with mock.patch("sys.stderr"):
+            t = talk.Talk(lambda prompt: self.models.append(Backend()) or self.models[-1], lambda: self.hub, self.events.append)
+            self.addCleanup(t.end)
+            self.assertTrue(until(lambda: self.models and self.models[0].ended, 2000))
 
     def test_a_page_that_is_gone_ends_it(self):
         with mock.patch.object(talk, "GONE", 0.2):

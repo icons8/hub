@@ -51,10 +51,12 @@ def _own(st, sess, data):
 def quiet(st, ev, d, text):
     """A core note to the hub about such a task that wakes it for nothing: its reply is in the hub's feed already, or it
     stands on the sign-in, a limit or the network - the feed says so, and the core gives it its words again (core/trouble.py)."""
-    from core import trouble
+    from core import netcut, trouble
     if not d.get(FIELD):
         return False
-    if st.get("first_run") and str(text).startswith("STOPPED") and trouble.stands(ev.get("data") or {}):
+    data = ev.get("data") or {}
+    if st.get("first_run") and str(text).startswith("STOPPED") and trouble.stands(data) \
+            and not netcut.spent(st["sessions"].get(d["session"]) or {}, data):   # spent: nobody goes on, the hub hears it now
         d["untold"] = text
         return True
     return str(text).startswith("REPLIED")

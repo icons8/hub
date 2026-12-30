@@ -58,7 +58,7 @@ main > .head.set-head { display: none; }
 .sp-gh > h3 { margin: 0; font-size: inherit; font-weight: 600; }
 .sp-gh > .btn { margin-inline-start: auto; }
 .sp-cnt { color: var(--muted-foreground); font-weight: 500; }
-/* Settings -> General -> Phone (phone.js): the pairing QR keeps a white quiet zone in any theme — cameras read dark on
+/* Settings -> General -> Devices (phone.js): the pairing QR keeps a white quiet zone in any theme — cameras read dark on
    light, never a theme's colours */
 .phone-qr { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) 0; }
 .phone-link { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }

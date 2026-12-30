@@ -16,7 +16,7 @@ within two seconds) — and is handed to the process's HTTP server as `connect:<
 
 It listens only while the channel is on, a phone is paired (a Mac alone is not enough: models.phones) and `direct` is true in connect.json — a pairing sets it
 when it is not there yet; a hub whose phones were paired before this release opens nothing until the owner turns it
-on (Settings → General → Phone, `hub remote connect direct on`). The port of each process is chosen once at random and
+on (Settings → General → Devices, `hub remote connect direct on`). The port of each process is chosen once at random and
 kept (`direct_ports`): a phone's remembered address outlives a restart, and so does a firewall rule. The addresses are
 looked at every EVERY seconds, and at once when connect.json changes: a new address gets a listener, a listener of a
 gone one closes with its connections.

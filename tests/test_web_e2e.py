@@ -5231,7 +5231,7 @@ class PageInChrome(test_web.WebTest):
                                  "document.querySelector('form.inputbox .pchip')?.textContent || '']"},
                         {"eval": "(window.__in.set({text: '', files: []}), JSON.stringify(window.__in.draft()))"},
                         {"eval": "JSON.stringify(Object.keys(window.__in).sort())"})
-        self.assertEqual(json.loads(got[3]["eval"]), [{"clock": 1, "composerTransport": 1, "composerLeading": 1, "views": 1, "viewToolbar": 1, "openSettings": 1, "receipt": 1, "banner": 1, "subgroups": 1, "dictate": 1, "sidebar": 1, "inputRecord": 1, "messageAt": 1, "viewBadge": 1, "themeOptions": 1, "viewSearch": 1, "cardAt": 1, "asidePanel": 1, "messageMenu": 1, "sessionActions": 1, "viewBack": 1}, True])
+        self.assertEqual(json.loads(got[3]["eval"]), [{"clock": 1, "composerTransport": 1, "composerLeading": 1, "views": 1, "viewToolbar": 1, "openSettings": 1, "receipt": 1, "banner": 1, "subgroups": 1, "dictate": 1, "sidebar": 1, "inputRecord": 1, "messageAt": 1, "viewBadge": 1, "themeOptions": 1, "viewSearch": 1, "cardAt": 1, "asidePanel": 1, "messageMenu": 1, "sessionActions": 1, "viewBack": 1, "ui": 1}, True])
         self.assertEqual(got[8]["eval"], "In queue: will go later.")   # the plugin transport's phrase, as is
         bodies = json.loads(got[13]["eval"])
         self.assertEqual(len(bodies), 2)
@@ -6904,7 +6904,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[document.querySelector('#voice-b-chatgpt').textContent]"},
                         *([{"shot": os.path.join(shots, "voice-cloud-code.png")}] if shots else []))
         self.assertTrue(got[4]["until"])
-        self.assertIn("Sound goes to OpenAI and may be kept there for 30 days", got[5]["eval"])   # the row says where the sound goes, before any press
+        self.assertIn("Sound goes to OpenAI, may be kept there for 30 days", got[5]["eval"])   # the row says where the sound goes, before any press
         self.assertEqual(got[-1 if not shots else -2]["eval"], ["Cancel"])   # the press that forgets the sign-in stands where «Sign in» stood
         self.assertEqual(len(logins), 1)
         # the tab is drawn while the person is entering the code (a new modules list): the row is the same node. Another tab

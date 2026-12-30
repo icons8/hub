@@ -35,8 +35,9 @@ MARK = "spoken"                 # core.started and the state: this core folds th
 WORD = "voice_word"             # the same: what is said by voice is the owner's word, his words name a model by its sound
 FEATURE = "message.spoken"      # the snapshot's features (core/modclaims.CORE_FEATURES)
 FULL = "message.voice"          # and by voice is the owner's word
-# what is given by a press, not by voice (the owner's decision of 28.12, spec d4704025 section 10, till the hub knows his
-# voice). The one list of it: a word taken out here goes by voice too, an empty tuple - everything does.
+# what is given by a press, not by words said by voice (the owner's decision of 28.12, spec d4704025 section 10, till the hub knows
+# his voice). Voice control's press of the page's own button is a press: it has stood on the plate for five seconds with what is
+# given and to whom (modules/web/bundled/dive/rights.js), and comes here with no mark. The one list of it: a word taken out here goes by voice too, an empty tuple - everything does.
 # plugin - someone else's plugin or module connected, or new permissions of one (an update within those it has is by voice too);
 # tool - a risky tool; deputy - a deputy and what they decide; standing - a permission that stays (what another hub may do
 # from now on); secret - a secret of the Secrets to another hub, each one (his decision of 18.12, spec d3879759)

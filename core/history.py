@@ -43,7 +43,7 @@ import threading
 import time
 
 import platforms
-from core import archivefile, asiderows, forms, i18n, journal, reducer, spoken, tools, views
+from core import archivefile, asiderows, forms, i18n, journal, readskip, reducer, spoken, tools, views
 
 CACHE = ".items.json"
 INDEX = ".index.json"
@@ -470,7 +470,8 @@ def _load_index(path, lang=None, earlier=False):
 def _read_index(path, lang=None):
     """The pointer of the parse of archive path and the version of the parse; none, broken, from another parse (another
     size) or in another language (lang; older parses are Russian; "*" — any) — None. A parse of the archive as it was before
-    compact rewrote it (another archive size) is of version 0: read until it is parsed again."""
+    compact rewrote it (another archive size), or one with rows other code could not make (holes), is of version 0: read
+    until it is parsed again."""
     try:
         with open(path + INDEX, encoding="utf-8") as f:
             got = json.load(f)
@@ -478,7 +479,8 @@ def _read_index(path, lang=None):
             return None
         if lang != "*" and got.get("lang", "ru") != (lang or i18n.current()):
             return None
-        return got["sessions"], got.get("parse", 1) if _same_archive(path, got) else 0
+        same = _same_archive(path, got) and got.get("holes") in (None, readskip.stamp(1))
+        return got["sessions"], got.get("parse", 1) if same else 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -509,6 +511,7 @@ def build(path, lang=None):
     a parse without a pointer (an older version, or an interrupted write) or of the archive before compact rewrote it —
     again. The archive's size is taken before it is read: compact replacing it meanwhile leaves a parse of another size,
     made again."""
+    readskip.stamp(1)   # of the code as it is before the parse: an update meanwhile is not what made it
     lang = lang or i18n.current()
     try:
         size = archivefile.size(path)
@@ -518,8 +521,10 @@ def build(path, lang=None):
         with open(path + INDEX, encoding="utf-8") as f:
             index = json.load(f) or {}
         had = index.get("lang", "ru") if index.get("parse", 1) == PARSE and _same_archive(path, index) else None
+        if index.get("holes") not in (None, readskip.stamp(1)):
+            had = None
     except (OSError, ValueError, AttributeError):
-        had = None
+        index, had = {}, None
     try:
         if had != lang:
             raise ValueError("parsed in another language")
@@ -527,9 +532,16 @@ def build(path, lang=None):
             timelines = json.load(f)
         if not isinstance(timelines, dict):
             raise ValueError("not a parse")
+        holes = index.get("holes")
     except (OSError, ValueError):
         timelines = parse(path)
-    _write(path, timelines, lang, size)
+        holes = readskip.stamp(getattr(timelines, "skips", 0))
+    _write(path, timelines, lang, size, holes)
+
+
+class Feeds(dict):
+    """parse's result; skips — the events it could not show."""
+    skips = 0
 
 
 def parse(path):
@@ -549,10 +561,11 @@ def parse(path):
     mark, start = r.rev, events[0]["seq"]
     r.feed_all(events)
     _sent(r, path, events, _end_state(path), lead[0][0]["seq"] if lead else _own(path, events), lead)
-    if not lead:
-        return r.timelines
-    return {name: kept for name, line in r.timelines.items()
-            if (kept := [it for it in line if it.get("seq", 0) >= start or it.get("rev", 0) > mark])}
+    out = Feeds(r.timelines if not lead else {
+        name: kept for name, line in r.timelines.items()
+        if (kept := [it for it in line if it.get("seq", 0) >= start or it.get("rev", 0) > mark])})
+    out.skips = readskip.skips(r)
+    return out
 
 
 PARSE = 4   # the parse version (the pointer's parse field): a parse of an earlier one is made again
@@ -754,7 +767,7 @@ def _from_head(mid, session, head):
             "text": head[close + 1:].lstrip() + ("…" if len(head) >= 200 else "")}
 
 
-def _write(path, timelines, lang=None, archive=None):
+def _write(path, timelines, lang=None, archive=None, holes=None):
     """The parse is the same JSON {session: [records]} as before (an older version after a rollback reads it), and where
     in it each session's feed lies. lang is the language of the parse (without it — the process language), archive — the
     size of the archive it was made of (without it — as it is now). The former parse stays readable until the new one is
@@ -784,7 +797,7 @@ def _write(path, timelines, lang=None, archive=None):
     # the pointer with the language goes first: an interrupted write will not leave a parse with only .sessions.json
     # (it means "Russian")
     _save(path + INDEX, {"size": size, "sessions": index, "lang": lang, "parse": PARSE,
-                         **({"archive": archive} if archive is not None else {})})
+                         **({"archive": archive} if archive is not None else {}), **({"holes": holes} if holes else {})})
     _save(path + OLD_INDEX, {k: v[0] for k, v in index.items()})   # for an older version after a rollback
 
 

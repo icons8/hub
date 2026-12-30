@@ -4,13 +4,13 @@
   hub remote connect on                turn on: the server's address, its shard, the keys; the page and Files connect
   hub remote connect off               turn off: the connections close, the devices stay
   hub remote connect revoke <device>   a device by its id or name: its connections close within two seconds
-  hub remote connect reset             new TLS keys: every phone pairs again (the route stays)
+  hub remote connect reset             new TLS keys: every device pairs again (the route stays)
   hub remote connect use <server>      the server the phones and the pushes go through: us, eu (the page's "Server")
   hub remote connect server <url> [--pair-again]   the server's address (https), when the hub's build does not name one;
-                                       refused while phones are paired (they know only the old one) without the flag
+                                       refused while devices are paired (they know only the old one) without the flag
   hub remote connect direct on|off     at home, a paired phone reaches the hub directly, not through the server
 
-Pairing is only on the page (Settings → General → Phone): the QR code carries a one-time code.
+Pairing is only on the page (Settings → General → Devices): the QR code carries a one-time code.
 """
 import json
 import os
