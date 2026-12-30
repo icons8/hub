@@ -81,6 +81,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   so such a turn left an error in the journal — thanks: @Eugenius-S (PR #315)
 - A recording that a session transcribes (`hub voice transcribe`) is heard in your language: with the cloud recognition
   chosen, the recognizer was told the recording was in English — thanks: @Eugenius-S (PR #315)
+- The notice about a newly paired phone, with "Unpair" in Telegram, comes on every hub again. A hub that had worked for a
+  week refused it silently, and the notice that the phones' server does not answer too. Works after `hub restart web`
 - Security: update. Works after `hub restart web`
 
 ### For sessions

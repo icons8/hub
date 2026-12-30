@@ -373,10 +373,24 @@ class TestWatch(Conf):
         self.after(1000)
         self.assertEqual(self.said, [])
 
-    def test_the_notice_carries_its_mark_only_from_the_core(self):
+    def test_the_mailbox_takes_the_notices(self):
+        """A hub whose mailbox check refuses (admit.mode auto, after five clean days) dropped each of them."""
+        from core import admit, reducer, spool
+        from modules.connect.link import Link
+        link = mock.Mock(state_dir=self.state)
+        self.watch.Watch(link)._put("owner.notify", {"id": "connect-down", "text": "x"})
+        link = Link(self.state, "page", None)
+        link.paired("d" * 26)
+        got = [item for _, item in spool.take(os.path.join(self.state, "spool"))]
+        self.assertEqual([x["type"] for x in got], ["owner.notify"] * 2)
+        for x in got:
+            self.assertIsNone(admit.check(reducer.empty(), x["type"], x.get("entity"), x["data"], x["src"]))
+
+    def test_the_notice_carries_its_mark_only_from_the_page(self):
         from core import owner
-        data = {"channel": "core", "connect": {"kind": "down", "shard": "e1", "to": "s1"}}
+        data = {**self.watch.FROM, "connect": {"kind": "down", "shard": "e1", "to": "s1"}}
         self.assertEqual(owner.notice_marks(data), {"urgent": False, "connect": {"kind": "down"}})
+        self.assertEqual(owner.notice_marks({**data, "channel": "core"}), owner.notice_marks(data))   # a page of before the update
         self.assertEqual(owner.notice_marks({**data, "channel": "plugin", "urgent": True}), {"urgent": True})
 
 

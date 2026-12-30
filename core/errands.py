@@ -525,8 +525,16 @@ def _withdrawn(st, ev):
             del st["errands"][e["id"]]
 
 
+def renamed(st, old, new):
+    """The holder has another name: one that has the errand by a check too, no words of the owner's lead to it (_where)."""
+    for e in records(st).values():
+        for k in ("to", "by_check"):
+            if e.get(k) == old:
+                e[k] = new
+
+
 def _where(st, ev, e):
-    """The holder is where its last words are: a session renamed, an executor stopped before it read them (its queue went
+    """The holder is where its last words are: an executor stopped before it read them (its queue went
     to whoever raised it). Only an addition went there — the new holder gets the whole."""
     words = [m for m in map(st["messages"].get, words_of(e)) if m]
     now = words[-1]["session"] if words else e["to"]
