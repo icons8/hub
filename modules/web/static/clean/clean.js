@@ -343,13 +343,13 @@ export default function register(hub, core = {}) {
     }
     // "hub-dev replied to your message": the name in bold, the replier's face in the left column instead of ●. The name is the
     // first word only where it is a session's name (the order of the words is the language's)
-    for (const box of document.querySelectorAll(".row > .b > .reply-box:not([data-clean])")) {
-      const meta = box.querySelector(":scope > .meta"), first = meta?.firstChild;
+    for (const box of document.querySelectorAll(".row > .b > .reply-box")) {
+      const meta = box.querySelector(":scope > .meta"), first = meta?.firstChild;   // the core writes the line anew in the box that stands
       const m = first?.nodeType === 3 && /^(\S+)(\s[\s\S]*)$/.exec(first.nodeValue);
       if (!m || !sessionOf(m[1])) continue;
       box.dataset.clean = m[1];
       first.replaceWith(hub.el("b", "clean-who", m[1]), document.createTextNode(m[2]));
-      box.closest(".row").querySelector(":scope > .g")?.replaceChildren(hub.el("span", "clean-av"));
+      box.closest(".row").querySelector(":scope > .g:not(:has(.clean-av))")?.replaceChildren(hub.el("span", "clean-av"));
     }
     for (const box of document.querySelectorAll(".row > .b > .reply-box[data-clean]")) {
       const a = box.closest(".row").querySelector(":scope > .g > .clean-av"), name = box.dataset.clean;
@@ -623,10 +623,10 @@ export default function register(hub, core = {}) {
       if (dot?.nodeType === 1 && dot.matches(".copy-btn")) dot = dot.previousSibling;   // "Copy" stands between the dot and "Reply"
       if (b.parentElement.matches(".reply-box > .meta") && dot?.nodeType === 3 && dot.nodeValue === ", ") dot.replaceWith(hub.el("span", "clean-dot", ", "));
     }
-    for (const h of document.querySelectorAll('.chat-head[aria-expanded="true"]:not([data-clean-label])')) {
-      h.dataset.cleanLabel = "";
-      h.setAttribute("aria-label", COLLAPSE);
-      h.title = COLLAPSE;
+    for (const h of document.querySelectorAll(".chat-head")) {   // folded again, it is the same button: the label goes
+      if (h.matches('[aria-expanded="true"]') === ("cleanLabel" in h.dataset)) continue;
+      const on = h.toggleAttribute("data-clean-label");
+      for (const a of ["aria-label", "title"]) if (on) h.setAttribute(a, COLLAPSE); else h.removeAttribute(a);
     }
     for (const p of document.querySelectorAll(".gpop.menu:not([aria-label])")) {
       const t = p.querySelector(":scope > .gpop-t")?.textContent;

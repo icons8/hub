@@ -173,13 +173,13 @@ class FeedRedraw(PageInChrome):
     def test_a_guessed_picture_that_failed_after_its_row_was_built_ahead_stays_out(self):
         # the row is built with a marker for the picture on the page; before it is put in, the picture turns out not to be there
         # and goes (feed.js thumbs): the marker and its empty box go too, and a picture that is there takes its place
-        go = r"""import('/static/js/lent.js').then((m) => {
+        go = r"""Promise.all([import('/static/js/lent.js'), import('/static/js/parts.js')]).then(([m, P]) => {
           const make = (html) => { const n = document.createElement('div'); n.innerHTML = html; document.body.append(n); return n; };
           const feed = make('<div class="thumbs"><img alt="gone"></div><div class="thumbs"><img alt="here"></div>'), [gone, here] = feed.querySelectorAll('img');
           const row = document.createElement('div');
           m.lending(feed, () => { for (const i of [gone, here]) { const box = document.createElement('div'); box.className = 'thumbs'; box.append(m.lent(i)); row.append(box); } });
           gone.dataset.gone = '1'; gone.remove();
-          m.takeMedia([row], new Map(), false);
+          P.written(null, m.withoutGone(row));
           window.__row = [...row.children].map((b) => [...b.children].map((x) => x.tagName + ' ' + (x.alt ?? 'marker')).join());
         }), 1"""
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!!document.documentElement.dataset.snap"},

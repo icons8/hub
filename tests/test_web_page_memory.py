@@ -53,7 +53,7 @@ class PageMemory(PageInChrome):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"wait": "the answer", "ms": 15000},
                         {"eval": "import('/static/js/state.js').then((m) => { window.st = m; }), 1"}, {"until": "!!window.st"},
                         {"eval": "(() => { for (const s of st.S.snap.sessions) s.icon = '\U0001f4e6'; st.render(); return 1; })()"}, {"sleep": 200},
-                        {"eval": "Math.max(...[...document.querySelectorAll('.feed-inner > *')].filter((n) => n.__built).map((n) => n.__built.length - n.outerHTML.length))"})
+                        {"eval": "Math.max(...[...document.querySelectorAll('.feed-inner > *')].filter((n) => n.__put).map((n) => n.__put.html.length - n.outerHTML.length))"})
         self.assertLess(got[-1]["eval"], 60)
 
     HIDE = ("Object.defineProperty(document, 'hidden', { configurable: true, get: () => %s });"
