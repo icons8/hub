@@ -109,6 +109,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Security: update
 - The Clean list on a phone and in its detailed view says what an agent is for until it has answered for the first time,
   as Classic does. Reload the page
+- Executors live through an outage of the internet. One whose turn the network cut waits for the network awake, keeps its
+  place and goes on by itself once Claude answers again; it used to fall asleep two minutes later, the next in the queue took
+  its place and fell the same way, one after another, and nobody went on afterwards. Whoever gave the task is no longer told
+  that it stopped while the hub is about to go on with it; if the turns still fail with the network back, they are told so
+  after the last try. The hub now also knows an outage by the words of its accounts gateway and by a request that timed
+  out. Works after `hub restart` — thanks: @Serjiios
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

@@ -11,7 +11,7 @@ from core import askexpired, busstate, chain, coretext, forms, langdata, liaison
 from core.coretext import T
 from core.guards import checker
 from core.machines import DELEGATION, ENDED, decide
-from core import taskcarry, tools
+from core import netcut, taskcarry, tools
 from core.tools import Rejected
 
 HANDED_IN = ("replied", "done", "archived")   # task states of one whose executor reported (or the task is closed)
@@ -570,7 +570,7 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=
     if not marker:
         woke = _woke(st, sess, ended)
         d = st["delegations"].get(sess.get("last_task") or "")
-        if not woke and d and d["session"] == name and d["state"] in ("replied", "stopped", "spec"):
+        if not woke and d and d["session"] == name and netcut.resumable(d):
             sess["delegation"] = d["id"]
         _also_woke(sess, woke, fresh)
         return
@@ -837,9 +837,10 @@ def _followup(st, sess, msg):
     named = [d for d in mine if d["id"] == msg.get("about")]
     # a task in work that holds its result for a wait (_bg_hold) ended its turn as a handed-in one does: a letter of its
     # setter then ("don't wait, restart it") is its next step too, and what that turn starts is the task's (the week's
-    # fold: the restarted run's "passed" and the release's report reached nobody, the turn on the letter was no task's)
+    # fold: the restarted run's "passed" and the release's report reached nobody, the turn on the letter was no task's).
+    # The same of a task whose turn the network cut (netcut): the letter came before the core's "continue"
     held = [d for d in st["delegations"].values() if d["session"] == sess["name"] and d.get("for_session") == sender
-            and d.get("bg_held") and d["state"] == "working" and d["created"] <= msg["created"]]
+            and netcut.between_turns(d) and d["created"] <= msg["created"]]
     d = named[0] if named else max(held or mine, key=born, default=None)
     if d:
         sess["delegation"] = sess["last_task"] = d["id"]
@@ -864,17 +865,17 @@ def after_break(st, sess, ev, text, took):
     without a marker after the break was his already (on_turn: last_task). text: as the owner sees it
     (reducer.shown_text); took: the messages the turn took."""
     d = max((x for x in st["delegations"].values() if x["session"] == sess["name"]), key=born, default=None)
-    if not d or d["state"] != "stopped" or not d.get("for") or d.get("for_session") or d.get("break_answered"):
+    if not (broke := netcut.broke_at(d)) or not d.get("for") or d.get("for_session") or d.get("break_answered"):
         return False
     def theirs(m):   # written after the break by the core (not a note about a hand-in) or by whoever gave the task: the hub
         who = (forms.sender(m) or {}).get("name")
-        return (m.get("created") or 0) >= d["since"] and (
+        return (m.get("created") or 0) >= broke and (
             (forms.is_core(m) and not _service(m)) or (who and who == d.get("by"))
             or (st["sessions"].get(who or "") or {}).get("kind") == "hub")
     if not took or not all(theirs(m) for m in took):
         return False
     text = (text or "").strip()
-    if ev["ts"] - d["since"] > BREAK_WINDOW or len(text) < RELAY_MIN or text.startswith("—"):
+    if ev["ts"] - broke > BREAK_WINDOW or len(text) < RELAY_MIN or text.startswith("—"):
         return False
     d["break_answered"] = ev["seq"]
     return True
@@ -1005,7 +1006,7 @@ def on_result(st, ev, data, ctx):
     sess.pop("answer_to", None)   # the result is the reply to the task: it reaches the assigner (and the asker, if the same)
     # the turn result is the reply to the turn's task, to urgent ones inserted mid-turn (`--now`) and to those whose
     # background ended mid-turn
-    for did in [sess.pop("delegation", None)] + sess.pop("also_tasks", []):
+    for did in netcut.over(st, sess, [sess.pop("delegation", None)] + sess.pop("also_tasks", []), ev, TIMEOUT_SECONDS):
         _answered(st, sess, did, ev, data, ctx)
     for did in bg:
         _answered(st, sess, did, ev, data, ctx, aside=True)

@@ -22,7 +22,7 @@ On any other hub the rows and the state stay as they were. One thing here is eve
 ended is a refused account (no_plan, held; reducer._login_refused, _refuse_login) - the pool takes the next one."""
 import re
 
-from core import codexshared, forms, limitresume, taskcarry
+from core import codexshared, forms, limitresume, netcut, taskcarry
 from core.coretext import T
 
 SIGNED_IN = "claude.signed_in"
@@ -149,15 +149,16 @@ def on_result(st, sess, ev):
             sess["trouble"] = {**got, "engine": engine, "ts": ev["ts"]}
             if sess["failed_ask"].get("tried"):
                 sess["refused_alone"] = engine
-        if reducer.net_cut(data) and not sess.get("net_cut") and sess.get("net_tries", 0) >= reducer.NET_TRIES:
+        if netcut.spent(sess, data):
             infeed.gave_up(st, sess, ev)
     elif data.get("turns") != 0:   # (a built-in command asks nobody)
         sess.pop("trouble", None), sess.pop("failed_ask", None), sess.pop("refused_alone", None)
         signed_in(st, ev, engine, before=sess.get("turn_ts") or 0)
 
 
-def on_turn(sess):
+def on_turn(st, sess, ts):
     """A turn began: it will tell by itself, and one the network cut is not continued any more."""
+    netcut.goes_on(st, sess, ts)
     sess.pop("trouble", None)
     sess.pop("net_cut", None)
 
