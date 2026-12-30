@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 from core import cutout
-from modules.voice import cloudears, control, install, local, stream
+from modules.voice import clouddraft, cloudears, control, install, local, stream
 from modules.web import divemodel, diveweb, voiceweb
 from tests import test_voice_warm as tvw
 from tests import waiting
@@ -161,7 +161,9 @@ class Choice(tvw.Warm):
         self.service.refuse("cloud_failed")
         self.make_out(web, 1)
         self.service.says = "again"
-        self.choose(web, "chatgpt")
+        with mock.patch.object(clouddraft, "_again", float("inf")):
+            self.choose(web, "chatgpt")
+            self.assertEqual(clouddraft._again, 0.0)   # nor does the next dictation wait
         self.assertEqual(self.make_out(web, 1), "again")
 
     def test_with_no_model_here_every_request_asks_it(self):

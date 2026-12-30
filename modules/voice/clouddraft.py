@@ -9,12 +9,12 @@ recording (localdraft.py), and the recordings of the next REST seconds from thei
 With no such model here the words end - at once where a next request would be refused too, after FAILS in a row otherwise.
 The exact text goes its own way (transcribe.py) and says of a refusal what there is to say.
 
-Another model was chosen in the middle: no more sound goes to the service."""
+Another model was chosen in the middle, or the voice was turned off: no more sound goes to the service."""
 import sys
 import threading
 import time
 
-from modules.voice import cloudears, install, localdraft
+from modules.voice import cloudears, install, localdraft, stream, transcribe
 
 FAILS = 3      # requests in a row that failed, with nobody to stand in
 _again = 0.0   # the moment ChatGPT may be asked for a draft again, where a model stands in for it
@@ -23,9 +23,14 @@ _again = 0.0   # the moment ChatGPT may be asked for a draft again, where a mode
 def source(cfg, state=None):
     """draft.SOURCES: ChatGPT chosen here → a function that opens its ears; else None."""
     from core import i18n
-    from modules.voice import transcribe
     state = transcribe._state(state)
     return (lambda: Ears(state, cfg, i18n.current(), localdraft.source(cfg, state))) if install.cloud_on(state) else None
+
+
+def fresh():
+    """The person has just chosen ChatGPT: a refusal of before is forgotten."""
+    global _again
+    _again = 0.0
 
 
 class Ears:
@@ -52,6 +57,10 @@ class Ears:
         return f", {cloudears.NAME}" + (f" {len(self._took)} of them, then the model here" if self._second else "")
 
     def hear(self, pcm, cancel, until):
+        if transcribe.turned_off(self._state):   # the voice was switched off in the middle, its choice kept
+            self._end("off")
+        if self._why:   # (the stream may ask once more before it is told of the end)
+            raise RuntimeError(self._why)
         if not self._second and install.cloud_on(self._state):
             began = time.monotonic()
             try:
@@ -79,7 +88,7 @@ class Ears:
             return
         if code != "cloud_failed" or self._failed >= FAILS:
             self._end(code)
-        raise RuntimeError(code)
+        raise stream.TooMany(code)   # not the same sound again at once, and the next one later each time
 
     def _stand_in(self):
         """The ears of the model here, opened once."""

@@ -7,13 +7,12 @@ import io
 import os
 import sys
 import threading
-import time
 import unittest
 import wave
 from unittest import mock
 
 from core import cutout
-from modules.voice import clouddraft, cloudears, draft, install, local, transcribe
+from modules.voice import clouddraft, cloudears, draft, install, local, stream, transcribe
 from modules.web import draftweb
 from tests import test_voice_cloudears as C
 from tests import test_voice_draft as V
@@ -27,13 +26,14 @@ class Service(C.Service):
 
     def __init__(self):
         super().__init__()
-        self.says, self.on, self.seconds = None, True, []
+        self.says, self.on, self.seconds, self.answered = None, True, [], 0
 
     def recognize(self, state, audio, lang=None):
         with wave.open(io.BytesIO(audio)) as w:
             s = w.getnframes() / w.getframerate()
         self.seconds.append(s)
         got = super().recognize(state, audio, lang)
+        self.answered += 1
         return got if got is not None else " ".join(f"c{i + 1}" for i in range(round(s)))
 
 
@@ -122,15 +122,18 @@ class Cloud(V.Draft):
         ears = clouddraft.source({}, self.state)()
         self.service.refuse("cloud_failed")
         for off in ("", "", "cloud_failed"):
-            with self.assertRaises(RuntimeError):
+            with self.assertRaises(stream.TooMany):   # (another failure is asked anew at once, by the same sound)
                 self.hear(ears)
             self.assertEqual(ears.off, off)
+        with self.assertRaises(RuntimeError):
+            self.hear(ears)
+        self.assertEqual(len(self.service.asked), 3)   # it is over: nothing more goes out
         ears = clouddraft.source({}, self.state)()
         for says in (RuntimeError("x"), RuntimeError("x"), None, RuntimeError("x"), RuntimeError("x")):
             self.service.says = says
             try:
                 self.assertEqual(self.hear(ears), "c1")
-            except RuntimeError:
+            except stream.TooMany:
                 self.assertIsNotNone(says)
         self.assertEqual(ears.off, "")
 
@@ -150,14 +153,22 @@ class Cloud(V.Draft):
             self.hear(ears)
         self.assertEqual(ears.off, "changed")
 
+    def test_no_sound_goes_out_once_the_voice_is_turned_off(self):
+        d = self.begin()
+        self.words(d, "c1")
+        install.mark_off(self.state, keep=True)
+        self.assertTrue(waiting.until(lambda: self.say(d, 1) or d.off()))
+        n = len(self.service.asked)
+        with self.assertRaises(RuntimeError):
+            self.hear(d._ears)
+        self.assertEqual((d.off(), len(self.service.asked), self.lines("loads")), ("off", n, []))
+
     def test_a_stop_waits_for_nothing_and_opens_nothing_after_it(self):
         self.service.hold = threading.Event()
         self.addCleanup(self.service.hold.set)
         d = self.begin()
         self.assertTrue(waiting.until(lambda: self.say(d, 1) or self.service.asked))
-        began = time.monotonic()
-        self.assertEqual(d.stop(), "")
-        self.assertLess(time.monotonic() - began, 2)
+        self.assertEqual((d.stop(), self.service.answered), ("", 0))   # over, and its request is on its way still
         with self.assertRaises(RuntimeError):
             d._ears._stand_in()
         self.assertEqual(self.lines("loads"), [])
