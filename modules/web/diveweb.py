@@ -258,7 +258,10 @@ def _make_out(web, run, pcm, cancel, until):
     """The sound -> its text, by the hub's own recognition (modules/web/divemodel.py), by the moment `until` at the latest;
     "" - no words in it. What hears is gone in the middle of the talk (the model's files, or what the dictation has removed
     where it is the one that hears): nothing hears any more, and the talk is over with that reason - not a voice
-    that stays on and makes nothing out."""
+    that stays on and makes nothing out. Turned off in the middle of it - nothing of its model is started again."""
+    if _off(web):
+        _quiet(run, "disabled")
+        raise stream.Cancelled()
     if not divemodel.hears(web, _langs.get(run)):
         _quiet(run, "model")
         raise stream.Cancelled()

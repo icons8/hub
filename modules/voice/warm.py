@@ -56,6 +56,7 @@ class _Ears(held.Held):
             print(f"voice control: no priority: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
 
     waiting = 0   # the request that waits for the lock another recording has
+    left = 0      # the last request given up: its pass may go on still
 
     def late(self):
         """Most of a request's time is over: the process is stopped (that frees a write that waits, too) - not one that only
@@ -65,23 +66,29 @@ class _Ears(held.Held):
 
     def hear(self, pcm, cancel, until):
         """-> the text; Cancelled - at once, the process gives its pass up by itself; RuntimeError - no text of it here."""
-        before, no = self._no, self._ask(pcm)
+        no, end = self._ask(pcm), until
         while True:
             got = self._next()
             if got and "waits" in got:
                 self.waiting = got["waits"]
+                end = time.monotonic() + max(0.0, until - time.monotonic()) * (1 if self.waiting else LATE)   # its turn has come: late() counts anew
+            elif got and got["id"] == self.left:
+                self.left = 0
             elif got and got["id"] == no:
                 if "text" in got:
                     return got["text"]
                 raise RuntimeError(got["none"])
             if cancel.is_set():
                 self._cancel(no)
+                self.left = no
                 raise stream.Cancelled
-            if time.monotonic() >= until:   # (only one that waits for the lock comes to this: late)
+            if time.monotonic() >= end:
                 self._cancel(no)
-                raise RuntimeError("busy")
-            if not got and before:
-                self._cancel(before)   # one given up before: a pass that was just beginning may have missed the word of it
+                self.left = no
+                self.late()
+                raise RuntimeError(self.off or "busy")
+            if not got and self.left:
+                self._cancel(self.left)   # (a pass that was just beginning may have missed the first word of it)
 
 
 class Warm:
@@ -110,7 +117,7 @@ class Warm:
                 why = str(e)
             finally:
                 late.cancel()
-        if self._over or cancel.is_set():
+        if self._over or cancel.is_set() or ears and ears.off == "stopped":   # (the last - voice control was turned off)
             raise stream.Cancelled
         if why:
             print(f"voice control: the loaded model gave no text ({why}), the command makes it out", file=sys.stderr, flush=True)
@@ -165,6 +172,8 @@ class Process(held.Process):
                 try:
                     if left <= 0:
                         lock.enter_context(super().turn(no))
+                        if told and no is not None:
+                            self.tell({"waits": 0})
                         break
                 except TimeoutError:
                     left = held.LOOK

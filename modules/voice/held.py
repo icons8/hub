@@ -5,7 +5,7 @@ start a program and load the model for every request.
     <localdraft.py | warm.py> --state <state folder> [--record <file>]
     stdin:  {"id": n, "bytes": b}\n and b bytes of 16 kHz 16-bit mono sound; {"cancel": n}\n - its text is not needed
     stdout: {"id": n, "text": …, "took": s} | {"id": n, "none": busy | cancelled | failed, "took": s} | {"off": why} |
-            {"waits": n} (warm.py: another recording has the lock, this request waits for it)
+            {"waits": n} (warm.py: another recording has the lock, this request waits for it; 0 - it has it now)
 
 One request at a time is made out, in the order they came. `voice.lock` is held for one pass, never between them, and the
 model's record is read under it at each pass: the model was switched or removed - the process ends. The end of stdin (the

@@ -25,10 +25,13 @@ class Web:
     """The page's server, as much of it as a talk's sound needs."""
 
     def __init__(self, state, cfg):
-        self.state_dir, self._cfg = state, cfg
+        self.state_dir, self._cfg, self.off = state, cfg, False
 
     def config(self):
         return self._cfg
+
+    def ext_config(self):
+        return {"dive": {"disabled": self.off}}
 
 
 class Warm(unittest.TestCase):
@@ -172,6 +175,20 @@ class Warm(unittest.TestCase):
         self.mark("hold", False)
         self.assertEqual(self.hear(held), "w1")
 
+    def test_a_process_that_goes_silent_once_it_has_the_lock_is_stopped_too(self):
+        held = self.warm()
+        self.hear(held)
+        ears = held._ears
+        self.mark("hold")
+        end = time.monotonic() + 6
+        with self.lock():
+            got = []
+            threading.Thread(target=lambda: got.append(held.hear(SECOND, threading.Event(), end)), daemon=True).start()
+            self.assertTrue(waiting.until(lambda: ears.waiting))
+        self.assertTrue(waiting.until(lambda: got))
+        self.assertLess(time.monotonic(), end)
+        self.assertEqual((got, ears.off), ([None], "late"))
+
     def test_a_switch_of_the_model_ends_the_process_and_the_next_one_has_the_new_one(self):
         held = self.warm()
         self.hear(held)
@@ -241,6 +258,28 @@ class Warm(unittest.TestCase):
             self.assertTrue(cleared.wait(waiting.seconds(20)))
         self.assertEqual(over, [True])
         self.assertEqual(self.hear(held), "w1")   # turned on again before the page asked: the talk goes on, and it hears
+
+    def test_voice_control_turned_off_in_the_middle_of_a_pass_starts_nothing_of_the_model_again(self):
+        web = self.web()
+        self.make_out(web, 1)
+        held, got = diveweb._warm["r"], []
+        self.mark("hold")
+
+        def ask():
+            try:
+                got.append(self.make_out(web, 1))
+            except stream.Cancelled as e:
+                got.append(e)
+        with mock.patch.object(divemodel, "make_out", side_effect=AssertionError("the command was asked")):
+            threading.Thread(target=ask, daemon=True).start()
+            self.assertTrue(waiting.until(lambda: self.ran() == 2))
+            web.off = True
+            warm.stop_all()
+            self.assertTrue(waiting.until(lambda: got))
+            self.assertIsInstance(got[0], stream.Cancelled)
+            with self.assertRaises(stream.Cancelled):   # the stream asks once more before the page has heard of it
+                self.make_out(web, 1)
+        self.assertEqual((len(self.lines("loads")), held._ears), (1, None))
 
     def test_a_server_that_was_killed_leaves_no_process(self):
         code = ("import sys, threading, time\nsys.path.insert(0, sys.argv[1])\nfrom modules.voice import warm\n"
