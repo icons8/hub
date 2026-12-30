@@ -80,18 +80,19 @@ class _Ears(held.Held):
                 if "text" in got:
                     return got["text"]
                 raise RuntimeError(got["none"])
-            if cancel.is_set():
-                self._cancel(no)
-                self.left = no
-                raise stream.Cancelled
             if time.monotonic() >= silent:
                 self.stop("late")
-            elif time.monotonic() >= until:
-                self._cancel(no)
-                self.left = no
-                raise RuntimeError("busy")
+            self._wanted(no, cancel, until)
             if not got and self.left:
                 self._cancel(self.left)   # (a pass that was just beginning may have missed the first word of it)
+
+    def _wanted(self, no, cancel, until):
+        """Somebody waits for the text of this request still; else it is given up."""
+        why = stream.Cancelled() if cancel.is_set() else RuntimeError(self.off or "busy") if time.monotonic() >= until else None
+        if why:
+            self.left = no
+            self._cancel(no)
+            raise why
 
 
 class Warm:
