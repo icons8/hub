@@ -648,6 +648,20 @@ class Demo(unittest.TestCase):
         for form in deny_forms():
             self.assertIsNone(form.search(text), form.pattern)
 
+    def test_the_stores_seed_is_neutral_names_no_product_and_has_no_sums(self):
+        # the frames of the stores: the same privacy forms, no other product's name and no sum of money on any device
+        for device in ("ipad", "iphone", "android"):
+            with self.subTest(device=device), tempfile.TemporaryDirectory() as d:
+                self.tool.seed_store(d, device)
+                with open(os.path.join(d, "journal.jsonl"), encoding="utf-8") as f:
+                    text = f.read()
+                self.assertIn("Add the index to production now?", text)
+                self.assertEqual(self.tool.forbidden(text, []), [])
+                self.assertIsNone(re.search(r"\$|\b(free|claude|codex|opus|sonnet|haiku|anthropic|openai|gpt|gemini|telegram)\b", text, re.I))
+                times = [json.loads(line)["ts"] for line in text.splitlines()]
+                self.assertEqual(times, sorted(times))
+                self.assertLessEqual(times[-1], self.tool.store_now())   # nothing after the frames' 9:41
+
     def test_shots_refuse_a_folder_whose_frames_another_tool_made(self):
         # the README frames are composed by hand over this stand's pages: shooting over them brought the older look back
         with tempfile.TemporaryDirectory() as d:
