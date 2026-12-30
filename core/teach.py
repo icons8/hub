@@ -264,7 +264,9 @@ def _reason(st, sess, entry, kind, ts):
     """What makes the word of use: they came back to the folder; the third helper there within a week."""
     if kind == "direction":
         return bool(sess.get("deal")) or len(entry.get("days") or ()) > 1
-    return learning(st, "specialist") and len(helpers(entry, ts)) >= HELPERS
+    from core import reducer
+    # a Codex session: that it writes the rules down has been seen on no Codex model yet (evals/teach is claude's)
+    return learning(st, "specialist") and len(helpers(entry, ts)) >= HELPERS and reducer.engine_of(st, sess) != "codex"
 
 
 def _brought(st, hub):
@@ -402,7 +404,9 @@ def _written(st, ev, data):
     if not w or data.get("message") != w["message"]:
         raise _over()
     st["teach"].pop("write")
-    if data.get("ok") is not True and not w.get("again"):
+    if data.get("ok") is True and w["kind"] == "specialist":
+        st["sessions"][w["session"]]["dirty"] = True   # what it wrote is in its instructions from the next launch on (/clear keeps the old ones)
+    elif data.get("ok") is not True and not w.get("again"):
         _tell(st, ev, w, again=True)
 
 

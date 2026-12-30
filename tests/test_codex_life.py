@@ -196,7 +196,7 @@ class Context(Bare):
 
     def say(self, text, pause=0.3):
         with open(self.script, "w", encoding="utf-8") as f:
-            f.write(f"import os, sys, time\ntime.sleep({pause})\nassert sys.argv[1:] == ['--compacted']\n"
+            f.write(f"import os, sys, time\ntime.sleep({pause})\nassert sys.argv[1:] in (['--compacted'], ['--cleared'])\n"
                     + (f"sys.stdout.write({text!r} + ' ' + os.environ['HUB_SESSION'])\n" if text else ""))
 
     def compacted(self):
@@ -223,6 +223,17 @@ class Context(Bare):
         self.assertIn("next task", start["params"]["input"][0]["text"])
         self.assertNotIn("additionalContext", start["params"])   # needs experimentalApi: refused without it
         self.assertEqual(self.proc.held, set())
+
+    def test_after_clear_the_first_input_waits_for_the_context_too(self):
+        with mock.patch.object(codex_life, "_context", wraps=codex_life._context) as asked:
+            codex_life.cleared(self.proc, "maps")
+            self.host.type("maps", "[hub:m8] what did we decide?", message="m8")
+            self.assertEqual(self.sent("turn/start"), [])
+            self.lines()
+        self.assertEqual(asked.call_args.args[-1], "--cleared")
+        self.assertIn("CTX for the direction", self.sent("thread/inject_items")[0]["params"]["items"][0]["content"][0]["text"])
+        self.inject_answered()
+        self.assertEqual(len(self.sent("turn/start")), 1)
 
     def test_a_refused_inject_still_lets_the_input_go(self):
         self.compacted()
@@ -348,8 +359,8 @@ class DirectionContext(unittest.TestCase):
         self.host = types.SimpleNamespace(state_dir=self.state, env={"HUB_DIRECTIONS": self.dirs},
                                           lock=threading.Lock(), inbox=__import__("queue").Queue(), clock=time.time)
 
-    def context(self, name):
-        codex_life._context(self.host, name, "tok")
+    def context(self, name, *when):
+        codex_life._context(self.host, name, "tok", *when)
         (_, line, _), = [self.host.inbox.get_nowait()]
         self.assertEqual((line["method"], line["params"]["token"]), (codex_life.LIFE, "tok"))
         return line["params"]["context"]
@@ -359,6 +370,10 @@ class DirectionContext(unittest.TestCase):
         self.assertIn("hub direction resume demo", text)
         self.assertIn("Rule 7", text)
         self.assertEqual(self.context("plain"), "")
+        text = self.context("lead", "--cleared")
+        self.assertIn("This conversation is new", text)
+        self.assertIn("Rule 7", text)
+        self.assertEqual(self.context("plain", "--cleared"), "")
         self.assertFalse(os.path.isdir(os.path.join(self.state, "spool")) and os.listdir(os.path.join(self.state, "spool")))
 
 

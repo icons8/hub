@@ -236,6 +236,13 @@ class WhenSpecialist(Base):
         self.offered()
         self.assertEqual(self.offer()["n"], 3)
 
+    def test_not_to_a_codex_session_yet(self):
+        self.settle()
+        self.matter("reviews-3", cwd="/home/x/reviews")
+        self.assertIsNotNone(self.due())
+        self.st["sessions"]["reviews-3"]["engine"] = "codex"
+        self.assertIsNone(self.due())
+
     def test_the_direction_goes_first(self):
         self.later()
         self.matter("reviews-3", cwd="/home/x/reviews")

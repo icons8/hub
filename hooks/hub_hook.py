@@ -215,21 +215,21 @@ def main():
                                                ensure_ascii=False).encode("utf-8"))
 
 
-def context_main():
-    """`hub_hook.py --compacted`: only the context after a compaction, on stdout as UTF-8, no fact to the spool — for a
+def context_main(fresh=False):
+    """`hub_hook.py --compacted` (`--cleared`: fresh, after /clear): only the context after a compaction, on stdout as UTF-8, no fact to the spool — for a
     host whose session calls no hooks of the core (Codex app-server, hosts/codex_life.py); the session and the state
     folder are in HUB_SESSION and HUB_STATE_DIR, as for the hook."""
     import time
     start = time.monotonic()
     session, state_dir = os.environ.get("HUB_SESSION"), os.environ.get("HUB_STATE_DIR")
-    context = compacted_context(session, state_dir, start=start) if session and state_dir else None
+    context = compacted_context(session, state_dir, start=start, fresh=fresh) if session and state_dir else None
     if context:
         sys.stdout.buffer.write(context.encode("utf-8"))
 
 
 if __name__ == "__main__":
     try:
-        context_main() if sys.argv[1:] == ["--compacted"] else main()
+        context_main(sys.argv[1] == "--cleared") if sys.argv[1:] in (["--compacted"], ["--cleared"]) else main()
     except Exception as e:  # the hook must not break the session
         try:
             with open(os.path.join(os.environ.get("HUB_STATE_DIR", "/tmp"), "hook-errors.log"), "a") as f:
