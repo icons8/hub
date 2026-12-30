@@ -222,6 +222,8 @@ class Kept(unittest.TestCase):
         self.turn("maps", self.resume(), "nothing to continue")
         self.assertEqual((self.task["state"], self.task.get("reply")), ("working", None))
         self.assertIsNotNone(delegations.nudge_at(self.st, self.task))
+        self.turn("maps", self.letter("maps", "how many tiles?", "hub"), "nine")   # a turn on another matter is not the task's
+        self.assertEqual(self.task["state"], "working")
         reminder = self.letter("maps", "Task: answer with a result", "hub")
         self.st["messages"][reminder]["for_delegation"] = self.did
         self.turn("maps", reminder, "the map is drawn")
@@ -229,10 +231,25 @@ class Kept(unittest.TestCase):
 
     def test_the_term_starts_anew_when_it_goes_on(self):
         self.cut(**{netcut.MARK: 1})
-        self.task["timed_out"], self.task["deadline"] = True, 0   # the hub was told once, in a long outage
-        self.resume()
-        self.assertFalse(self.task["timed_out"])
-        self.assertGreaterEqual(self.task["deadline"], 1000 + self.seq + 90 * 60)
+        for how in ("continue", "a letter"):
+            self.task.update(timed_out=True, deadline=0, nudges=2)   # the hub was told once, in a long outage
+            if how == "continue":
+                self.resume()
+            else:
+                self.turn("maps", self.resume(), DIRECT, is_error=True)
+                self.task.update(timed_out=True, deadline=0, nudges=2)
+                self.ev("turn.started", "maps", marker=self.letter("maps", "go on", "hub"))
+            self.assertFalse(self.task["timed_out"], how)
+            self.assertNotIn("nudges", self.task, how)
+            self.assertGreaterEqual(self.task["deadline"], 1000 + self.seq + 90 * 60, how)
+
+    def test_a_letter_with_the_vpn_still_off_is_no_refusal_of_the_plan(self):
+        self.cut(NO_ROUTE, **{netcut.MARK: 1})
+        mid = self.letter("maps", "go on", "hub")
+        self.st["messages"][mid]["for_delegation"] = self.did
+        self.turn("maps", mid, NO_ROUTE, is_error=True)
+        self.assertEqual((self.task["state"], self.stopped()), ("working", []))
+        self.assertTrue(netcut.waits(self.st["sessions"]["maps"]))
 
     def test_a_refusal_again_with_the_network_let_in_is_told_at_once(self):
         # the API says the same words of a plan with no Claude Code in it (core/trouble.py)

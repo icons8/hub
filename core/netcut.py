@@ -11,8 +11,6 @@ _keep holds by a core that says so in core.started (MARK): a task in work refuse
 right after such a cut, so that journal folds as it was written."""
 import re
 
-from core import taskcarry
-
 MARK = "net_kept"   # core.started and the state: the task of a turn the network cut stays in work
 
 # the API refused a request from a network outside the organization's allowed ones (the VPN is off): a 403 "Request not
@@ -85,7 +83,7 @@ def follow(sess, data, ts, address, taken):
     elif not data.get("is_error") and data.get("turns") != 0:   # (a built-in command is not a turn that went through)
         sess.pop("net_tries", None)   # a turn went through: the next network cut starts from the short pause again
         sess.pop("race_tries", None)
-        sess.pop("route_cuts", None)
+        sess.pop("let_in", None)
 
 
 def _mark(sess, data, ts, address, race):
@@ -97,7 +95,9 @@ def _mark(sess, data, ts, address, race):
     sess["net_cut"] = {"ts": ts, "due": ts + waits[min(tries, len(waits) - 1)], **address, **({"login": True} if race else {})}
     if NO_ROUTE_TEXT.search(data.get("text") or ""):
         sess["net_cut"]["route"] = True   # the API refused the network: hubd asks a request it would refuse (netprobe.allowed)
-        sess["route_cuts"] = sess.get("route_cuts", 0) + 1
+        if sess.get("let_in"):
+            sess["net_cut"]["plan"] = True   # refused though the probe had just been let in (waits)
+    sess.pop("let_in", None)
 
 
 def spent(sess, data):
@@ -107,10 +107,10 @@ def spent(sess, data):
 
 def waits(sess):
     """The session waits for the network, and its task and its place with it. Not over a "403 Request not allowed" that came
-    again after the probe was let in: that is likely the account's plan (core/trouble.py), so whoever set the task hears
-    of it at once, though the core still tries."""
+    again right after the probe was let in: that is likely the account's plan (core/trouble.py), so whoever set the task
+    hears of it at once, though the core still tries."""
     cut = sess.get("net_cut")
-    return bool(cut) and not (cut.get("route") and sess.get("route_cuts", 0) > 1)
+    return bool(cut) and not cut.get("plan")
 
 
 def over(st, sess, tasks, ev, term):
@@ -121,11 +121,7 @@ def over(st, sess, tasks, ev, term):
     for did in tasks:
         d = st["delegations"].get(did)
         cut = broke_at(d) if d and d["state"] == "working" else None
-        if _keep(st, sess, d, ev, term):
-            continue
-        if cut and _nothing(ev):
-            taskcarry.empty_result(st, sess, did)
-        else:
+        if not _keep(st, sess, d, ev, term) and not (cut and _nothing(ev)):
             out.append(did)
     return out
 
@@ -135,12 +131,22 @@ def _nothing(ev):
     return nothing((ev.get("data") or {}).get("text"))
 
 
-def goes_on(st, sess, ts, term):
-    """The core says "continue" (reducer._net_resume): the task's term counts from here, a TIMEOUT told while the network
-    was gone is not the last word on it."""
-    d = st["delegations"].get(sess["net_cut"].get("for_delegation") or "")
-    if d and d["state"] == "working":
-        d["deadline"], d["timed_out"] = ts + term, False
+def goes_on(st, sess, ts):
+    """The core says "continue" (reducer._net_resume), or a letter began the turn first (trouble.on_turn): the kept task has
+    its whole term and its reminders again. A TIMEOUT told while the network was gone is not the last word on it."""
+    from core.delegations import TIMEOUT_SECONDS   # it imports this module
+    cut = sess.get("net_cut") or {}
+    d = st["delegations"].get(cut.get("for_delegation") or "")
+    if d and d.get("cut_at"):
+        d["deadline"], d["timed_out"] = ts + TIMEOUT_SECONDS, False
+        d.pop("nudges", None), d.pop("nudged_at", None)
+
+
+def resumed(st, sess, ts):
+    """The probe passed: the core's "continue" goes out now."""
+    goes_on(st, sess, ts)
+    if sess["net_cut"].get("route"):
+        sess["let_in"] = True
 
 
 def _keep(st, sess, d, ev, term):

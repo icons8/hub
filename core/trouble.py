@@ -152,8 +152,9 @@ def on_result(st, sess, ev):
         signed_in(st, ev, engine, before=sess.get("turn_ts") or 0)
 
 
-def on_turn(sess):
+def on_turn(st, sess, ts):
     """A turn began: it will tell by itself, and one the network cut is not continued any more."""
+    netcut.goes_on(st, sess, ts)
     sess.pop("trouble", None)
     sess.pop("net_cut", None)
 

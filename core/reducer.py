@@ -3416,7 +3416,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
         _reconnect_read(st, sess, data.get("marker"))   # before the line moves to delivered: its typing time is known
         parking.mcp_up(sess, reading=True)
         sess.pop("limit_cut", None)  # a new turn began: do not continue one cut by the limit
-        trouble.on_turn(sess)        # nor one cut by the network or refused to the account
+        trouble.on_turn(st, sess, ts)        # nor one cut by the network or refused to the account
         # the chain and task of a `hub task run` request apply only to a task set together with the launch; if there
         # was none (a refusal, an executor for a busy specialist), they do not stick to someone else's task later
         sess.pop("task_root", None)
@@ -8237,7 +8237,7 @@ def _net_resume(st, ev):
     if sess["state"] not in NET_CONTINUABLE or sess.get("limit_cut") or sess.get("cut_turn"):
         sess.pop("net_cut")
         return
-    netcut.goes_on(st, sess, ev["ts"], delegations.TIMEOUT_SECONDS)
+    netcut.resumed(st, sess, ev["ts"])
     _continue_cut(st, ev, sess, LOGIN_CUT if sess["net_cut"].get("login") else NET_CUT, mark="net_cut")
 
 
