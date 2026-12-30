@@ -31,10 +31,11 @@ const node = () => {
   new IntersectionObserver(look, { threshold: [0, .5, .99, 1] }).observe(line);
   return line;
 };
-// what the rows may be seen in: in the phone app the feed goes on under the head and the field
+// what the rows may be seen in: in the phone app the feed goes on under the head and the field, and Clean's tab of the folder stands
+// over the field (the same two edges as clean.js lgMeasure)
 const sight = (f) => {
   const m = f.closest("main"), r = f.getBoundingClientRect(), at = (css) => m?.querySelector(css)?.getBoundingClientRect();
-  return { top: Math.max(r.top, at(":scope > .head")?.bottom ?? r.top), bottom: Math.min(r.bottom, at(".dock form.composer")?.top ?? r.bottom) };
+  return { top: Math.max(r.top, at(":scope > .head")?.bottom ?? r.top), bottom: Math.min(r.bottom, ...[at(":scope > .dock"), at(":scope > .dock .stat-left")].filter((x) => x?.height).map((x) => x.top)) };
 };
 // seen - the whole of it was in sight. A scroll under the field changes nothing for the observer: it is looked at then too
 function look() {

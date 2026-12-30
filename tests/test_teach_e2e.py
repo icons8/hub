@@ -23,8 +23,8 @@ LINE = "main .feed-inner > .teach"
 WIDE = "[...document.querySelectorAll('main .feed-inner *')].filter((n) => n.getClientRects().length && (n.getBoundingClientRect().right > innerWidth + 1 || n.getBoundingClientRect().left < -1)).map((n) => n.className).join('|')"
 APP = ("{ const u = navigator.userAgent + ' AgentsHub/1.0 (iOS) AgentsHubSwitch/1'; Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }"
        " window.webkit = { messageHandlers: { hubSwitch: { postMessage() {} } } };")
-# how far the line's end is above the field, and the "New" mark below the head
-ROOM = (f"[document.querySelector('main .dock form.composer').getBoundingClientRect().top - document.querySelector({LINE!r}).getBoundingClientRect().bottom, "
+# how far the line's end is above the field with its tab, and the "New" mark below the head
+ROOM = (f"[Math.min(...[...document.querySelectorAll('main .dock, main .dock .stat-left')].filter((n) => n.offsetHeight).map((n) => n.getBoundingClientRect().top)) - document.querySelector({LINE!r}).getBoundingClientRect().bottom, "
         "(document.querySelector('.row.newdiv')?.getBoundingClientRect().top ?? 999) - document.querySelector('main > .head').getBoundingClientRect().bottom].map(Math.round)")
 
 
@@ -268,7 +268,7 @@ class Line(Teach):
             with self.subTest(app=app):
                 got = self.open(self.says("Keep going"), {"sleep": 900}, {"eval": ROOM}, size=(390, 844), app=app)
                 above, mark = got[6]["eval"]
-                self.assertGreaterEqual(above, 0 if not app else 8, got[6])
+                self.assertGreaterEqual(above, 8, got[6])
                 self.assertGreaterEqual(mark, 16)
                 self.assertNotEqual(mark, 999 - 64, "no New mark: the case is another one")
 
