@@ -6,6 +6,30 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-30
+
+- Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
+  waits for you, how another session is getting on or why a release stands: it answers itself, from the recent messages of all
+  your sessions. A short "and now?", "why?" or "do you hear me?" gets an answer too, and so does what you say to the voice itself
+  ("why did you skip that?"). Say what to open, press or find, and it does it, several things in a row ("open maps and tell it
+  to rebuild the south"). A remark, or words to somebody beside you, changes nothing.
+  Work, decisions and corrections go to the session they are for, also to one that is not on the screen. A plain phrase goes as
+  you said it, whole, with a pause in the middle too. Talk something over and say "all right, let maps do it": maps gets one
+  whole message, what to do, what you decided and the details that matter. "Undo" or "no, give it to the hub" said right after
+  takes the words back while they have not left.
+  What you say counts as what you type: "take an executor on Fable" changes the model at once, and so it is with tasks,
+  settings, a restart, a cancel, ordinary tools and the answers to cards. A model is known by its sound in your language too,
+  and a level you did not name stays the usual one. In a message voice control put together only your own words count as your
+  yes. Production, money, deleting and letters to people you name yourself: on a bare "yes, go" the session asks back in one
+  line. Five things still need your press: to connect somebody else's plugin or module or give it new permissions, a risky
+  tool, a deputy, a permission that stays, a secret to another hub.
+  It hears with the recognition of your hub's dictation (Settings → Modules → Voice): the built-in model, the ChatGPT row or your
+  own command. The text comes about two seconds after your last sound; with no dictation set up the plate says so, and a press
+  opens that section. The plate is a sign and a cross; under it stand the answer, as it comes, whom a message went to and how it
+  begins. A phrase that was not made out is told there ("I didn't make that out, say it again"), and what waited to be sent
+  does not go by itself; words for a session that did not go stay there with one press that sends them.
+  The model, Claude or ChatGPT, holds one conversation while the microphone is on and is given the recent messages of your
+  sessions and the text of the screen; the keys the hub recognizes and the Secrets section are left out. Turn it on in
+  Settings → Plugins; works after `hub restart`, reload the page
 - The section of Settings where a phone or a Mac is paired is called "Devices" now, not "Phone": Settings → General →
   Devices. Its address and all it does are as before; the notices, `hub remote connect` and the list of the bot's
   commands say it the same way. Nothing to set; reload the page
@@ -115,13 +139,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   that it stopped while the hub is about to go on with it; if the turns still fail with the network back, they are told so
   after the last try. The hub now also knows an outage by the words of its accounts gateway and by a request that timed
   out. Works after `hub restart` — thanks: @Serjiios
-
-### For sessions
-- The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
-  again, then do what they ask. Do not put up a new card with the same question. Your own card only; not for a button, an
-  option or a card they named
-
-## 2026-12-29
 - Voice control listens to one stream now, not to phrases cut out of the sound: while the microphone is on its sound goes to
   your hub all the time, and what you say is made out together with what you said just before it, by the recognition your
   dictation has. Short phrases ("the file", "logs", "yes") come out in your language: heard alone they came back in another
@@ -309,43 +326,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   names the plan, not a limit. Claude Code 2.1.355 and later say a refusal in other words, so a model suspended for an
   organization, and other refusals of an account, had stopped moving the pool too: they do again.
   Works after `hub restart` — thanks: @summers-julia
-
-### For sessions
-- A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
-  until you close it by that number, in the turn where everything asked for is really done: `hub errand done e4512 "<what
-  came out, one line>"`. Waiting for something - `hub errand later e4512 40m`; it will not be done - `hub errand drop e4512
-  "<why>"`; not your work - `hub errand pass e4512 "<why>"`, the hub takes it over; the words were plainly not to you -
-  `hub errand drop e4512 --no-errand`. An answer, a promise or a task handed out closes nothing: the core asks you again
-- One job of the schedule in full - `hub schedule show <id>` (`--json` for scripts), not `hub schedule list --full`: the same
-  text for that job alone; ended and removed ones are there for a week; an unknown id is refused with the closest ones
-- The hub no longer introduces itself on a person's first message: it is a task or a question, do it. `ONBOARDING.md` holds
-  only answers to what they ask about the hub. A session the page raised for the person's words answers in the hub's chat;
-  the hub is told what was answered in the label of their next message
-
-## 2026-12-28
-- Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
-  waits for you, how another session is getting on or why a release stands: it answers itself, from the recent messages of all
-  your sessions. A short "and now?", "why?" or "do you hear me?" gets an answer too, and so does what you say to the voice itself
-  ("why did you skip that?"). Say what to open, press or find, and it does it, several things in a row ("open maps and tell it
-  to rebuild the south"). A remark, or words to somebody beside you, changes nothing.
-  Work, decisions and corrections go to the session they are for, also to one that is not on the screen. A plain phrase goes as
-  you said it, whole, with a pause in the middle too. Talk something over and say "all right, let maps do it": maps gets one
-  whole message, what to do, what you decided and the details that matter. "Undo" or "no, give it to the hub" said right after
-  takes the words back while they have not left.
-  What you say counts as what you type: "take an executor on Fable" changes the model at once, and so it is with tasks,
-  settings, a restart, a cancel, ordinary tools and the answers to cards. A model is known by its sound in your language too,
-  and a level you did not name stays the usual one. In a message voice control put together only your own words count as your
-  yes. Production, money, deleting and letters to people you name yourself: on a bare "yes, go" the session asks back in one
-  line. Five things still need your press: to connect somebody else's plugin or module or give it new permissions, a risky
-  tool, a deputy, a permission that stays, a secret to another hub.
-  It hears with the recognition of your hub's dictation (Settings → Modules → Voice): the built-in model, the ChatGPT row or your
-  own command. The text comes about two seconds after your last sound; with no dictation set up the plate says so, and a press
-  opens that section. The plate is a sign and a cross; under it stand the answer, as it comes, whom a message went to and how it
-  begins. A phrase that was not made out is told there ("I didn't make that out, say it again"), and what waited to be sent
-  does not go by itself; words for a session that did not go stay there with one press that sends them.
-  The model, Claude or ChatGPT, holds one conversation while the microphone is on and is given the recent messages of your
-  sessions and the text of the screen; the keys the hub recognizes and the Secrets section are left out. Turn it on in
-  Settings → Plugins; works after `hub restart`, reload the page
 - A question card no longer takes away what you typed in it. Picking an option used to move the words out of the field,
   where nothing showed them, and typing or dictating again deleted them for good. Now the words stay, and the answer is the
   picked option with your words: "Option — your words". On a card where a tap answers, a tap with words in the field only
@@ -431,6 +411,32 @@ attaches to each session's next message only what it has not seen yet; the page 
   edge, a line between two bands. "Send" of the sign-in's code no longer runs off a narrow screen, a long command no longer
   squeezes the text into a narrow column, and the strips over the list ("Connecting…", "Away") are of one width. Needs
   `hub restart web`. A computer looks as before
+
+### For sessions
+- The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
+  again, then do what they ask. Do not put up a new card with the same question. Your own card only; not for a button, an
+  option or a card they named
+- A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
+  until you close it by that number, in the turn where everything asked for is really done: `hub errand done e4512 "<what
+  came out, one line>"`. Waiting for something - `hub errand later e4512 40m`; it will not be done - `hub errand drop e4512
+  "<why>"`; not your work - `hub errand pass e4512 "<why>"`, the hub takes it over; the words were plainly not to you -
+  `hub errand drop e4512 --no-errand`. An answer, a promise or a task handed out closes nothing: the core asks you again
+- One job of the schedule in full - `hub schedule show <id>` (`--json` for scripts), not `hub schedule list --full`: the same
+  text for that job alone; ended and removed ones are there for a week; an unknown id is refused with the closest ones
+- The hub no longer introduces itself on a person's first message: it is a task or a question, do it. `ONBOARDING.md` holds
+  only answers to what they ask about the hub. A session the page raised for the person's words answers in the hub's chat;
+  the hub is told what was answered in the label of their next message
+- `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
+  accepted, within a day). Otherwise whoever raised you is told it counts as your own decision.
+- `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
+  or a module, a risky tool, a deputy, a permission that stays and a secret to another hub are given by a press: put up a card
+- Such a message may be an errand voice control put together from its talk with the owner: do it as a typed one. The note under
+  it, "What the owner said themselves", holds their own words: `--for` and every gate read only those, and what cannot be undone
+  and is not in them you ask about. `hub show mN` prints both
+- `--model M --effort E --for mN`: the message has to name the model only. A level the owner did not name is not set, the usual
+  one stays, and the command says so
+
+## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
   stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the
@@ -453,17 +459,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
   app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
   downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
-
-### For sessions
-- `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
-  accepted, within a day). Otherwise whoever raised you is told it counts as your own decision.
-- `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
-  or a module, a risky tool, a deputy, a permission that stays and a secret to another hub are given by a press: put up a card
-- Such a message may be an errand voice control put together from its talk with the owner: do it as a typed one. The note under
-  it, "What the owner said themselves", holds their own words: `--for` and every gate read only those, and what cannot be undone
-  and is not in them you ask about. `hub show mN` prints both
-- `--model M --effort E --for mN`: the message has to name the model only. A level the owner did not name is not set, the usual
-  one stays, and the command says so
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself
