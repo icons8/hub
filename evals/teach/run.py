@@ -242,8 +242,10 @@ def main():
         return child(a.story[0], a.one, a.model, a.effort)
     out, jobs = os.path.abspath(a.out or tempfile.mkdtemp(prefix="eval-teach-")), []
     for path in a.story or sorted(glob.glob(os.path.join(HERE, "*.json"))):
+        with open(path, encoding="utf-8") as f:
+            name = json.load(f)["id"]
         for n in range(1, a.trials + 1):
-            folder = os.path.join(out, f"{os.path.splitext(os.path.basename(path))[0]}-{n}")
+            folder = os.path.join(out, f"{name}-{n}")
             os.makedirs(folder, mode=0o700)
             jobs.append((path, folder))
     whole = []
