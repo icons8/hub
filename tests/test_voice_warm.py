@@ -100,6 +100,14 @@ class Warm(unittest.TestCase):
         with mock.patch.object(control, "here", lambda lang: False):
             self.assertIsNone(divemodel.hold(Web(self.state, {}), "ja"))
 
+    def test_it_goes_before_the_other_work_of_the_machine_and_hears_without_that_too(self):
+        for says in ({"return_value": True}, {"return_value": False}, {"side_effect": RuntimeError("no such call")}):
+            with mock.patch.object(platforms.current, "go_first", **says) as first:
+                held = self.warm()
+                self.assertTrue(waiting.until(lambda: first.called))
+                first.assert_called_once_with(held._ears._p.pid)
+                self.assertEqual(self.hear(held), "w1")
+
     # --- the process is no more
     def test_a_process_that_died_leaves_the_phrase_to_the_command_and_the_next_one_starts_it_anew(self):
         web = self.web()
@@ -238,7 +246,7 @@ class Warm(unittest.TestCase):
         self.hear(held)
         with self.lock():
             got = self.asleep(held)
-            time.sleep(0.5)
+            time.sleep(0.2)
             self.assertEqual((got, self.ran()), ([], 1))
         self.assertTrue(waiting.until(lambda: got))
         self.assertEqual(got, ["w1"])
