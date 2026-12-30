@@ -2047,12 +2047,10 @@ def main(argv):
     ARGV = list(argv)
     cmd, rest = argv[0], argv[1:]
     from core import liaison as _liaison
-    if ME == _liaison.NAME and cmd not in (*_liaison.COMMANDS, "contacts") and not _liaison.may_run(argv):
-        # the hub bus's liaison reads another hub's words: its commands are the bus's (core/liaison.COMMANDS, the same
-        # list as its guard); local ones (a browser, a file copy) never reach the core's checks. `hub contacts` refuses
-        # it itself, with its own reason (not_for_liaison)
-        from core import i18n
-        sys.exit(i18n.t("cli.bus.liaison_closed", cmd=cmd))
+    if ME == _liaison.NAME:   # it reads another hub's words: only its own commands, and only its own card
+        from core import liaisoncli
+        if liaisoncli.run(argv, STATE):
+            return
     from core import critic as _critic
     if _critic.is_critic(ME) and (current().get("sessions", {}).get(ME) or {}).get("critic"):
         # a critic reads and changes nothing (core/critic.py): no hub command at all — the core refuses its facts too,

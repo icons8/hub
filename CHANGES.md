@@ -26,6 +26,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   icon, keep their own. The rows of the marketplace itself draw such a new icon whole too, without the frame and the
   rounded box of an ordinary picture. Nothing to set; on update restart the page: `hub restart web`
   — thanks: @Eugenius-S (PR #310)
+- The liaison, the session that talks to other hubs, can see where a card it has put to you stands: open, answered or
+  withdrawn. It used to be refused there and spent steps on other ways to find out. Only its own recent card opens to it:
+  your other cards, messages, tasks and the sessions' conversations stay closed, for it reads other hubs' words. Nothing to
+  set or restart — thanks: @eniwito
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

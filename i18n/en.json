@@ -597,7 +597,7 @@
  "cli.bus.flag_value": "{flag} needs a value",
  "cli.bus.install_failed": "the installation failed (code {rc}); the command: {command}",
  "cli.bus.installing": "installing the library for the hub only: {command}",
- "cli.bus.liaison_closed": "hub {cmd} is closed to the liaison — its commands: hub bus …, hub question withdraw qN, hub gist",
+ "cli.bus.liaison_closed": "hub {cmd} is closed to the liaison — its commands: hub bus …, hub show qN (its own recent card), hub question withdraw qN, hub gist",
  "cli.bus.liaison_no_send": "the liaison does not write to itself: words out — hub bus send",
  "cli.bus.linked": "{name} ↔ {person}: the link is recorded (it gives no trust: the key — by the check code)",
  "cli.bus.sessions_more": {"one": "… and {count} more: hub bus sessions <words> finds it", "other": "… and {count} more: hub bus sessions <words> finds them"},

@@ -537,7 +537,7 @@
  "cli.bus.join_step.joined": "хаб на ретрансляторі",
  "cli.bus.join_step.joining": "реєстрація на ретрансляторі за запрошенням",
  "cli.bus.join_step.linked": "підтвердження отримано",
- "cli.bus.liaison_closed": "hub {cmd} закрита для зв’язкового — його команди: hub bus …, hub question withdraw qN, hub gist",
+ "cli.bus.liaison_closed": "hub {cmd} закрита для зв’язкового — його команди: hub bus …, hub show qN (своя нещодавня картка), hub question withdraw qN, hub gist",
  "cli.bus.liaison_no_send": "зв’язковий не пише сам собі: слова назовні — hub bus send",
  "cli.bus.link_hint": "запрошення вище — для одного зв’язку, дійсне до {when}. Передайте його власнику іншого хаба будь-яким каналом; там: hub bus join - (або «Прийняти запрошення» на сторінці).",
  "cli.bus.link_unposted": "дозволу запрошення ще немає на ретрансляторі — транспорт запише його, щойно ретранслятор відповість (hub bus relay status)",

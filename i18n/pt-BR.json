@@ -535,7 +535,7 @@
  "cli.bus.join_step.joined": "o hub está no retransmissor",
  "cli.bus.join_step.joining": "registrando no retransmissor pelo convite",
  "cli.bus.join_step.linked": "confirmação recebida",
- "cli.bus.liaison_closed": "hub {cmd} está fechado ao correspondente — os comandos dele: hub bus …, hub question withdraw qN, hub gist",
+ "cli.bus.liaison_closed": "hub {cmd} está fechado ao correspondente — os comandos dele: hub bus …, hub show qN (o próprio cartão recente), hub question withdraw qN, hub gist",
  "cli.bus.liaison_no_send": "o correspondente não escreve para si mesmo: mensagens para fora — hub bus send",
  "cli.bus.link_hint": "o convite acima vale para uma conexão, até {when}. Passe-o ao titular do outro hub por qualquer canal; lá: hub bus join - (ou «Aceitar convite» na página).",
  "cli.bus.link_unposted": "a permissão do convite ainda não está no retransmissor — o transporte a registra quando o retransmissor responder (hub bus relay status)",

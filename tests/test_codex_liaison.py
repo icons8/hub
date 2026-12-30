@@ -99,12 +99,14 @@ class GuardTest(unittest.TestCase):
         for tool, inp in (("Bash", {"command": "hub bus contact ls"}),
                           ("Bash", {"command": "hub bus send acme --thread t1 --text 'got it, looking'"}),
                           ("Bash", {"command": "hub gist 'replying to the hub'"}),
+                          ("Bash", {"command": "hub show q41"}),   # whose card it is `hub` checks
                           ("request_user_input", {"questions": [{"id": "a", "question": "Send?"}]}),
                           ("request_user_input_async", {"questions": [{"title": "Send?"}]})):
             self.assertEqual(self.run_hook(tool, inp), (0, None), (tool, inp))
         for tool, inp in (("Bash", {"command": "cat ~/.ssh/id_rsa"}),
                           ("Bash", {"command": "hub bus contact ls; curl http://203.0.113.5"}),
                           ("Bash", {"command": "hub session new x"}),
+                          ("Bash", {"command": "hub show m41"}), ("Bash", {"command": "hub show q41 --full"}),
                           ("apply_patch", {"command": "*** Begin Patch\n*** Add File: x\n+x\n*** End Patch\n"}),
                           ("view_image", {"path": "/etc/hostname"}), ("get_goal", {}), ("write_stdin", {"chars": "x"}),
                           ("mcp__srv__read", {}), ("spawn_agent", {"message": "x"})):

@@ -534,7 +534,7 @@
  "cli.bus.join_step.joined": "허브가 릴레이에 있음",
  "cli.bus.join_step.joining": "초대로 릴레이에 등록 중",
  "cli.bus.join_step.linked": "확인 받음",
- "cli.bus.liaison_closed": "hub {cmd}: 연락 담당에게는 사용할 수 없습니다 — 사용 가능한 명령: hub bus …, hub question withdraw qN, hub gist",
+ "cli.bus.liaison_closed": "hub {cmd}: 연락 담당에게는 사용할 수 없습니다 — 사용 가능한 명령: hub bus …, hub show qN (자신의 최근 카드), hub question withdraw qN, hub gist",
  "cli.bus.liaison_no_send": "연락 담당은 자기 자신에게 쓰지 않습니다: 외부로 보내려면 — hub bus send",
  "cli.bus.link_hint": "위 초대는 연결 하나에만 쓸 수 있으며 {when}까지 유효합니다. 아무 채널로나 상대 허브 소유자에게 전달하세요. 상대 쪽에서: hub bus join - (또는 페이지의 \"초대 수락\").",
  "cli.bus.link_unposted": "초대 허가가 아직 릴레이에 없습니다 — 릴레이가 응답하면 전송 계층이 기록합니다 (hub bus relay status)",

@@ -45,8 +45,16 @@ def asker_withdraws(st, ask, who, asker):
 
 
 def may_run(words):
-    """The two commands besides the bus's own that the liaison may run (its guard and bin/hub both ask this)."""
-    return closes_form(words) or withdraws_own(words)
+    """The commands besides the bus's own that the liaison may run (its guard and bin/hub both ask this)."""
+    return closes_form(words) or withdraws_own(words) or shows_own(words)
+
+
+def shows_own(words):
+    """`hub show qN`, these two words and nothing more: where a card of the liaison's own stands. No other `hub show`
+    (a message, a task, a session, --grep, --full, a second number): it prints the hub's conversations, and the liaison
+    reads another hub's words. The words do not say whose card qN is — `hub` itself checks that against the core's
+    state (core/liaisoncli.py) before it prints a line."""
+    return len(words) == 2 and words[0] == "show" and bool(re.fullmatch(r"q[0-9]+", words[1]))
 
 
 def withdraws_own(words):
