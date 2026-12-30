@@ -11,7 +11,7 @@ machine at once, and a phrase said aloud is waited for.
 The process starts with the talk, so the first words do not wait for the model, and ends with it: Warm.stop, the end of the
 page's server (its stdin closes). It did not start, died or does not answer: hear() gives None, the caller makes that very
 request out by the command, and the next request starts the process anew - until FAILS requests in a row came to nothing:
-the rest of the talk goes by the command.
+for PAUSE seconds the talk goes by the command. A wait for the lock is no failure: the command would wait for it too.
 
 The stdlib only, no imports of the hub besides platforms and the voice module (the process runs as a script)."""
 import contextlib
@@ -30,7 +30,8 @@ from modules.voice import held, stream  # noqa: E402
 
 REST = 0.1       # s the lock stays free after a pass: whoever waits for it looks every 0.05 s (platforms: exclusive)
 LATE = 2 / 3     # of the time a request has: no answer by then - the process is stopped, and the command has the rest of it
-FAILS = 3        # requests in a row the process gave nothing for: no more of it in this talk
+FAILS = 3        # requests in a row the process gave nothing for: none is started ...
+PAUSE = 60       # ... for so many seconds
 
 _all = weakref.WeakSet()   # the talks that hold a model
 
@@ -38,7 +39,7 @@ _all = weakref.WeakSet()   # the talks that hold a model
 def stop_all():
     """Voice control was turned off: its files are about to go, and a process that has them open would keep them."""
     for w in list(_all):
-        w.stop()
+        w.release()
 
 
 class _Ears(held.Held):
@@ -54,18 +55,31 @@ class _Ears(held.Held):
         except Exception as e:  # noqa: BLE001 — whatever the system says to it
             print(f"voice control: no priority: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
 
-    def hear(self, pcm, cancel):
+    waiting = 0   # the request that waits for the lock another recording has
+
+    def late(self):
+        """Most of a request's time is over: the process is stopped (that frees a write that waits, too) - not one that only
+        waits for its turn."""
+        if self.waiting != self._no:
+            self.stop("late")
+
+    def hear(self, pcm, cancel, until):
         """-> the text; Cancelled - at once, the process gives its pass up by itself; RuntimeError - no text of it here."""
         before, no = self._no, self._ask(pcm)
         while True:
             got = self._next()
-            if got and got["id"] == no:
+            if got and "waits" in got:
+                self.waiting = got["waits"]
+            elif got and got["id"] == no:
                 if "text" in got:
                     return got["text"]
                 raise RuntimeError(got["none"])
             if cancel.is_set():
                 self._cancel(no)
                 raise stream.Cancelled
+            if time.monotonic() >= until:   # (only one that waits for the lock comes to this: late)
+                self._cancel(no)
+                raise RuntimeError("busy")
             if not got and before:
                 self._cancel(before)   # one given up before: a pass that was just beginning may have missed the word of it
 
@@ -77,6 +91,7 @@ class Warm:
         self._state, self._record = state, record
         self._lock = threading.Lock()
         self._ears, self._failed, self._over = None, 0, False
+        self._again = 0.0   # the moment a process may be started again
         _all.add(self)
         self._ready()
 
@@ -86,11 +101,11 @@ class Warm:
         ears = self._ready()
         got = why = None
         if ears:
-            late = threading.Timer(max(0.0, until - time.monotonic()) * LATE, ears.stop, ("late",))   # (it frees a write that waits, too)
+            late = threading.Timer(max(0.0, until - time.monotonic()) * LATE, ears.late)
             late.daemon = True
             late.start()
             try:
-                got = ears.hear(pcm, cancel)
+                got = ears.hear(pcm, cancel, until)
             except RuntimeError as e:
                 why = str(e)
             finally:
@@ -99,12 +114,23 @@ class Warm:
             raise stream.Cancelled
         if why:
             print(f"voice control: the loaded model gave no text ({why}), the command makes it out", file=sys.stderr, flush=True)
-        self._failed = self._failed + 1 if got is None else 0
+        if got is not None:
+            self._failed = 0
+        elif why != "busy" and time.monotonic() >= self._again:
+            self._failed += 1
+            if self._failed >= FAILS:
+                self._again = time.monotonic() + PAUSE
+                self.release()
         return got
 
     def stop(self):
+        self._over = True
+        self.release()
+
+    def release(self):
+        """The process goes; the talk's next request starts another."""
         with self._lock:
-            self._over, ears, self._ears = True, self._ears, None
+            ears, self._ears = self._ears, None
         if ears:
             ears.stop()
 
@@ -113,9 +139,7 @@ class Warm:
         with self._lock:
             if self._over:
                 raise stream.Cancelled
-            if self._failed >= FAILS:
-                if self._ears:
-                    self._ears.stop()
+            if time.monotonic() < self._again:
                 return None
             if self._ears is None or self._ears.off:
                 self._ears = None
@@ -132,6 +156,7 @@ class Process(held.Process):
 
     @contextlib.contextmanager
     def turn(self, no):
+        told = no is None
         with contextlib.ExitStack() as lock:
             while True:
                 if self.gone(no) or no is None and not self.asked.empty():   # (the first load gives way to the first request)
@@ -143,6 +168,8 @@ class Process(held.Process):
                         break
                 except TimeoutError:
                     left = held.LOOK
+                    if not told:
+                        told = self.tell({"waits": no}) or True
                 time.sleep(min(left, held.LOOK))
             yield
         if not self.gone(no):   # (after a pass given up the next one is the end of a phrase: at once)

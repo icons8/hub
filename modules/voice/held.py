@@ -4,7 +4,8 @@ start a program and load the model for every request.
 
     <localdraft.py | warm.py> --state <state folder> [--record <file>]
     stdin:  {"id": n, "bytes": b}\n and b bytes of 16 kHz 16-bit mono sound; {"cancel": n}\n - its text is not needed
-    stdout: {"id": n, "text": …, "took": s} | {"id": n, "none": busy | cancelled | failed, "took": s} | {"off": why}
+    stdout: {"id": n, "text": …, "took": s} | {"id": n, "none": busy | cancelled | failed, "took": s} | {"off": why} |
+            {"waits": n} (warm.py: another recording has the lock, this request waits for it)
 
 One request at a time is made out, in the order they came. `voice.lock` is held for one pass, never between them, and the
 model's record is read under it at each pass: the model was switched or removed - the process ends. The end of stdin (the
@@ -103,7 +104,7 @@ class Process:
     def __init__(self, state, inp, tell, record=local.RECORD):
         self.state, self.inp, self.tell, self.record = state, inp, tell, record
         self.asked, self.dropped = queue.Queue(), 0
-        self.doing = None   # the request whose pass goes on
+        self.doing, self.guard = None, threading.Lock()   # the request whose pass goes on: a cancel is for that one, never for the next
         self.rec = self.vad = self.session = None
 
     def read(self):
@@ -112,8 +113,9 @@ class Process:
             head = json.loads(line)
             if "cancel" in head:
                 self.dropped = max(self.dropped, head["cancel"])
-                if self.session and self.doing == head["cancel"]:   # (never the pass after it)
-                    self.session.cancel()
+                with self.guard:
+                    if self.session and self.doing == head["cancel"]:
+                        self.session.cancel()
             else:
                 self.asked.put((head["id"], self.inp.read(head["bytes"])))
         os._exit(0)   # the hub is gone, or has no need of us: not a moment more of the lock
@@ -131,7 +133,8 @@ class Process:
 
     def one(self, no, pcm):
         """One pass under the lock; → why the process ends, None — it goes on."""
-        began, out, self.doing = time.monotonic(), None, no
+        began, out = time.monotonic(), None
+        self.does(no)
         try:
             with self.turn(no):
                 began = time.monotonic()
@@ -148,10 +151,14 @@ class Process:
             if self.session is None:
                 return "died"   # the model does not load: the exact recognition will say why
             out = {"none": "cancelled" if self.gone(no) else "failed"}
-        self.doing = None
+        self.does(None)
         if no:
             self.tell({"id": no, **out, "took": 0.0 if out.get("none") == "busy" else round(time.monotonic() - began, 3)})
         return None
+
+    def does(self, no):
+        with self.guard:
+            self.doing = no
 
     def gone(self, no):
         """Nobody waits for this request any more."""

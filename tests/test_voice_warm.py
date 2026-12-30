@@ -140,12 +140,25 @@ class Warm(unittest.TestCase):
         self.mark("die")
         self.assertEqual([self.hear(held) for _ in range(warm.FAILS + 3)], [None] * (warm.FAILS + 3))
         self.assertEqual(self.ran(), warm.FAILS)
+        self.mark("die", False)
+        held._again = 0.0   # the pause is over: it is tried again
+        self.assertEqual(self.hear(held), "w1")
 
     def test_a_process_that_does_not_start_is_the_commands_work(self):
         with mock.patch.object(warm, "_Ears", side_effect=OSError("no memory")) as tried:
             held = self.warm()
             self.assertEqual([self.hear(held) for _ in range(5)], [None] * 5)
         self.assertEqual(tried.call_count, 1 + warm.FAILS)
+
+    def test_a_long_wait_for_the_lock_neither_stops_the_process_nor_counts_as_its_failure(self):
+        held = self.warm()
+        self.hear(held)
+        ears = held._ears
+        with self.lock():
+            for _ in range(warm.FAILS):
+                self.assertIsNone(self.hear(held, within=0.6))   # (the command would not have had it either)
+        self.assertEqual((ears.off, held._failed), ("", 0))
+        self.assertEqual((self.hear(held), len(self.lines("loads"))), ("w1", 1))
 
     def test_a_silent_process_leaves_the_command_a_part_of_the_time(self):
         held = self.warm()
@@ -227,6 +240,7 @@ class Warm(unittest.TestCase):
             divemodel.toggled(web, control.PLUGIN, False)
             self.assertTrue(cleared.wait(waiting.seconds(20)))
         self.assertEqual(over, [True])
+        self.assertEqual(self.hear(held), "w1")   # turned on again before the page asked: the talk goes on, and it hears
 
     def test_a_server_that_was_killed_leaves_no_process(self):
         code = ("import sys, threading, time\nsys.path.insert(0, sys.argv[1])\nfrom modules.voice import warm\n"
