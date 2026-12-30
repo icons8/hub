@@ -1749,9 +1749,9 @@ colors by themselves. A library of components for plugins, `hub.ui`, is a plan
 
 **How to choose.**
 
-- (proposed) A ready function first, then a class of the page, then your own layout.
-- (proposed) One `primary` button on a screen, for its main action.
-- (proposed) A plugin's own classes have a prefix of their own, for example its name, so they do not meet the page's.
+- A ready function first, then a class of the page, then your own layout.
+- One `primary` button on a screen, for its main action.
+- A plugin's own classes have a prefix of their own, for example its name, so they do not meet the page's.
 
 In your own CSS a color is read by its role, as [Design tokens](#design-tokens) says.
 
