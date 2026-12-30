@@ -1,6 +1,6 @@
 """`hub uninstall [--purge] [--yes] [--dry-run]` (installer spec §10): takes this hub off the machine the way the
 install scripts put it on (deploy/): stops it, removes its OS service (a launchd agent, a systemd --user unit, the
-Windows scheduler task and its PATH entry) and the terminal commands that lead to it. The data — the state folder
+Windows scheduler task and its PATH entry), the agents' Chrome and the terminal commands that lead to it. The data — the state folder
 (journal, conversations of sessions, settings) — stays unless `--purge` is given, and then only after a second,
 typed confirmation (or `--yes`).
 
@@ -673,6 +673,27 @@ def stop_runs(state):
         pass
 
 
+def stop_browsers(state):
+    """The agents' Chrome is started apart from hub-up too and outlives it (modules/browser/leave.py): it goes with the
+    hub, before its profile does. Whatever goes wrong here does not stop the rest."""
+    try:
+        from core import catalog
+        from modules.browser import leave
+        try:
+            cfg = catalog.load_config(state)
+        except (OSError, ValueError):   # a broken hub.json: the profiles in the state folder are known without it
+            cfg = {}
+        leave.stop(state, cfg)
+    except Exception:  # noqa: BLE001 — a Chrome that stays holds its folder: the step that deletes it says so
+        pass
+
+
+def stop_apart(state):
+    """What of the hub lives apart from hub-up, once that has gone."""
+    for stop in (stop_codex_login, stop_runs, stop_browsers):
+        stop(state)
+
+
 def codex_logout(state, home):
     """account/logout of Codex in that folder (core/codexcli, the same as "Sign out" in "Settings -> Codex")."""
     from core import codexcli
@@ -843,8 +864,7 @@ def execute(steps, run=subprocess.run, say=print):
                 except OSError:
                     still_up = True
                     raise
-                stop_codex_login(s["path"])
-                stop_runs(s["path"])
+                stop_apart(s["path"])
             say("  ✓ " + s["what"])
             for line in after:
                 say("      " + line)

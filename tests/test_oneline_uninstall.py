@@ -587,7 +587,9 @@ class Windows(unittest.TestCase):
         self.assertEqual(got["cmd"][-2], "-EncodedCommand")
         script = base64.b64decode(got["cmd"][-1]).decode("utf-16-le")
         self.assertEqual(got["cmd"][0], "powershell.exe")
-        self.assertIn("Wait-Process -Id 4321,99", script)
+        self.assertIn("foreach ($id in 4321,99) { Wait-Process -Id $id", script)
+        self.assertLess(script.index("Wait-Process"), script.index("Start-Sleep 5"))   # cmd.exe reads hub.cmd once more
+        self.assertLess(script.index("Start-Sleep 5"), script.index("Rename-Item"))
         self.assertIn(r"'C:\Users\x\AppData\Local\Programs\agents-hub'", script)
         self.assertIn("'C:\\it''s'", script)
         self.assertIn("rd /s /q", script)

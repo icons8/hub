@@ -207,12 +207,13 @@ name stays), the marked PATH line of the shell's profiles — only when
 it — the pointer `<state>/app` and the git and Python links through it, and every environment in `<data>/shells` no
 other hub of this user stands on (their `<state>/app`, a `layers/shell-update.json` that names one): write rights back
 first; the hub's own processes that outlived hub-up (a setup step) are stopped, a program of another hub keeps its
-environment. When nothing of `<data>` is in use, all of it goes (the downloads, the log) and linger, if the install
+environment. The Chrome the hub opened for its agents (a profile in `<state>`, or a browser of `hub.json` by its profile and
+port) is asked to close and stopped if it stays (`modules/browser/leave.py`). When nothing of `<data>` is in use, all of it goes (the downloads, the log) and linger, if the install
 turned it on (`<data>/linger.json`). Windows: the environment the command itself runs on is deleted by a PowerShell
 apart once the command has ended — only a folder that still holds its mark `.agents-hub-removing`, taken aside
 first, so a line run at once is not touched (`%TEMP%\agents-hub-uninstall.log`). The data (`<state>`, `hub.json`) stays: the line
 takes such a hub as its own again (its mark `<state>/layers/oneline.json`, written by setup.py); `--purge` deletes it too. Never touched: Claude Code,
-`~/.claude`, Codex and `~/.codex`, Chrome.
+`~/.claude`, Codex and `~/.codex`, the installed Chrome and the person's own windows of it.
 
 ## The look
 

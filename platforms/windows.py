@@ -1845,7 +1845,10 @@ def remove_later(paths, pids):
     quote = lambda p: "'" + p.replace("'", "''") + "'"  # noqa: E731
     log = os.path.join(os.environ.get("TEMP") or os.path.expanduser("~"), "agents-hub-uninstall.log")
     script = ("$ErrorActionPreference = 'SilentlyContinue'\n"
-              f"Wait-Process -Id {','.join(str(int(p)) for p in pids)} -Timeout 600\n"
+              # the pause: the cmd.exe of <state>/bin/hub.cmd reads that file once more after the command, and it may not be
+              # among the pids (a console the person typed `hub` in, one whose command line could not be read in time);
+              # with the folder gone by then the command failed with "The system cannot find the path specified."
+              f"foreach ($id in {','.join(str(int(p)) for p in pids)}) {{ Wait-Process -Id $id -Timeout 600 }}; Start-Sleep 5\n"
               f"$paths = @({', '.join(quote(p) for p in paths)})\n"
               "foreach ($i in 1..30) {\n"
               "  $left = 0\n"
