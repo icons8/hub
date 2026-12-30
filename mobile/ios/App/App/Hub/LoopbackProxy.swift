@@ -628,7 +628,9 @@ final class LoopbackProxy {
             }
             var begun: HubClient.Begun?
             if !files, ProxyAnswer.hasCopy(method: req.method, target: req.target, tag: req.header("If-None-Match")) {
-                begun = soon(req)
+                let held = up   // the connection this WebView connection holds carries the check, not a second one beside it
+                up = nil
+                begun = soon(req, on: held)
                 if begun == nil { return try unchanged(req, to: s) }
             }
             return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up, entry: nil, begun: begun)
@@ -660,13 +662,13 @@ final class LoopbackProxy {
     /// The hub's word on a file the WebView has and only checks: its answer begun (the head read), whatever it says; nil — none
     /// came in copyFor. Then the page starts with its copy, not with the wait for a server that went silent; the next open checks
     /// again.
-    private func soon(_ req: HttpRequest) -> HubClient.Begun? {
+    private func soon(_ req: HttpRequest, on held: Upstream?) -> HubClient.Begun? {
         let headers = upstream(req)
         let wait = NSCondition()
         var got: HubClient.Begun?
         var ended = false, late = false
         Thread.detachNewThread { [client] in
-            let b = try? client.begin("GET", req.target, headers: headers)
+            let b = try? client.begin(req.target, headers: headers, on: held)
             wait.lock()
             ended = true
             if !late { got = b }
@@ -754,7 +756,7 @@ final class LoopbackProxy {
             return req.keepAlive
         case let .answer(answer, hubReader):
             if let entry { return try answered(entry, answer, hubReader, req, to: s, keep: &keep) }
-            if answer.header("Content-Type")?.hasPrefix("text/event-stream") == true { cur?.silence.streams = true }
+            cur?.silence.answered(answer.headers)
             do {
                 let goesOn = try respond(answer, hubReader, req, port: port, kept: kept, stream: stream, lang: lang, to: s, keep: &keep)
                 // a stream of no stated length ends without an error wherever it is cut

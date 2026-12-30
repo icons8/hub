@@ -583,7 +583,9 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                     // own request gives up before it, and the state's limit is longer — the owner, 16.12)
                     if beside {
                         e.limit.failedEarly(reason)
-                        self.askAgain(e, ask, until: until)
+                        // past the limit (the hello's own request ran out under a page that is there): over, the hub shown
+                        // again asks anew
+                        if e.limit.passed { e.asking = nil } else { self.askAgain(e, ask, until: until) }
                         return self.begin(call, e, updateApp: false, started: true)
                     }
                     e.asking = nil

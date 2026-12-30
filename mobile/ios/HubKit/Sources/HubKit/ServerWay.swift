@@ -209,6 +209,11 @@ public struct Silence {
         tail = Array((tail + d.suffix(8)).suffix(8))
     }
 
+    /// The answer's head says what it is: only a stream of events is one, not a refusal (a 401's JSON) of a stream asked for.
+    public mutating func answered(_ headers: [Header]) {
+        streams = headers.contains { $0.name.lowercased() == "content-type" && $0.value.lowercased().hasPrefix("text/event-stream") }
+    }
+
     /// The last bytes end an event: a blank line, or the mark the hub's packer flushes after each one (Z_SYNC_FLUSH) — with the
     /// end of its HTTP chunk after either.
     var between: Bool {

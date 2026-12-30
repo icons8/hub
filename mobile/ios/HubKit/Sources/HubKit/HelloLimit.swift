@@ -21,8 +21,12 @@ public final class HelloLimit {
 
     private var off = false
 
+    /// The limit came, whatever it said: a hello that fails after it is over, nobody asks it again or ends it later.
+    public private(set) var passed = false
+
     /// At the limit: the reason the window says, or nil — the limit says nothing. `seen`: the page was on the screen.
     public func due(covering: Bool, failed: Bool, seen: Bool) -> String? {
+        passed = true
         if off || seen || !covering || failed { return nil }
         return why ?? "unreachable"
     }

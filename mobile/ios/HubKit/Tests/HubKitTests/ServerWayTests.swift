@@ -192,6 +192,20 @@ final class ServerWayTests: XCTestCase {
         XCTAssertFalse(s.inside, "nothing came yet")
     }
 
+    /// The page asked for its stream and got a refusal with a body: whole, not a stream cut inside an event.
+    func testARefusedStreamIsNoCutOne() {
+        var s = Silence()
+        s.streams = true
+        s.asked()
+        s.heard(Data("HTTP/1.1 401 Unauthorized\r\n\r\n{\"error\":\"sign_in\"}".utf8))
+        s.answered([("Content-Type", "application/json")])
+        XCTAssertFalse(s.inside)
+        s.waits()
+        XCTAssertEqual(looks(&s, 10), [.ask], "one that stops halfway is asked about, as any answer")
+        s.answered([("content-type", "text/event-stream; charset=utf-8")])
+        XCTAssertTrue(s.inside)
+    }
+
     func testAModuleThinksHalfwayForAsLongAsTheHubWaitsForIt() {
         var s = Silence()
         s.asked()

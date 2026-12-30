@@ -600,18 +600,30 @@ final class HubClient {
         let reader: Reader
     }
 
-    /// A request of the page (no body) up to its answer's head, on a connection of the pool: the caller's from then on.
-    func begin(_ method: String, _ target: String, headers: [Header]) throws -> Begun {
-        let (u, _) = try take(files: false)
-        do {
-            try u.write(head(method: method, target: target, files: false, headers: headers, bodyLength: nil))
-            let r = Reader(u)
-            let h = try Http.readResponse(r)
-            keep(h, files: false, target: target)
-            return Begun(upstream: u, head: h, reader: r)
-        } catch {
+    /// A GET of the page up to its answer's head, on `held` (closed when it no longer fits) or a connection of the pool: the
+    /// caller's from then on. A kept connection the hub closed meanwhile: once more on a new one.
+    func begin(_ target: String, headers: [Header], on held: Upstream? = nil) throws -> Begun {
+        var ready = held
+        if let u = held, !fits(u, files: false) {
             u.close()
-            throw error
+            ready = nil
+        }
+        var again = false
+        while true {
+            let (u, reused) = try ready.map { (upstream: $0, reused: true) } ?? take(files: false, fresh: again)
+            ready = nil
+            do {
+                try u.write(head(method: "GET", target: target, files: false, headers: headers, bodyLength: nil))
+                let r = Reader(u)
+                let h = try Http.readResponse(r)
+                keep(h, files: false, target: target)
+                return Begun(upstream: u, head: h, reader: r)
+            } catch {
+                let ours = u.ended   // cut here (the window closed, its server silent), not by the hub: not asked again
+                u.close()
+                guard reused, !again, !ours else { throw error }
+                again = true
+            }
         }
     }
 

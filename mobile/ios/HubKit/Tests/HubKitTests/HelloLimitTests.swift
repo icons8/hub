@@ -19,6 +19,15 @@ final class HelloLimitTests: XCTestCase {
         XCTAssertNil(HelloLimit().due(covering: false, failed: false, seen: false), "a screen on its way out")
     }
 
+    /// The limit came while the hello was still out: one that fails after it is over (the window asks its own again later).
+    func testAHelloThatFailsAfterTheLimitIsOver() {
+        let l = HelloLimit()
+        XCTAssertFalse(l.passed)
+        XCTAssertNil(l.due(covering: false, failed: false, seen: true))
+        l.failedEarly("channel")
+        XCTAssertTrue(l.passed)
+    }
+
     /// "Try again" before the hello was in: the page's new wait is not cut by the first hello's limit.
     func testAPageStartedAgainIsNotCut() {
         let l = HelloLimit()
