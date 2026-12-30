@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Is "I will remember" true? The press on "Make it a direction" / "Make it a specialist" (core/teach.py) with a real claude.
+"""Is "I will remember" true? The press on "Make it a direction" / "Make me a specialist" (core/teach.py) with a real claude.
 
   evals/teach/run.py [--story FILE] [--trials 5] [--model sonnet] [--effort medium] [--out DIR]
 

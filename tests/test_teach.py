@@ -1,6 +1,9 @@
 """The offers of a direction and of a specialist under a result (core/teach.py): when one is made, every reason it is not,
 and what the answers leave behind. Folded from events; hubd's look at the folder is tests/test_teach_job.py."""
 import tests  # noqa: F401 - keep the machine's settings out
+import glob
+import json
+import os
 import unittest
 
 from core import delegations, executors, forms, reducer, teach, views
@@ -525,6 +528,24 @@ class Records(Base):
         self.st.pop("teach", None)
         self.matter("catalog")
         self.assertEqual(teach.record(self.st), {})
+
+
+class Names(unittest.TestCase):
+    """What a text names is what the person sees on the page, in every language: the button, the group of the list."""
+
+    def test_the_names_inside_the_texts_are_the_ones_on_the_page(self):
+        quoted = {"core.msg.teach_direction": "web.teach.yes_direction", "core.msg.teach_specialist": "web.teach.yes_specialist"}
+        groups = {"web.teach.made_direction": "web.sidebar.group_directions", "web.teach.made_direction_named": "web.sidebar.group_directions",
+                  "web.teach.made_specialist": "web.sidebar.group_agents"}
+        for path in sorted(glob.glob(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "i18n", "*.json"))):
+            with open(path, encoding="utf-8") as f:
+                texts = json.load(f)
+            for key, name in {**quoted, **groups}.items():
+                if key not in texts or name not in texts:
+                    continue   # not a catalog, or a language not translated yet
+                shown = texts[name] if key in quoted or len(texts[name]) < 7 else texts[name][:-2]   # its ending changes with the case
+                with self.subTest(language=os.path.basename(path), key=key):
+                    self.assertIn(shown, texts[key])
 
 
 if __name__ == "__main__":

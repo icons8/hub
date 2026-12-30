@@ -68,7 +68,7 @@ DIRECTION = T("core.msg.teach_direction",
               "a row, a filter by size. Left: the delivery page, it needs the price out of town.\"",
               "You made this session a direction. It is writing down what was decided and what is left to do.")
 SPECIALIST = T("core.msg.teach_specialist",
-               "The owner pressed \u00abMake it a specialist\u00bb under your result: from now on you are the hub's specialist for this "
+               "The owner pressed \u00abMake me a specialist\u00bb under your result: from now on you are the hub's specialist for this "
                "kind of work, in this same conversation, and more of it will come to you. They were promised that you remember their "
                "rules, and were asked for no description. Now, before anything else:\n{line}"
                "- write into your own CLAUDE.md (the agent file named in your instructions, not one in the repo), with Edit: what you are "
