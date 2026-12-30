@@ -152,6 +152,18 @@ class PageInChrome(test_web.WebTest):
     def ev(self, type, entity=None, **data):
         self.j.append(type, entity, data)
 
+    def hub_speaks(self, lang):
+        """Waits until the hub speaks lang, already written in its settings. The reader looks at them every 2 s and reads the
+        journal anew in the new language: the page says "Loading" for a moment, and a test that measures right away meets
+        it. Call it after the test's events: an empty journal is never read anew (no such moment, and this would wait in
+        vain). The next test starts in English."""
+        self.addCleanup(i18n.use, "en")
+
+        def speaks():
+            with self.web.tail.reading:
+                return i18n.current() == lang and self.web.tail.ready
+        self.assertTrue(waiting.until(speaks), f"the hub does not speak {lang}: {i18n.current()}")
+
     def five_am(self):
         """The page from now on in a whole-hour zone where now is between 5 and 6 AM: a time the test knows, with a one-digit
         hour in a 12-hour locale, whatever the machine's clock and zone (call it right after the events)."""
@@ -24457,6 +24469,7 @@ class PageInChrome(test_web.WebTest):
         ru = json.loads((pathlib.Path(__file__).resolve().parent.parent / "i18n" / "ru.json").read_text(encoding="utf-8"))
         self.star_stand()
         self.star_answer()
+        self.hub_speaks("ru")
         whole =("(() => { const c = document.getElementById('star-card'); return [...c.querySelectorAll('.star-t, .star-s')]"
                  ".map((n) => [n.textContent, n.scrollWidth <= n.clientWidth + 0.5 && n.getBoundingClientRect().right"
                  " <= n.closest('a').getBoundingClientRect().right]); })()")
@@ -33539,6 +33552,7 @@ class RightToLeft(PageInChrome):
         self.ev("turn.started", "zz-alpha", marker=None, prompt_head="x")
         self.ev("session.said", "zz-alpha", text="The cache is fine.\n\n```\nls -la /tmp\n```")
         self.ev("turn.result", "zz-alpha", is_error=False, text="done")
+        self.hub_speaks("ar")
 
     GEOMETRY = ("(() => { const b = (s) => document.querySelector(s).getBoundingClientRect();"
                 " const ta = document.querySelector('.composer textarea'), p = document.querySelector('.feed pre');"
@@ -33628,7 +33642,8 @@ class Languages(PageInChrome):
             "x.style.display = 'none'; }); const t = document.body.innerText; s.forEach((x) => { x.style.display = x.dataset.d; }); "
             "return t; })()")
 
-    def walk(self):
+    def walk(self, lang):
+        self.hub_speaks(lang)
         base = f"http://127.0.0.1:{self.port}/"
         self.page({"go": base + "#/s/zz-alpha"}, {"sleep": 500})
         seen = {}
@@ -33639,7 +33654,7 @@ class Languages(PageInChrome):
         return seen
 
     def test_pseudo_language_leaves_no_text_outside_the_catalog(self):
-        seen = self.walk()
+        seen = self.walk("xx")
         self.assertIn("⟦", seen["list"])
         bad = {name: self.leftovers(text) for name, text in seen.items() if self.leftovers(text)}
         self.maxDiff = None
@@ -33647,7 +33662,7 @@ class Languages(PageInChrome):
 
     def test_english_page_has_no_russian(self):
         self.set_lang("en")
-        seen = self.walk()
+        seen = self.walk("en")
         self.assertIn("Find a session", self.page({"eval": "document.querySelector('#filter').placeholder"})[0]["eval"])
         bad = {name: sorted(set(re.findall(r"[\u0400-\u04ff]+", text))) for name, text in seen.items()
                if re.search(r"[\u0400-\u04ff]", text)}
@@ -33672,6 +33687,7 @@ class Languages(PageInChrome):
         self.ev("turn.result", "zz-hub", text="done")
         self.ev("turn.stopped", "zz-hub")
         rows = "(() => [...document.querySelectorAll('.row.me.from .byline b')].map((b) => b.textContent))()"
+        self.hub_speaks("en")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/zz-hub", "feed": "full"}, {"until": "!!document.querySelector('.row.me.from .byline b')"},
                         {"sleep": 300}, {"eval": rows})
         self.assertEqual(got[-1]["eval"], ["Core"], got)
@@ -33686,6 +33702,7 @@ class RussianOwner(Languages):
     def setUp(self):
         super().setUp()
         self.set_lang("ru")
+        self.hub_speaks("ru")
 
     @staticmethod
     def catalog(lang):
@@ -33774,7 +33791,7 @@ class RussianOwner(Languages):
         self.assertEqual(got, {k: [] for k in got}, got)
 
     def test_russian_page_has_no_english(self):
-        seen = self.walk()
+        seen = self.walk("ru")
         self.assertEqual(self.page({"eval": "document.querySelector('#filter').placeholder"})[0]["eval"],
                          i18n.tr("ru", "web.sidebar.find"))
         self.assertEqual(self.page({"eval": "document.documentElement.lang"})[0]["eval"], "ru")
@@ -37098,6 +37115,7 @@ class CleanTheme(PageInChrome):
         for theme, width, ua, lang in [(th, w, ua, lang) for lang in ("en", "ru") for th in ("classic", "clean")
                                        for w in (320, 390) for ua in (self.AS_APP, self.AS_APP_SWITCH)]:
             with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg} if lang == "ru" else {}):
+                self.hub_speaks(lang)
                 def look(at):
                     got = self.page({"size": [width, 741]}, {"touch": True}, {"safe": {"bottom": 34}}, {"go": "about:blank"},
                                     {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
@@ -37119,6 +37137,7 @@ class CleanTheme(PageInChrome):
         for look, scheme, width in ((("classic", "light", 320), ("classic", "dark", 320), ("classic", "light", 390),
                                      ("classic", "dark", 390), ("clean", "light", 390), ("classic", "light", 1300)) if shots else ()):
             with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}):
+                self.hub_speaks("ru")
                 self.page({"size": [width, 741]}, {"touch": width < 600}, {"safe": {"bottom": 34}}, {"go": "about:blank"},
                           {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
                           {"go": f"http://127.0.0.1:{self.port}/#/s/{name}", "look": None, "init": self.AS_APP_SWITCH},
@@ -37357,6 +37376,7 @@ class CleanTheme(PageInChrome):
             json.dump({"update": {"enabled": False}, "language": "ru"}, f)
         self.plug_row_stand()
         with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg, "VOICE_CMD": "true"}):
+            self.hub_speaks("ru")
             for theme in ("light", "dark"):
                 for width in (390, 1440):
                     pic = lambda name: {"shot": os.path.join(shots, f"row-{name}-{theme}-{width}.png"), "theme": theme,   # noqa: E731
@@ -38203,6 +38223,7 @@ class CleanTheme(PageInChrome):
                 self.ev("turn.started", name, marker=None, prompt_head="x")
             elif i >= 21:
                 self.ev("session.ended", name, reason="prompt_input_exit")   # asleep
+        self.hub_speaks("ru")
 
     def counts_open(self, theme, opt, *steps):
         return self.page({"size": [1300, 900]}, {"go": "about:blank"},
@@ -38523,6 +38544,7 @@ class CleanTheme(PageInChrome):
                     " return [document.documentElement.dir, %s, b('aside').left > b('main').left,"
                     " parseFloat(txt.paddingRight) > 0 && parseFloat(txt.paddingLeft) === 0,"
                     " document.documentElement.scrollWidth > innerWidth]; })()" % self.CLASSES)
+        self.hub_speaks("ar")
         got = self.page(self.go("#/s/maps"), {"until": "!!document.querySelector('#list .srow[data-clean-k]')"},
                         {"sleep": 300}, {"eval": geometry})
         self.assertEqual(got[-1]["eval"], ["rtl", "th-clean", True, True, False])   # the face of a row at the line start

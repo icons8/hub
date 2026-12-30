@@ -179,6 +179,7 @@ class Continue(PageInChrome):
         with open(cfg, "w") as f:
             json.dump({"update": {"enabled": False}, "language": "ar"}, f)
         self.enterContext(mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}))
+        self.hub_speaks("ar")
         self.fits(("core:clean-light", "core:classic"), ((320, 640), (1300, 900)), ("1",), "-ar")
         got = self.page({"eval": "[document.documentElement.dir, document.querySelector('.opt.deal .first-faces').getBoundingClientRect().x "
                                  "> document.querySelector('.opt.deal input').getBoundingClientRect().x]"})

@@ -30,6 +30,7 @@ class Calendar(PageInChrome):
         for name in ("maps", "docs"):
             self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", channel="cli", owner=True)
             self.ev("session.started", name, session_id=f"s-{name}")
+        self.hub_speaks(self.lang)
 
     def job(self, jid, session="maps", prompt=None, **when):
         self.ev("schedule.set", jid, session=session, prompt=prompt or f"Task {jid}", channel="cli", owner=True, **when)

@@ -89,6 +89,7 @@ class CardFilesPage(E.PageInChrome):
         env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
         env.start()
         self.addCleanup(env.stop)
+        self.hub_speaks("ru")
         for look in ("classic", "clean"):
             for theme in ("light", "dark"):
                 for width in (390, 1440):
