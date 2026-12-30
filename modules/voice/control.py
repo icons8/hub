@@ -59,4 +59,4 @@ def hear(audio, cfg, state, cancel=None, deadline=None):
     """A WAV of a talk -> its text, by the model on this machine alone (transcribe.transcribe: the same errors)."""
     from modules.voice import transcribe
     return transcribe.transcribe(audio, cfg, suffix=".wav", state=state, cancel=cancel, deadline=deadline,
-                                 by=[("local", argv(state))])
+                                 by=[("local", argv(state))], first=True)

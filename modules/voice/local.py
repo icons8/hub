@@ -26,6 +26,8 @@ import array
 import json
 import os
 import sys
+import threading
+import time
 import wave
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -238,5 +240,14 @@ def main(argv):
     return _out({"text": text})
 
 
+def _end_with(parent):
+    """Whoever asked for the text is gone: nobody will read it, and the lock is wanted. The stop of the hub's service does
+    not reach this process once it goes first, in a scope of its own (platforms: go_first)."""
+    while os.getppid() == parent:
+        time.sleep(1)
+    os._exit(FAILED)
+
+
 if __name__ == "__main__":
+    threading.Thread(target=_end_with, args=(os.getppid(),), daemon=True).start()
     sys.exit(main(sys.argv[1:]))

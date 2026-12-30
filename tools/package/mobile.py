@@ -16,8 +16,11 @@ build sheet with the versions and sha256 of what it made.
                                                               Development certificate signs it (ios_sign.py);
                                                               --store — the Release app for the App Store (TestFlight),
                                                               signed there with Apple Distribution into an .ipa
-    tools/package/mobile.py ios-finish KIT [--signed DIR]     (a Mac) what came back (KIT/signed): the same app but
-                                                              for what a signature adds, the team's group, the profiles
+    tools/package/mobile.py ios-finish KIT [--signed DIR] [--review]
+                                                              (a Mac) what came back (KIT/signed): the same app but
+                                                              for what a signature adds, the team's group, the profiles;
+                                                              --review — it goes to App Review: not an export "for
+                                                              TestFlight internal testing only"
 
 Tools: Node 24 (`npm`), JDK 21 and the Android SDK — HUB_MOBILE_NODE, JAVA_HOME, ANDROID_HOME, or ~/.cache/hub-mobile.
 A release build comes only from a clean tree; nothing of a test build (the debug door for pushes, WebView debugging)
@@ -300,6 +303,40 @@ def ios_bundles(hosts, store=False):
     return out
 
 
+PRIVACY = "PrivacyInfo.xcprivacy"
+# each bundle's privacy manifest in the source, by IOS_BUNDLES' names: the store refuses a program that uses a "required
+# reason" API with no manifest at the root of its bundle
+PRIVACY_OF = {"app": os.path.join(IOS, "App", PRIVACY), "push": os.path.join(IOS, "HubPush", PRIVACY)}
+
+
+def ios_version():
+    """The iPhone app's version, from the one file that sets it (the Xcode project builds by the same one)."""
+    path = os.path.join(IOS, "Version.xcconfig")
+    with open(path, encoding="utf-8") as f:
+        found = re.findall(r"^MARKETING_VERSION\s*=\s*(\S+)\s*$", f.read(), re.M)
+    if len(found) != 1 or not re.fullmatch(r"\d+(\.\d+){1,2}", found[0]):
+        raise Refused(f"{path}: MARKETING_VERSION {found}, not one version like 1.0")
+    return found[0]
+
+
+def built_bundles(app, bundles, version):
+    """The built app is what the source says: each bundle's id, the keychain group's place, the version, and its privacy
+    manifest at the bundle's root."""
+    for name, b in bundles.items():
+        with open(os.path.join(app, b["path"], "Info.plist"), "rb") as f:
+            info = plistlib.load(f)
+        got = (info.get("CFBundleIdentifier"), info.get("HubKeychainGroup"), info.get("CFBundleShortVersionString"))
+        if got != (b["id"], IOS_GROUP, version):
+            raise Refused(f"{b['path'] or 'App.app'}: {got}, not {(b['id'], IOS_GROUP, version)}")
+        try:
+            with open(os.path.join(app, b["path"], PRIVACY), "rb") as built, open(PRIVACY_OF[name], "rb") as source:
+                same = plistlib.load(built) == plistlib.load(source)
+        except FileNotFoundError as e:
+            raise Refused(f"{b['path'] or 'App.app'}: no {PRIVACY} ({e.filename})")
+        if not same:
+            raise Refused(f"{b['path'] or 'App.app'}: its {PRIVACY} is not the source's")
+
+
 # what a signature adds to a bundle: these differ between the kit's app and the signed one, nothing else does
 SIGNATURE_PARTS = ("_CodeSignature/CodeResources", "embedded.mobileprovision")
 
@@ -369,7 +406,7 @@ def ios_kit(args):
         raise Refused("a store build only from a clean tree (git status shows changes)")
     bundles = ios_bundles(hosts, store)
     config = "Release" if store else "Debug"
-    pkg = json.load(open(os.path.join(MOBILE, "package.json")))
+    version = ios_version()
     env = tools_env()
     run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], MOBILE, env)
     run(["npm", "run", "-s", "texts"], MOBILE, env)
@@ -382,22 +419,19 @@ def ios_kit(args):
          # (another team than the app's) and the app dies at its start
          "ENABLE_DEBUG_DYLIB=NO", f"HUB_KEYCHAIN_GROUP={IOS_GROUP}",
          # the store wants every upload's build number higher than the last: the commits up to this one, as Android's
-         f"CURRENT_PROJECT_VERSION={version_code()}", f"MARKETING_VERSION={pkg['version']}", "build"], IOS, env, quiet=True)
+         f"CURRENT_PROJECT_VERSION={version_code()}", "build"], IOS, env, quiet=True)
     app = os.path.join(dd, "Build", "Products", f"{config}-iphoneos", "App.app")
     loose = [os.path.relpath(os.path.join(d, n), app) for d, _, fs in os.walk(app) for n in fs
              if n.endswith(".dylib") and "/Frameworks/" not in "/" + os.path.relpath(d, app) + "/"]
     if loose:
         raise Refused(f"dylibs beside the programs: {loose}")
-    for b in bundles.values():
-        info = plistlib.load(open(os.path.join(app, b["path"], "Info.plist"), "rb"))
-        if info.get("CFBundleIdentifier") != b["id"] or info.get("HubKeychainGroup") != IOS_GROUP:
-            raise Refused(f"{b['path'] or 'App.app'}: {info.get('CFBundleIdentifier')}, {info.get('HubKeychainGroup')}")
+    built_bundles(app, bundles, version)
     kit = os.path.abspath(args.out)
     os.makedirs(kit, exist_ok=True)
     z = os.path.join(kit, "Hub.zip")
     run(["ditto", "-c", "-k", "--keepParent", app, z], kit, env)
     sheet = {"made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "core": out(["git", "rev-parse", "HEAD"]),
-             "version": pkg["version"], "build": version_code(), "configuration": config, "store": store,
+             "version": version, "build": version_code(), "configuration": config, "store": store,
              "app": {"name": "App.app", "zip": "Hub.zip", "size": os.path.getsize(z), "sha256": sha256(z)},
              "bundles": bundles}
     raw = json.dumps(sheet, indent=1).encode() + b"\n"
@@ -421,17 +455,35 @@ def ios_kit(args):
     print(json.dumps(sheet, indent=1))
 
 
-def ios_finish(kit, signed_dir=None):
+def without_store_flag(info, sheet, review):
+    """Info.plist of the signed app without what Xcode's export "for TestFlight internal testing only" writes into a store
+    build: that flag keeps the build from external testers and App Review for good, so one meant for review keeps it here
+    and is refused as a changed plist."""
+    if sheet.get("store") and not review and info.get("TFInternalTestingOnly") is True:
+        return {k: v for k, v in info.items() if k != "TFInternalTestingOnly"}
+    return info
+
+
+def kit_sheet(raw, review):
+    """kit.json; a build for review comes from a store kit only."""
+    sheet = json.loads(raw)
+    if review and not sheet.get("store"):
+        raise Refused("--review: this kit is a debug build (ios-kit without --store), App Review takes the store's one")
+    return sheet
+
+
+def ios_finish(kit, signed_dir=None, review=False):
     """The signed app against the receipt of the kit that stayed here: every file the same but what a signature adds,
     Mach-O the same without their signatures, the team's group in both Info.plists, the kit's entitlements of the team.
-    signed_dir — where the signer put signed/ back (it signs a copy of the kit in its own account)."""
+    signed_dir — where the signer put signed/ back (it signs a copy of the kit in its own account); review — the build
+    is for App Review, so an export for internal testing only is refused."""
     signed_dir = signed_dir or os.path.join(kit, "signed")
     kit = os.path.abspath(kit)
     receipt = json.load(open(kit + ".receipt.json"))
     raw = open(os.path.join(kit, "kit.json"), "rb").read()
     if hashlib.sha256(raw).hexdigest() != receipt["kit_json"]:
         raise Refused("kit.json is not the one this kit was made with")
-    sheet = json.loads(raw)
+    sheet = kit_sheet(raw, review)
     signed = json.load(open(os.path.join(signed_dir, "signed.json")))
     z = os.path.join(signed_dir, signed["zip"])
     if sha256(z) != signed["sha256"]:
@@ -461,13 +513,10 @@ def ios_finish(kit, signed_dir=None):
             if code_sha(os.path.join(app, rel)) != code_sha(os.path.join(unsigned, rel)):
                 problems.append(f"{rel}: another program")
         elif rel in receipt["info"]:
-            a = plain(plistlib.load(open(os.path.join(app, rel), "rb")))
-            if sheet.get("store") and a.get("TFInternalTestingOnly") is True:
-                # Xcode's export "for TestFlight internal testing only" marks the app so: the store's own flag, it
-                # keeps the build from external testers and App Review
-                a.pop("TFInternalTestingOnly")
+            a = without_store_flag(plain(plistlib.load(open(os.path.join(app, rel), "rb"))), sheet, review)
             if a != dict(receipt["info"][rel], HubKeychainGroup=IOS_GROUP.replace(KIT_TEAM, team)):
-                problems.append(f"{rel}: more than the team's group changed")
+                problems.append(f"{rel}: more than the team's group changed" + (
+                    " (exported for TestFlight internal testing only)" if "TFInternalTestingOnly" in a else ""))
         elif got[rel] != receipt["files"][rel]:
             problems.append(f"{rel}: changed")
     for b in sheet["bundles"].values():
@@ -532,6 +581,8 @@ def main(argv=None):
     f = sub.add_parser("ios-finish")
     f.add_argument("kit")
     f.add_argument("--signed")
+    f.add_argument("--review", action="store_true", help="the build goes to App Review: refuse an .ipa exported for "
+                   "TestFlight internal testing only")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "android":
@@ -539,7 +590,7 @@ def main(argv=None):
         elif args.cmd == "ios-kit":
             ios_kit(args)
         elif args.cmd == "ios-finish":
-            ios_finish(args.kit, args.signed)
+            ios_finish(args.kit, args.signed, args.review)
         elif args.cmd == "android-key":
             android_key()
         elif args.cmd == "sign":

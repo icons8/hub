@@ -1402,7 +1402,7 @@ class Web:
         if voice.header_only(raw): return 422, self.t("web.srv.no_audio")   # a container header with no sound: not kept
         started = time.time()
         try:
-            text = voice.transcribe(raw, self.config(), suffix=suffix, state=self.state_dir)
+            text = voice.transcribe(raw, self.config(), suffix=suffix, state=self.state_dir, first=True)
         except voice.VoiceError as e:
             print(f"voice: {len(raw)} B {suffix}, {time.time() - started:.1f} s — not transcribed: {e}", file=sys.stderr, flush=True)
             if isinstance(e, voice.Empty):

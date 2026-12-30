@@ -6,6 +6,8 @@ in it, and while the file `hold` is there a pass goes on until it is cancelled o
 process in the middle of a pass."""
 import tests  # noqa: F401 — ignore the machine's settings
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -134,6 +136,18 @@ class Draft(unittest.TestCase):
         self.assertEqual(ears.hear(bytes(32000), threading.Event(), time.monotonic() + 60), "")   # silence: no pass
         self.assertEqual((self.ran(), ears.off), (2, ""))
 
+    def test_its_process_goes_before_the_other_work_and_so_does_the_exact_recognition(self):
+        with mock.patch.object(platforms.current, "go_first", side_effect=RuntimeError("no such call")) as first:   # a refusal is nothing to them
+            ears = self.ears()
+            self.assertEqual(self.hear(ears), "w1")
+            first.assert_called_once_with(ears._p.pid)
+            ears.stop()
+            self.assertEqual(self.exact(first=True), "w1 w2")
+            self.assertTrue(waiting.until(lambda: first.call_count == 2))
+            self.assertEqual(self.exact(), "w1 w2")   # a plugin's recordings: nobody waits for them
+            transcribe._run([sys.executable, "-c", "1"], 60, None, None)   # ffmpeg, a command of the owner's: as they were
+            self.assertEqual(first.call_count, 2)
+
     def test_a_held_lock_skips_the_pass_and_is_not_waited_for(self):
         ears = self.ears()
         self.hear(ears)
@@ -219,9 +233,23 @@ class Draft(unittest.TestCase):
         self.mark("hold", False)
         self.assertEqual(self.exact(), "w1 w2")
 
-    def exact(self):
+    def test_the_exact_recognition_ends_with_whoever_asked_for_it(self):
+        self.mark("hold")
         wav = wav_of(os.path.join(self.at, "a.wav"), [1000] * 32000)
-        return transcribe._recognize(transcribe.local_argv(self.state), wav, "local", None, None)
+        code = "import subprocess, sys, time\nprint(subprocess.Popen(sys.argv[1:], stdout=subprocess.DEVNULL).pid, flush=True)\ntime.sleep(600)\n"
+        p = subprocess.Popen([sys.executable, "-c", code, *(a.replace("{wav}", wav) for a in transcribe.local_argv(self.state))], stdout=subprocess.PIPE)
+        self.addCleanup(p.stdout.close)
+        pid = int(p.stdout.readline())
+        self.assertTrue(waiting.until(self.ran))
+        p.kill()
+        p.wait()
+        if os.name == "nt":   # there the hub's end takes its processes with it by their job
+            self.mark("hold", False)
+        self.assertTrue(waiting.until(lambda: not platforms.current.alive(pid)))
+
+    def exact(self, **kw):
+        wav = wav_of(os.path.join(self.at, "a.wav"), [1000] * 32000)
+        return transcribe._recognize(transcribe.local_argv(self.state), wav, "local", None, None, **kw)
 
     def test_a_switch_of_the_model_ends_the_draft(self):
         ears = self.ears()
