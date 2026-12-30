@@ -10,7 +10,7 @@ What Google Play and the App Store show for the app, in English (the other langu
 | Developer | | Icons8 LLC |
 | Category | | Play: Productivity. App Store: Productivity, second Developer Tools |
 | Price | | Free, no in-app purchases, no ads |
-| Content rating | | Everyone / 4+: no user-generated content shared with others, no web browsing of the open web |
+| Content rating | | Play: Everyone. App Store: 16+ (Unrestricted Web Access: yes, a hub is opened by any web address typed); no user-generated content shared with others |
 | Website, support | | https://github.com/icons8/hub |
 | Privacy policy | | https://icons8.github.io/hub/privacy/ |
 
@@ -18,30 +18,28 @@ What Google Play and the App Store show for the app, in English (the other langu
 
 **Name** (30): Hub by Icons8
 
-**Subtitle** (App Store, 30): Run 100 sessions like 5
+**Subtitle** (App Store, 30): Remote for AI coding agents
 
-**Short description** (Play, 80): Run 100 Claude Code or Codex sessions like 5, the decisions on your phone
+**Short description** (Play, 80): Remote for AI coding agents on your computer: see their questions, answer them
 
-**Keywords** (App Store, 100): ai agents,coding agent,sessions,developer,automation,remote,dispatcher,llm,devops,tasks
+**Keywords** (App Store, 100): approval,inbox,monitor,notification,control,manager,orchestrator,alert,session,code,vibe,team,mobile
 
-**Promotional text** (App Store, 170): The hub keeps your sessions in order and hands the work out. The decisions now come to your phone: answer a card, follow the work, give the next task.
+**Promotional text** (App Store, 170): Your agents work on your computer. When one has a question, it comes to your phone as a card: answer with a tap, follow the work, give the next task.
 
 **Description** (4000):
 
-Run 100 Claude Code or Codex sessions like 5.
+Your AI coding agents work on your computer. Their questions come to your phone, and your answers go back.
 
-Hub keeps them in order, hands the work out and brings you only the decisions: in your browser, in Telegram, and now in this app on your phone.
+Hub by Icons8 is the phone app for Hub, the free and open-source dispatcher of AI coding sessions. The hub runs on your computer or your own server and keeps your sessions in order: run 100 Claude Code or Codex sessions like 5. The app connects your phone to that hub. It does not run agents or code on the phone, and it needs a hub of your own: github.com/icons8/hub
 
-Hub by Icons8 is the phone app for Hub, the free and open-source dispatcher of AI coding sessions. The hub runs on your computer or your own server; the app connects your phone to it.
-
-What you get on the phone
-• Only the decisions. A question from a session arrives as a card with buttons and a notification. Answer with a tap or in your own words; the answer goes to the session that asked.
-• One feed, with what needs you on top. Every session in one list; "Now" shows only what waits for you, what is new and what is working.
-• A team, not a chat. Tell the hub's coordinator what you need in plain words, typed or dictated: it decides who does what, starts the right session and brings the result back.
-• Files the agents made. Reports, screenshots and pages open right in the app.
+What you do from the phone
+• Answer only the decisions. A question from a session arrives as a card with buttons and a notification. Answer with a tap or in your own words; the answer goes to the session that asked.
+• See one feed, with what needs you on top. Every session in one list; "Now" shows only what waits for you, what is new and what is working.
+• Give the next task. Tell the hub's coordinator what you need in plain words, typed or dictated: on your computer it decides who does what, starts the right session and brings the result back.
+• Open the files the agents made. Reports, screenshots and pages open right in the app.
 
 Private by design
-• Your hub stays on your computer, with your code and credentials. At home the app connects to it directly over Wi-Fi; elsewhere it goes through the Icons8 connection service, encrypted end to end: TLS from the phone to your hub, checked against your hub's key. The service cannot read your pages, messages or notifications.
+• Your hub stays on your computer, with your code and credentials. A phone paired by the QR code talks to it encrypted end to end, checked against your hub's key: directly over your Wi-Fi when it can, otherwise through the Icons8 connection service, which cannot read your pages, messages or notifications.
 • No account, no ads, no tracking.
 
 Getting started
@@ -49,7 +47,7 @@ Getting started
 2. On the hub's page, open Settings → General → Phone and tap "Pair a phone".
 3. Scan the QR code with the app or with the phone's camera.
 
-The app works with a hub of your own; on its own it has nothing to show.
+Claude Code is a product of Anthropic, Codex is a product of OpenAI. Hub is an independent product of Icons8, not affiliated with or endorsed by either company.
 
 **What's new** (first test build): The first build of Hub for phones: pairing by a QR code, the hub's page, a notification when a session waits for you, a direct connection at home.
 
