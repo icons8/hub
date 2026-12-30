@@ -197,7 +197,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   there; before, it stayed on that account and every turn failed. The account is tried again after an hour, then once a day,
   and once it is paid for "Refresh" in Settings → Accounts or `hub accounts use <name> --force` brings it back at once; its row
   names the plan, not a limit. Claude Code 2.1.355 and later say a refusal in other words, so a model suspended for an
-  organization, and other refusals of an account, had stopped moving the pool too: they do again. Works after `hub restart` — thanks: @summers-julia
+  organization, and other refusals of an account, had stopped moving the pool too: they do again.
+  Works after `hub restart` — thanks: @summers-julia
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
