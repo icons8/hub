@@ -10,20 +10,22 @@
 
 The words of a refusal (Claude Code's error reference and its FAQ, 28.12; the first is in the program 2.1.358 too):
 - "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due";
-- "Your organization has disabled Claude subscription access for Claude Code" (code oauth_org_not_allowed);
+- "Your organization has disabled Claude subscription access for Claude Code" (up to 2.1.3xx, for the same answer of the API);
 - "Claude Max, Ultra, or Pro is required to connect to Claude Code"; "Claude Code access has not been granted for this account".
 "API Error: 403 Request not allowed" is said both of a plan with no Claude Code and of a network the API refuses (a VPN,
 reducer.NO_ROUTE_TEXT). `maybe` marks it: the page calls it the plan only when the sign-in names no paid one. Not tried on a
 real account of the free plan.
 
-On any other hub nothing here acts: its rows and state stay as they were."""
+On any other hub the rows and the state stay as they were. One thing here is every hub's: an account of the pool whose plan has
+ended is a refused account (no_plan, held; reducer._login_refused, _refuse_login) - the pool takes the next one."""
 import re
 
 from core import codexshared, forms, limitresume, taskcarry
 from core.coretext import T
 
 SIGNED_IN = "claude.signed_in"
-PLAN = re.compile(r"can.t use your claude subscription|disabled claude subscription access|oauth_org_not_allowed"
+PLAN = re.compile(r"can.t use your claude subscription|disabled claude subscription access"
+                  r"|oauth_(?:org_not_allowed|not_allowed_for_organization)"
                   r"|\bclaude\b.{0,40}\bis required to connect to claude code|claude code access has not been granted"
                   r"|organization has been disabled", re.I)
 AGAIN = T("core.msg.signed_in_again",
@@ -37,13 +39,82 @@ OPEN = ("idle", "busy", "dialog", "starting", "parked")
 AFTER = (forms.LIMIT, forms.NETWORK, forms.RESTART)   # the causes of the core's own "go on" after a cut: not what was asked
 
 
+# how long the pool leaves an account whose plan has ended: a plan does not come back in minutes as a sign-in does. An hour the
+# first time (just paid for), a day when it is refused again after that: with every account like this, or the others at their
+# limit, the pool would otherwise go round them each hour. An answer on the account (a turn, "Refresh") ends it at once; so does
+# the owner's "use it anyway" (asked_anyway)
+HOLD, HOLD_AGAIN = 3600, 86400
+
+
+def code(msg):
+    """The API's own code of a failed turn from Claude Code's result line (2.1.302 and later), for turn.result: it stays when
+    the words change with the program's version."""
+    got = msg.get("api_error_code")
+    return {"api_error_code": got[:80]} if msg.get("is_error") and isinstance(got, str) and got else {}
+
+
+def said(data):
+    """A failed turn's words with the API's code after them: what the patterns of the failures read."""
+    return f"{data.get('text') or ''} {data.get('api_error_code') or ''}".strip()
+
+
+def no_plan(data):
+    """Was the turn refused because the account has no access to Claude Code (its plan ended, was never paid for)?"""
+    return bool(data.get("is_error") and PLAN.search(said(data)))
+
+
+def held(was, data, ts, gen):
+    """The pool's record of an account whose sign-in was refused (st["account"]["refused"]): until when it is left alone; was -
+    the record before, or None. gen - the token's generation: a fresh token of a command may be of another account, its
+    refusal for the plan is a first one. A late process's other words within a plan's hold change nothing."""
+    was = was or {}
+    if was.get("plan", gen) != gen:
+        was = {}
+    if no_plan(data):
+        return _plan_held(was, ts, gen)
+    if "plan" in was and ts < was["until"]:
+        return was
+    return _token_held({} if "plan" in was else was, ts)
+
+
+def _plan_held(was, ts, gen):
+    again = "plan" in was and ts >= was["until"]
+    return {"until": max(ts + (HOLD_AGAIN if again else HOLD), was.get("until") or 0), "revoked": False, "plan": gen}
+
+
+def _token_held(was, ts):
+    """The token itself: revoked only when refused again after the hold, with no success in between; a refusal within the hold
+    is the same episode, of the same kind."""
+    from core import reducer
+    revoked = bool(was) and (bool(was.get("revoked")) or ts >= (was.get("until") or 0))
+    return {"until": max(ts + (reducer.AUTH_REVOKED if revoked else reducer.AUTH_HOLD), was.get("until") or 0), "revoked": revoked}
+
+
+def asked_anyway(acc, name, now):
+    """`hub accounts use <name> --force`: the "busy" mark goes. On an account refused for its plan (paid for since; the computer's
+    own sign-in has no "Refresh") the refusal goes too, and the mark stays for the pool to lift: it then goes on with the turns
+    cut on this account (accounts.decide: free). Refused again for the plan - a day at once, the hold is over from now."""
+    seen = (acc.get("seen") or {}).get(name) or {}
+    if not seen.get("plan"):
+        (acc.get("blocked") or {}).pop(name, None)
+        return
+    acc["seen"][name] = {"status": None, "type": None, "windows": {}, "ts": seen["ts"]}
+    if name in (acc.get("refused") or {}):
+        acc["refused"][name]["until"] = min(acc["refused"][name]["until"], now)
+
+
+def plan_mark(held):
+    """The mark of the account's reading for the pool and the page: refused for the plan, not for the token."""
+    return {"plan": True} if "plan" in held else {}
+
+
 def kind(data):
     """What refused a failed turn: {"kind", "maybe"?}, or None when it is something else."""
     from core import reducer
     text = data.get("text") or ""
     if not data.get("is_error") or reducer.LIMIT_TEXT.search(text) or reducer.SUSPENDED_TEXT.search(text) or reducer.login_race(None, data):
         return None   # a limit, a model suspended for a while, a sign-in being renewed: the account is fine
-    if PLAN.search(text):
+    if no_plan(data):
         return {"kind": "plan"}
     if reducer.NO_ROUTE_TEXT.search(text):
         return {"kind": "plan", "maybe": True}

@@ -5471,6 +5471,8 @@
  "web.accounts.measured": "测量于 {when}",
  "web.accounts.measured_head": "测量于 {when}",
  "web.accounts.measured_refused": "测量于 {when}, 因额度限制被拒绝",
+ "web.accounts.measured_plan": "测量于 {when}, Claude 订阅已到期或未付款",
+ "web.accounts.measured_signin": "测量于 {when}, 登录被拒",
  "web.accounts.no_limits_yet": "Hub 在此账号上完成第一个轮次后将显示额度",
  "web.accounts.no_reading": "无读数",
  "web.accounts.now_label": "当前使用",

@@ -5471,6 +5471,8 @@
  "web.accounts.measured": "측정: {when}",
  "web.accounts.measured_head": "측정: {when}",
  "web.accounts.measured_refused": "측정: {when}, 한도로 거절됨",
+ "web.accounts.measured_plan": "측정: {when}, Claude 요금제가 끝났거나 결제되지 않음",
+ "web.accounts.measured_signin": "측정: {when}, 로그인 거부됨",
  "web.accounts.no_limits_yet": "이 계정에서 허브의 첫 턴이 끝나면 한도가 표시됩니다",
  "web.accounts.no_reading": "측정값 없음",
  "web.accounts.now_label": "현재 사용 중",

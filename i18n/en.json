@@ -6082,6 +6082,8 @@
  "web.accounts.measured": "measured {when}",
  "web.accounts.measured_head": "Measured {when}",
  "web.accounts.measured_refused": "measured {when}, refused by limit",
+ "web.accounts.measured_plan": "measured {when}, the Claude plan has ended or is not paid",
+ "web.accounts.measured_signin": "measured {when}, sign-in refused",
  "web.accounts.no_limits_yet": "limits appear after the hub's first turn on this account",
  "web.accounts.no_reading": "no reading",
  "web.accounts.now_label": "Working now",
