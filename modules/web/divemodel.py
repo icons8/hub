@@ -25,7 +25,7 @@ stays as they left it."""
 import os
 import time
 
-from modules.voice import control, install
+from modules.voice import control, install, warm
 
 SOON = 20   # s after the download was asked for (by the clock: the step writes its own): until its process has written its state, it is "running"
 WHY = ("network", "broken", "http", "checksum", "space", "check", "check_later", "ffmpeg")
@@ -159,6 +159,7 @@ def toggled(web, name, enabled):
     import threading
     out = web.plugin_toggle(name, enabled)
     if name == control.PLUGIN and not enabled and out[0] < 300:
+        warm.stop_all()   # a talk that goes on has the model open; its page is told "disabled" at its next request
         threading.Thread(target=install.clear, args=(web.state_dir,), daemon=True, name="voice-clear").start()
     return out
 
@@ -170,6 +171,12 @@ def act(web, body):
     elif body.get("cancel") is True:
         _cancel(web, step, model)
     return 200, status(web)
+
+
+def hold(web, said):
+    """Voice control's model loaded for a talk that begins, for as long as it goes on (modules/voice/warm.py); None - what
+    the dictation has hears here, a request at a time (make_out)."""
+    return warm.Warm(web.state_dir, control.RECORD) if own(web, said) else None
 
 
 def make_out(web, wav, cancel, until, said=None):

@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 
-from platforms import windows_argv, windows_console
+from platforms import windows_argv, windows_console, windows_priority
 
 STOP = "HUB_UP_STOP"     # hub-up sets it for the core: the reading end of the stop pipe (handle)
 INNER = "HUB_UP_INNER"   # this hub-up is under the supervisor (run_hub_up)
@@ -404,19 +404,14 @@ def job_quote(args, shell):
     return " ".join(f'"{a}"' for a in args)
 
 
-# Priority classes (creationflags). The Task Scheduler starts the hub task at priority 7 (below normal), and every child
-# inherits it: under a full CPU (a heavy program rendering at normal priority) the core, the page and Telegram got no
-# processor for minutes (no journal event at all, the page and the bot silent). The hub's own parts run at
-# normal priority; sessions and plugin processes (their heavy commands: whisper, Chrome, ffmpeg) stay below normal, so
-# the owner's work in other programs still comes first.
-NORMAL_PRIORITY = 0x00000020
-BELOW_NORMAL_PRIORITY = 0x00004000
-_PRIORITY_CLASSES = 0x00000020 | 0x00000040 | 0x00000080 | 0x00000100 | 0x00004000 | 0x00008000
-
-
 def background():
     """subprocess arguments for heavy work beside the hub (sessions, plugin processes): below normal priority."""
-    return {"creationflags": BELOW_NORMAL_PRIORITY}
+    return {"creationflags": windows_priority.BELOW_NORMAL}
+
+
+def go_first(pid):
+    """A process somebody waits for right now (the ears of voice control) gets the processor before the hub's own work."""
+    return windows_priority.go_first(pid)
 
 
 def below_hub(cmd, cwd=None, platform=sys.platform):
@@ -434,8 +429,8 @@ def spawn_part(cmd, core, tree=False, **kw):
     tree (plugin processes): the part and all it starts are in a job (session_tree). `sh run.sh` does not replace
     itself with `exec` under Git Bash: python is a child of sh, TerminateProcess of sh left it running, and after every
     hub restart one more copy of the plugin posted each message (2026-11-05)."""
-    if not kw.get("creationflags", 0) & _PRIORITY_CLASSES:   # a hub part: normal priority, whatever hub-up runs at
-        kw["creationflags"] = kw.get("creationflags", 0) | NORMAL_PRIORITY
+    if not kw.get("creationflags", 0) & windows_priority.CLASSES:   # a hub part: normal priority, whatever hub-up runs at
+        kw["creationflags"] = kw.get("creationflags", 0) | windows_priority.NORMAL
     kw["env"] = {k: v for k, v in (kw.get("env") or os.environ).items() if k != INNER}
     if not core:
         p = subprocess.Popen(cmd, **kw)

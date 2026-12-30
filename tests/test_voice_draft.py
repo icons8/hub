@@ -62,6 +62,9 @@ class Model:
         return _Vad()
 
     def session(self, n_threads=1):
+        if AT:
+            with open(os.path.join(AT, "loads"), "a") as f:
+                f.write("%d\\n" % os.getpid())
         return _Session()
 '''
 SECOND = b"\x00\x10" * 16000
@@ -90,12 +93,15 @@ class Draft(unittest.TestCase):
         else:
             os.remove(path)
 
-    def ran(self):
+    def lines(self, name):
         try:
-            with open(os.path.join(self.at, "ran"), encoding="utf-8") as f:
-                return len(f.readlines())
+            with open(os.path.join(self.at, name), encoding="utf-8") as f:
+                return f.read().split()
         except OSError:
-            return 0
+            return []
+
+    def ran(self):
+        return len(self.lines("ran"))
 
     def ears(self):
         ears = localdraft.Ears(self.state)
