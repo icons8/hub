@@ -14,7 +14,7 @@ import { findKey } from "./pullfind.js";
 import { bindAttachments } from "./attachments.js";
 import { readRoute } from "./routes.js";
 import { scheduleView, inTime } from "./schedule.js";
-import { settingsView, settingsListScreen, settingsBackTo, narrowScreen, settingsEsc, settingsWidthChanged, rememberBeforeSettings } from "./settings.js";
+import { settingsBusy, settingsView, settingsListScreen, settingsBackTo, narrowScreen, settingsEsc, settingsWidthChanged, rememberBeforeSettings } from "./settings.js";
 import { hubView, busNews } from "./hubs.js";
 import { fadeIn, keepsSnapshots } from "./panefade.js";
 import { jumpDown } from "./jumpdown.js";
@@ -51,6 +51,7 @@ import { initSwipeBack, syncSwipeBack, comeIn } from "./swipeback.js";   // the 
 
 const readHash = () => { S.card = null; themeFromLink(); return readRoute(location.hash); };
 
+const under = el("div");   // the third row of a screen, where a chat has its field
 function empty(title, text) {
   const e = el("div", "feed"), inner = el("div", "empty");
   inner.append(el("h2", null, title), el("p", null, text));
@@ -1014,9 +1015,7 @@ function renderMain0() {
   const main = $("main");
   // a new plugin — its item, slots and view (on Flow too). Not an action of the owner: a selection made meanwhile stays (state.js)
   loadExtensions().then((fresh) => { if (fresh) renderLive(); });
-  // "Settings": the cursor is in a tab's field (plugin search, a plugin's section) — do not rebuild, or the field loses focus
-  if (S.selected === ":settings" && main.dataset.for === ":settings" && document.activeElement?.closest?.("main .feed")
-      && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+  if (S.selected === ":settings" && main.dataset.for === ":settings" && settingsBusy()) return;
   if (fullVideo()) return;
   if (S.selected && S.selected.startsWith(":x:")) {   // an extension view (EXTENDING.md)
     S.cur = null;
@@ -1048,7 +1047,8 @@ function renderMain0() {
     $("app").dataset.view = S.selected === ":settings" && settingsListScreen() ? "list" : "session";
     const view = S.selected === ":schedule" ? scheduleView() : S.selected === ":updates" ? updatesView()
       : S.selected === ":kit" ? kitView() : settingsView();
-    placeNodes(main, [...pinned(), $("banner"), main.querySelector(".drop"), ...view.childNodes, el("div")]);
+    // a frame kept by the screen (screen.js), or a build of it
+    placeNodes(main, [...pinned(), $("banner"), main.querySelector(".drop"), ...(Array.isArray(view) ? view : view.childNodes), under]);
     main.dataset.for = S.selected;
     main.querySelector(".feed").scrollTop = top;
     return;

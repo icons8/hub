@@ -170,7 +170,7 @@ function card(slug, t, facts) {
 }
 
 // A board is built whole on every snapshot, but a card whose markup did not change stays the same node, in the same place (the
-// sidebar's rule, reconcile.js): a theme fades the hover colour in, and a card put in anew under a still mouse started without it
+// list's rule, parts.js): a theme fades the hover colour in, and a card put in anew under a still mouse started without it
 // and blinked; a card taken out of the page and put back loses the hover the same way, so the board and its columns stay too and
 // only what differs is placed in them (placeNodes moves nothing that is already in place). A kept card's handlers read
 // item.__task at press time (card, circle), so the new snapshot's data goes onto the node. "Same markup" is what the build put in

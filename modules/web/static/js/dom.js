@@ -12,7 +12,7 @@ export function el(tag, cls, text) {
 
 // the chevron of a heading or a badge: "▾" opened, CLOSED shut. An opened one carries data-down="1" from the first build:
 // the Clean theme turns it by that mark with a transition, and a node built without it (clean.js sets it a frame later)
-// would turn again on every redraw; reconcile.js also replaces a kept badge whose markup differs from the live one
+// would turn again on every redraw; a badge built without it differs from the one on the page
 export function chevron(open, cls = "chev") {
   const c = el("span", cls, open ? "▾" : CLOSED);
   if (open) c.dataset.down = "1";

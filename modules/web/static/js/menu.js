@@ -2,7 +2,7 @@
 // aria-haspopup, role=menu / menuitem, arrow keys, Home/End, Esc returns focus to the button, a click outside closes it.
 // The page asks for its menus on every snapshot. A menu that is on the page is not built again: moreMenu brings it up to date
 // where it stands and returns the same node, so the item under a still mouse does not blink, a press that lasts across a
-// snapshot is a click, a scrolled list stays where it was. The caller must not take that node out of the page (reconcile.js stand).
+// snapshot is a click, a scrolled list stays where it was. The caller must not take that node out of the page (parts.js stay).
 // Whatever a listener needs it reads when it runs, from the items of the last call: a node knows only which item it is.
 import { el, lookSig } from "./dom.js";
 import { render, renderPane } from "./state.js";

@@ -910,7 +910,7 @@ export default function register(hub, core = {}) {
       ul.append(...want.flatMap((r) => blocks[rows.indexOf(r)]));
     }
   };
-  // On every snapshot the core merges rows into the old nodes (reconcile.js); it keeps our attributes now, but a row put
+  // On every snapshot the core writes into the rows that stand (parts.js); it keeps our attributes now, but a row put
   // in anew (another look, a rename of a group) comes without them. For a moment the detailed list is shorter (rows are single-line), and when it is scrolled to the bottom
   // the core immediately cuts the scroll to the new, smaller bottom (list.scrollTop = keep); once the rows are
   // two-line again the position does not come back: the list "throws you back" to the middle. So in the same
