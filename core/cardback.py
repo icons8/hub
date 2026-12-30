@@ -35,6 +35,15 @@ def _reducer():
     return reducer
 
 
+def command(rest, me, asker, put):
+    """hub question withdraw <qN> ["why"] | back <qN> (bin/hub)."""
+    verb, qid, *why = rest
+    if verb == "back":
+        put("question.reopened", me, {"id": qid})
+    else:
+        put("question.withdrawn", asker(qid), {"id": qid, "why": why[0] if why else ""})
+
+
 def _key(sess, ask):
     return f"q:{sess['name']}:{ask['request_id']}"
 
