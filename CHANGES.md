@@ -32,9 +32,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   of memory while voice control is on, and all of it is free again when you turn it off. Nothing to set up; where the
   system gives no such priority it hears as before. Works after `hub restart web`
 - The liaison, the session that talks to other hubs, can see where a card it has put to you stands: open, answered or
-  withdrawn. It used to be refused there and spent steps on other ways to find out. Only its own recent card opens to it:
-  your other cards, messages, tasks and the sessions' conversations stay closed, for it reads other hubs' words. Nothing to
-  set or restart — thanks: @eniwito
+  withdrawn. Only its own recent card opens to it: your other cards, messages, tasks and the sessions' conversations stay
+  closed, for it reads other hubs' words. Nothing to set or restart — thanks: @eniwito
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
