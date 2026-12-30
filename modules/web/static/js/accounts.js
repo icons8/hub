@@ -4,6 +4,7 @@
 // that account now, "Refresh" takes a fresh limits reading without a switch (/api/accounts/probe).
 // The core does the switching (modules/accounts); the pool is edited with `hub accounts …`, the page never sees
 // secrets. The limits line under the input field leads here.
+import { on } from "./parts.js";
 import { el, icon } from "./dom.js";
 import { clock } from "./clock.js";
 import { post } from "./api.js";
@@ -78,9 +79,6 @@ async function runProbe(name) {
   redraw();
 }
 
-// what is being measured and the failures shown: a section kept across snapshots draws anew when it changes
-export const probeSig = () => JSON.stringify([[...probing], [...probeErr]]);
-
 function probeError(key) {
   const e = probeErr.get(key);
   if (e && Date.now() - e.at > PROBE_KEEP) probeErr.delete(key);
@@ -94,8 +92,7 @@ function probeButton(name) {
   b.title = t(name ? "web.accounts.probe_title" : "web.accounts.probe_all_title");
   b.dataset.probe = name || "*";
   b.disabled = probing.size > 0;
-  b.addEventListener("click", () => runProbe(name));
-  return b;
+  return on(b, "click", "probe " + (name || "*"), () => runProbe(name));
 }
 
 // account name with its email, if one is recorded in the pool (`hub accounts email`): "work (me@example.com)"
@@ -143,9 +140,22 @@ function fiveLine(w, now) {
   return `${label} ${Math.round(w.used * 100)}%${w.resets ? ", " + t("web.accounts.resets", { when: when(w.resets) }) : ""}`;
 }
 
+// "Switch" asks once more, then says how it went: account name → {text, sent}
+const going = new Map();
+async function use(name) {
+  const st = going.get(name);
+  if (st?.sent) return;
+  going.set(name, { text: t("web.accounts.go_sure"), sent: !!st });
+  redraw();
+  if (!st) return;
+  const r = await post("/api/accounts/use", { name });
+  going.set(name, { text: r.error || t("web.accounts.going"), sent: true });
+  redraw();
+  setTimeout(() => { going.delete(name); redraw(); }, 8000);   // the switch comes with the snapshot; refused — it can be pressed again
+}
 // an account is a row: number, name (with "now" or "busy until"), the 5-hour line, the weekly bar, "Switch"; the chevron opens
 // the rest — the email, when it was measured, "Refresh" and its failure
-function accountRow(a, acc, now, i, on) {
+function accountRow(a, acc, now, i, pooled) {
   const active = a.name === acc.active;
   const until = (acc.blocked || {})[a.name] || 0;
   const seen = (acc.seen || {})[a.name] || {}, win = seen.windows || {};
@@ -160,18 +170,13 @@ function accountRow(a, acc, now, i, on) {
   else if (until > now) lb.append(el("span", "ac-badge busy", t("web.accounts.busy_until", { time: stamp(until) })));
   who.append(lb, el("span", "sp-h", fiveLine(win.five_hour, now)));
   const act = el("span", "sp-r acr-act");
-  if (!active && until <= now && on) {
-    const go = el("button", "btn small ac-go", t("web.accounts.go"));
+  if (!active && until <= now && pooled) {
+    const st = going.get(a.name), go = el("button", "btn small ac-go", st?.text || t("web.accounts.go"));
     go.type = "button";
     go.title = t("web.accounts.go_title");
-    go.addEventListener("click", async (e) => {
-      e.stopPropagation();   // a press on the button is not a press on the row (it would fold the account)
-      if (go.dataset.sure !== "1") { go.dataset.sure = "1"; go.textContent = t("web.accounts.go_sure"); return; }
-      go.disabled = true;
-      const r = await post("/api/accounts/use", { name: a.name });
-      go.textContent = r.error ? r.error : t("web.accounts.going");
-    });
-    act.append(go);
+    go.disabled = !!st?.sent;
+    if (st) go.dataset.sure = "1";
+    act.append(on(go, "click", "use", (n, e) => { e.stopPropagation(); use(a.name); }));   // a press on the button is not a press on the row (it would fold the account)
   }
   const chev = el("span", "sp-chev");
   chev.append(icon("chevron"));
@@ -192,49 +197,37 @@ function accountRow(a, acc, now, i, on) {
 
 // accounts gateway (modules/gateway, off by default): a switch row with the explanation and the state. Turning it on does
 // not restart sessions (running ones go direct until their own restart); turning it off restarts the sessions on the
-// gateway with the same conversation, hence it takes a second click. The tab is drawn anew with every snapshot (the new
-// view is built while the old one is still on the screen): the row on the screen is kept while the core has the same
-// on/off and level, with the snapshot's words in the line under it — a new row lost what the click made it say (the
-// second click asked for, "…" while the request runs, the answer)
-let gwBox = null, gwKey = "";
+// gateway with the same conversation, hence it takes a second click. gw — what the click made it say: the second click asked
+// for, "…" while the request runs, the answer; it is said while the core has the on/off and the level it was said about
+let gw = null;   // {of, text, kind, sent}
 
 function gatewayRow(g) {
-  const key = `${!!g.enabled}|${g.level || "off"}`;
-  if (gwBox?.isConnected && gwKey === key) {
-    gwBox.querySelector(".ac-gw-state").textContent = g.text || "";
-    return gwBox;
-  }
-  const box = el("label", "sp-row acr-gw");
-  gwBox = box;
-  gwKey = key;
+  const of = `${!!g.enabled}|${g.level || "off"}`;
+  if (gw?.of !== of) gw = null;
+  const say = (next) => { gw = next && { of, ...next }; redraw(); };
+  const row = el("label", "sp-row acr-gw");
   const sw = el("input", "switch");
   sw.type = "checkbox";
   sw.checked = !!g.enabled;
-  const note = el("small", "ac-gw-note");
+  sw.disabled = !!gw?.sent;
+  const note = el("small", "ac-gw-note", gw?.text || "");
+  if (gw?.kind) note.dataset.kind = gw.kind;   // a hook for themes: what the note says
   const state = el("p", "sp-h ac-gw-state", g.text || "");
   state.dataset.level = g.level || "off";
   const left = el("div", "sp-l");
   left.append(el("span", "sp-lb", t("web.accounts.gateway")), el("span", "sp-h", t("web.accounts.gateway_line")), note, state);
-  box.append(left, sw);
-  sw.addEventListener("change", async () => {
-    if (!sw.checked && g.level !== "off" && sw.dataset.sure !== "1") {
-      sw.dataset.sure = "1";
-      sw.checked = true;
-      note.textContent = t("web.accounts.gateway_off_sure");
-      note.dataset.kind = "sure";   // a hook for themes: what the note says
-      return;
+  row.append(left, on(sw, "change", "gateway", async (n) => {
+    const want = n.checked;
+    if (!want && g.level !== "off" && gw?.kind !== "sure") {
+      n.checked = true;
+      return say({ text: t("web.accounts.gateway_off_sure"), kind: "sure" });
     }
-    sw.disabled = true;
-    note.textContent = "…";
-    delete note.dataset.kind;
-    const want = sw.checked;
+    say({ text: "…", sent: true });
     const r = await post("/api/settings/set", { key: "gateway.enabled", value: want });
-    note.textContent = r.error ? t("web.updates.failed", { error: r.error }) : want ? t("web.accounts.gateway_starting") : t("web.accounts.gateway_off");
-    if (!r.error && want) note.dataset.kind = "starting";
-    sw.disabled = false;   // the row may stay now: the switch answers again (a refused one goes back to the core's position)
-    if (r.error) sw.checked = !want;
-  });
-  return box;
+    say(r.error ? { text: t("web.updates.failed", { error: r.error }) } : want ? { text: t("web.accounts.gateway_starting"), kind: "starting" } : { text: t("web.accounts.gateway_off") });
+    return !r.error;   // a refused one goes back to the core's position
+  }));
+  return row;
 }
 
 // a pool longer than this, under its engine in «Settings → Accounts», is one row away (its count on it): the engines'

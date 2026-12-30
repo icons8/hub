@@ -3,6 +3,7 @@
 // band on top says what the section asks of the person. Classes .sp-* (css/settings.css, Clean in clean.css)
 import { el, icon } from "./dom.js";
 import { keepOpen } from "./keepopen.js";
+import { named, on } from "./parts.js";
 
 // a group: a heading (optional, with a count beside it) and its rows
 // (and an action on the right of the heading, a small button)
@@ -16,7 +17,7 @@ export function group(title, rows, { count = null, cls = "", action = null } = {
     sec.append(h);
   }
   sec.append(...rows.filter(Boolean));
-  return sec;
+  return named(sec, title || cls);
 }
 
 // a row: label and hint on the left, a value and the actions on the right (any of them may be absent)
@@ -30,7 +31,7 @@ export function row({ label, hint = "", value = "", actions = [], cls = "" }) {
     right.append(...acts);
     r.append(right);
   }
-  return r;
+  return named(r, typeof label === "string" ? label : cls);
 }
 function left(label, hint) {
   const l = el("div", "sp-l");
@@ -82,12 +83,11 @@ export function band(title, text, actions = [], { tone = "warn" } = {}) {
   return b;
 }
 
-// a small button of a row (24 high)
+// a small button of a row (24 high); what it does is known by its words (parts.js on)
 export function rowButton(label, onClick, cls = "") {
   const b = el("button", `btn small${cls ? " " + cls : ""}`, label);
   b.type = "button";
-  b.addEventListener("click", onClick);
-  return b;
+  return on(b, "click", label, (n, e) => onClick(e));
 }
 
 // a "…" button of a row with a short menu under it: items are {label, onClick | href, danger, blank, cls}; a press elsewhere, Esc or a
@@ -105,13 +105,11 @@ export function menuButton(label, items) {
     x.setAttribute("role", "menuitem");
     if (it.href) { x.href = it.href; if (it.blank) { x.target = "_blank"; x.rel = "noopener"; } }
     else x.type = "button";
-    x.addEventListener("click", () => { d.open = false; it.onClick?.(); });
-    list.append(x);
+    list.append(on(x, "click", it.label, (n) => { n.closest("details").open = false; it.onClick?.(); }));
   }
   d.append(sum, list);
   // the press elsewhere is listened to only while the menu is open: a tab that redraws its rows keeps no listener of a dead one
-  const away = (e) => { if (!d.isConnected || !d.open) return removeEventListener("pointerdown", away, true); if (!d.contains(e.target)) d.open = false; };
-  d.addEventListener("toggle", () => { if (d.open) addEventListener("pointerdown", away, true); else removeEventListener("pointerdown", away, true); });
-  d.addEventListener("keydown", (e) => { if (e.key === "Escape" && d.open) { e.stopPropagation(); d.open = false; sum.focus(); } });
-  return d;
+  const away = (n) => { const press = (e) => { if (n.isConnected && n.open && n.contains(e.target)) return; n.open = false; removeEventListener("pointerdown", press, true); }; addEventListener("pointerdown", press, true); };
+  on(d, "toggle", "menu:" + label, (n) => { if (n.open) away(n); });
+  return on(d, "keydown", "menu:" + label, (n, e) => { if (e.key === "Escape" && n.open) { e.stopPropagation(); n.open = false; n.firstChild.focus(); } });
 }

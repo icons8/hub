@@ -5,6 +5,7 @@
 // look for it does not see it). The install runs apart from the page's server (core/instancejob.py): the page writes nothing
 // itself, it asks GET /api/instances again while the job runs and shows its end. A page server without it (older,
 // before its restart) answers 404 — no block.
+import { saysNew } from "./answers.js";
 import { el } from "./dom.js";
 import { post } from "./api.js";
 import { t } from "./i18n.js";
@@ -18,6 +19,7 @@ let error = { text: "", at: "" };   // the last refusal and where it is said: un
 const draft = { name: "", engine: null, claude: "shared" };   // the form across redraws
 let removing = null, typed = "", bye = "";   // the hub whose "Remove" is open and the name typed to confirm it
 let passFor = null;   // the hub whose "Password" form is open (its name; "" — the main hub)
+let owed = false;   // the rows were not drawn: the owner was typing in them, or a menu of one was open
 let listBox = null, jobBox = null, more = null, form = null, formSig = "";
 function button(label, cls, onClick) {
   const b = el("button", "btn small " + (cls || ""), label);
@@ -26,7 +28,7 @@ function button(label, cls, onClick) {
   return b;
 }
 
-async function load(force = false, now = false) {
+async function load(force = false, now = false, acted = false) {
   if (!force && Date.now() - asked < AGAIN) return;
   asked = Date.now();
   try {
@@ -37,7 +39,9 @@ async function load(force = false, now = false) {
   }
   const ended = info?.job?.name === bye && ["failed", "lost"].includes(info.job.state);
   if (ended) bye = "";   // removing this hub did not go through: it stays, and so does its page
-  draw(now);
+  // rows owed wait for the cursor to leave the open form (draw looks at that) and for a password typed there, which a new form loses
+  const secret = passFor !== null && [...(listBox?.querySelectorAll("input") || [])].some((x) => x.value);
+  if (saysNew("instances", info) || acted || (owed && !secret) || !listBox) draw(now);
   // other hubs start and stop without an event of this one: while the block is on the screen it asks again by itself,
   // often while a job runs; a block no longer on the page stops asking
   clearTimeout(timer);
@@ -48,7 +52,7 @@ async function load(force = false, now = false) {
 async function act(op, body = {}) {
   const r = await post("/api/instances", { op, ...body });
   error = { text: r.error || "", at: op };
-  await load(true, op === "remove");   // a refused "Remove" is said inside its confirm row, the button just pressed holds the focus
+  await load(true, op === "remove", true);   // a refused "Remove" is said inside its confirm row, the button just pressed holds the focus
   return r;
 }
 
@@ -339,7 +343,8 @@ function draw(now = false) {
   if (now || (!((removing !== null || passFor !== null) && listBox.contains(document.activeElement)) && !listBox.querySelector(".sp-menu[open]"))) {
     const warn = openOthers(info.hubs || [], info.unprotected);
     listBox.replaceChildren(...(info.hubs || []).map(hubRow), ...(warn ? [warn] : []));
-  }
+    owed = false;
+  } else owed = true;
   const job = jobNode(info.job);
   const said = (at) => (error.text && error.at === at ? [el("p", "hint warn", error.text)] : []);
   jobBox.replaceChildren(...(job ? [job] : []), ...said("clear"));

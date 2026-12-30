@@ -1,4 +1,4 @@
-// The dock's real placeBuilt, modelControl, menu and request bodies. No browser, network or hub.
+// The dock's real line of parts, modelControl, menu and request bodies. No browser, network or hub.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -56,7 +56,11 @@ class Element extends EventTarget {
   removeAttribute(k) { delete this.attrs[k]; }
   getAttribute(k) { return this.attrs[k]; }
   querySelector(sel) { return this.children.find(b => b.has(sel.slice(1))); }
-  // placeBuilt compares the freshly built markup, before any focus, scrolling or inline sizing.
+  nodeType = 1;
+  get tagName() { return "X"; }
+  get attributes() { return Object.entries({ class: this.className, ...this.attrs }).map(([name, value]) => ({ name, value })); }
+  querySelectorAll() { return []; }   // no field inside (js/parts.js)
+  // parts.js compares the freshly built markup, before any focus, scrolling or inline sizing.
   get outerHTML() { return JSON.stringify([this.className, this.attrs, this.textContent, this.children.map(b => b.outerHTML)]); }
   get isConnected() { return [wrap(), button(), menu(), list(), pane(), scroller(), ...models(), ...levels()].includes(this); }
   getClientRects() { return this.isConnected ? [{}] : []; }
@@ -113,7 +117,7 @@ Object.assign(globalThis, {
   matchMedia: query => ({ matches: innerWidth <= 640 || (coarse && query.includes("pointer: coarse")), addEventListener() {} }),
   BroadcastChannel: undefined, setTimeout() {}, setInterval() {}, requestAnimationFrame() {}, cancelAnimationFrame() {},
   CSS: { escape: s => s }, history: { state: {}, replaceState() {} }, location: { hash: "" },
-  window: new EventTarget(), addEventListener() {}, getComputedStyle: () => ({ getPropertyValue: () => "" }),
+  window: new EventTarget(), addEventListener() {}, dispatchEvent() {}, getComputedStyle: () => ({ getPropertyValue: () => "" }),
   MutationObserver: class { observe() {} },
   document: Object.assign(new EventTarget(), {
     head: { appendChild: node => node },

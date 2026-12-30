@@ -185,9 +185,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   ignored file of its own, its commit in a branch - goes by `git worktree remove`, and the copy after it; its branch
   stays. With anything to lose the copy is kept whole, as before. The copies already kept go by themselves within a day.
   Works after `hub restart`
-- The header of a chat holds still while sessions work: when the state of the session, the time of its next job or "Stop" change,
-  the words change in place, the buttons and chips under the mouse keep their highlight, and a press that lasts across
-  a change is not lost. What has not changed is no longer drawn again. The other parts of the page follow one by one.
+- The page holds still while sessions work: the header of a chat, the line under the field, the list of sessions and the
+  sections of Settings. When something changes - the state of a session, the time of its next job, a number of tokens - it
+  changes in place: the button, the row and the switch under the mouse keep their highlight, a press that lasts across a
+  change is not lost, and an opened block stays open. What has not changed is no longer drawn again: an event of the hub
+  draws the rows of the sessions it is about, not the whole list. The feed, the board and the schedule follow.
 - For those who change the page: a part of the page is drawn through `js/parts.js`, a new screen gets its line in
   `js/routes.js`, and `tests/test_page_steady.py` walks every screen and names an element that is put in anew under a still
   mouse. What moves today is recorded in `tools/page_steady.json` and may only go.

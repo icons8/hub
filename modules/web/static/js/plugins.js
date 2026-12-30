@@ -16,6 +16,8 @@ import { locale, t } from "./i18n.js";
 import { band, linkRow, menuButton } from "./setrows.js";
 import { linkView } from "./pluginlink.js";
 import { pluginOpens } from "./phonerow.js";
+import { box, drawParts, given, keptOpen, live, named, on, part, stay } from "./parts.js";
+import { fact } from "./reads.js";
 
 const KINDS = (p) => p.kinds || [p.web && t("web.plugins.kind_page"), p.run && t("web.plugins.kind_process"), (p.themes || []).length && t("web.plugins.kind_themes")].filter(Boolean);
 const LACK = { icon: t("web.plugins.lack_icon"), description: t("web.plugins.lack_description"), why: t("web.plugins.lack_why") };
@@ -73,14 +75,13 @@ function setNotice(n) {
   try { n ? sessionStorage.setItem(NOTICE, JSON.stringify(n)) : sessionStorage.removeItem(NOTICE); } catch { /* unavailable */ }
 }
 function noticeBox() {
-  if (!notice) return el("div", "plugin-notice-slot");
+  if (!notice) return el("div", "plugin-notice-slot");   // its place stands (Clean hides it)
   const box = el("div", "plugin-notice" + (notice.warn ? " warn" : ""));
   box.setAttribute("role", "status");
   box.append(el("span", null, notice.warn ? notice.text : `✓ ${notice.text}`));
   const x = el("button", "btn quiet small", t("web.plugins.hide"));
   x.type = "button";
-  x.addEventListener("click", () => { setNotice(null); box.replaceWith(noticeBox()); });
-  box.append(x);
+  box.append(on(x, "click", "hide", () => { setNotice(null); redraw(); }));
   return box;
 }
 
@@ -88,14 +89,13 @@ function noteFor(key) {
   const n = el("p", "plugin-note"), got = notes.get(key);
   if (got) { n.textContent = got.text; n.classList.toggle("warn", got.warn); }
   n.dataset.key = key;
-  if (asks.has(key)) { n.textContent = ""; n.append(askBox(key, n)); }
+  if (asks.has(key)) { n.textContent = ""; n.append(askBox(key)); }
   return n;
 }
 
-// an icon is the same node between re-renders: the tab is rebuilt on every core snapshot (about once a second while
-// sessions work), and Safari showed a new <img> blank for a frame (the icons flickered). A node can sit in only one
+// an icon is the same node between re-renders (it stands in its place in the row: parts.js stay): Safari showed a new <img> blank for a frame (the icons flickered). A node can sit in only one
 // place: the same icon twice in one re-render gets a second node. A new version is a new node: the address stays the same
-const icons = new Map(), iconUses = new Map();   // key → nodes; key → how many were taken in this re-render (pluginsSection clears it)
+const icons = new Map(), iconUses = new Map();   // key → nodes; key → how many were taken in this re-render (listParts clears it)
 function icon(p) {
   const src = p.icon_url || p.icon;
   if (!src) return letterIcon(el("div", "plugin-icon"), p);
@@ -113,7 +113,7 @@ function icon(p) {
   icons.delete(key);
   icons.set(key, list);
   if (icons.size > 300) icons.delete(icons.keys().next().value);
-  return list[n];
+  return stay(list[n]);
 }
 function letterIcon(box, p) {
   box.textContent = (p.name || "?").replace(/^.*:/, "")[0].toUpperCase();
@@ -121,65 +121,47 @@ function letterIcon(box, p) {
   return box;
 }
 
-// the answer to a button can arrive after the tab was redrawn (the row the click started from is gone): the outcome is
-// already in notes/asks, so the tab is redrawn from them (only while it is on the screen) instead of writing into a
-// detached node; a button pressed again while its request is in flight is ignored
-const redrawIfGone = (note) => { if (!note.isConnected && wrap?.isConnected) window.dispatchEvent(new Event("hub-plugins")); };
+// the outcome of a button is kept in notes and asks, and the tab is drawn from them: a handler writes into no node (the row
+// the click started from may be gone by the answer); a button pressed again while its request is in flight is ignored
+const redraw = () => window.dispatchEvent(new Event("hub-plugins"));
 const inFlight = new Set();
-// a button that sends a task to a session stays held after the answer too (and after the tab is redrawn, when the button
-// is built anew): quick repeated clicks do not send the same task again. An error frees it at once
+// a button that sends a task to a session stays held after the answer too: quick repeated clicks do not send the same task again. An error frees it at once
 const SENDS = new Set(["/api/plugins/fix", "/api/plugins/review"]), HOLD = 8000;
 const sentAt = new Map();   // path + body -> when it was pressed
 const held = (key) => Date.now() - (sentAt.get(key) || 0) < HOLD;
 
-function action(label, path, body, note, cls = "btn quiet small", after, done) {
+function action(label, path, body, note, cls = "btn quiet small", after) {
+  const sends = SENDS.has(path), key = path + JSON.stringify(body), owner = note.dataset.key, busy = `${owner} ${path}`;
   const b = el("button", cls, label);
   b.type = "button";
-  const sends = SENDS.has(path), key = path + JSON.stringify(body);
-  // built anew during the hold (the tab redrew): free it once the hold is over and the press has its answer (an error
-  // frees it at once), as the pressed button is freed
-  const busyOf = `${note.dataset.key} ${path}`;
-  if (sends && (held(key) || inFlight.has(busyOf))) {
-    b.disabled = true;
-    const free = () => { if (held(key) || inFlight.has(busyOf)) setTimeout(free, 250); else b.disabled = false; };
-    setTimeout(free, 250);
-  }
-  b.addEventListener("click", async () => {
-    const busy = `${note.dataset.key} ${path}`;
-    if (inFlight.has(busy) || (sends && held(key))) return;
+  b.disabled = inFlight.has(busy) || (sends && held(key));
+  b.run = async (more = {}) => {   // more: of the body, known at the press; -> whether it went through
+    if (inFlight.has(busy) || (sends && held(key))) return true;
     inFlight.add(busy);
-    if (sends) sentAt.set(key, Date.now());
-    b.disabled = true;
-    const r = await post(path, body);
+    if (sends) { sentAt.set(key, Date.now()); setTimeout(redraw, HOLD + 50); }
+    redraw();
+    const r = await post(path, { ...body, ...more });
     inFlight.delete(busy);
     if (sends && r.error) sentAt.delete(key);
     const got = { text: r.data?.wider ? r.error : r.error ? t("web.plugins.failed", { error: r.error }) : (r.data?.text || r.text || t("web.plugins.done")), warn: !!r.error };
-    notes.set(note.dataset.key, got);
-    note.textContent = got.text;
-    note.classList.toggle("warn", got.warn);
-    asks.delete(note.dataset.key);
-    if (r.data?.wider) {  // the new version asks for more than allowed: show what exactly, plus "Allow and update"
-      asks.set(note.dataset.key, { list: r.data.wider, path, body: { ...body, accept: true }, after });
-      note.textContent = "";
-      note.append(askBox(note.dataset.key, note));
-    }
+    notes.set(owner, got);
+    asks.delete(owner);
+    // the new version asks for more than allowed: show what exactly, plus "Allow and update"
+    if (r.data?.wider) asks.set(owner, { list: r.data.wider, path, body: { ...body, ...more, accept: true }, after });
     setNotice({ ...got, ts: Date.now() });
-    done?.(r);   // a control that stands for this button (the switch) learns the outcome
-    wrap?.querySelector(".plugin-notice, .plugin-notice-slot")?.replaceWith(noticeBox());
-    if (sends && !r.error) setTimeout(() => { b.disabled = false; }, Math.max(0, HOLD - (Date.now() - sentAt.get(key))));
-    else b.disabled = false;
+    redraw();
     if (!r.error && after) after();
     else if (r.error && body.at) load(true);   // the catalog was updated — fetch rights and commit again
-    else redrawIfGone(note);   // after() and load() redraw the tab themselves
-  });
-  return b;
+    return !r.error;
+  };
+  return on(b, "click", busy, () => b.run());
 }
 
 // an update with new rights (a process or another command, page code, executable skill files) waits for an explicit
 // "yes", and likewise what will be installed when the catalog did not name the rights (preview). The question lives in
 // asks: a redraw of the tab does not lose it
 const asks = new Map();   // row key -> {list, path, body, after, preview?}
-function askBox(key, note) {
+function askBox(key) {
   const a = asks.get(key);
   const box = el("div", "plugin-review" + (a.preview ? "" : " warn"));
   box.append(el("b", null, t(a.preview ? "web.plugins.preview_head" : "web.plugins.consent_head")));
@@ -188,7 +170,7 @@ function askBox(key, note) {
   box.append(list);
   if (!a.preview) box.append(el("p", null, t("web.plugins.consent_keep")));
   if (!(a.preview && a.list.some((w) => w.startsWith("!")))) {   // "! …" in the preview — the core will not install such an entry
-    box.append(action(t(a.preview ? "web.plugins.install_with_rights" : "web.plugins.consent_allow"), a.path, a.body, note,
+    box.append(action(t(a.preview ? "web.plugins.install_with_rights" : "web.plugins.consent_allow"), a.path, a.body, { dataset: { key } },
       a.preview ? "btn small primary" : "btn small danger", a.after));
   }
   return box;
@@ -258,17 +240,15 @@ function fold(key, label, body, value, cls = "") {
   const inner = el("div", "sp-fold-body plugin-fold-body");
   inner.append(...[body].flat().filter(Boolean));
   d.append(sum, inner);
-  d.addEventListener("toggle", () => { if (!d.closest("[data-filtering]")) folds.set(key, d.open); });
-  return d;
+  return named(on(keptOpen(d), "toggle", "fold:" + key, (n) => { if (!n.closest("[data-filtering]")) folds.set(key, n.open); }), key);
 }
 function openFold(d) { if (d) { folds.set(d.dataset.key, true); d.open = true; } }
 
 // the name a row shows: one built into the hub that has no page of its own is called as the button that starts it
 const CALLED = { dive: "web.dive.key" };
 const calledOf = (p) => (p.bundled && CALLED[p.name] ? t(CALLED[p.name]) : p.name.replace(/^.*:/, ""));
-let menuName = null;   // the plugin whose "…" menu is open: the section is rebuilt with every snapshot
-// the switch of a plugin: it presses the same hidden "Enable / Disable" button, so that the request, the note and the
-// outcome stay in one place; a refused request puts the switch back
+// the switch of a plugin does what the "Enable / Disable" button would, so that the request, the note and the
+// outcome stay in one place; a refused request puts the switch back (parts.js on)
 function switchOf(p, note) {
   const short = calledOf(p);
   const s = el("input", "switch");
@@ -277,10 +257,9 @@ function switchOf(p, note) {
   s.setAttribute("role", "switch");
   s.setAttribute("aria-label", short);
   s.title = p.disabled ? t("web.plugins.enable") : t("web.plugins.disable");
-  const press = action(s.title, "/api/plugins/toggle", { name: p.name, enabled: p.disabled }, note, "btn quiet small", null,
-    (r) => { s.disabled = false; if (r.error) s.checked = !p.disabled; });
-  s.addEventListener("change", () => { s.disabled = true; press.click(); });
-  return s;
+  const press = action(s.title, "/api/plugins/toggle", { name: p.name }, note, "btn quiet small");
+  // what was pressed, not the opposite of what the hub had at the build: the snapshot with the last press may be on its way
+  return on(s, "change", "switch", (n) => { n.disabled = true; return press.run({ enabled: n.checked }); });
 }
 function installedRow(p) {
   const short = calledOf(p);
@@ -370,15 +349,13 @@ function installedRow(p) {
   if (items.length) {
     const menu = menuButton(t("web.settings.more_of", { name: short }), items);
     menu.classList.add("plugin-menu");
-    if (menuName === p.name) menu.open = true;
-    menu.addEventListener("toggle", () => { if (menu.open) menuName = p.name; else if (menuName === p.name) menuName = null; });
     bar.append(menu);
   } else bar.append(el("span", "plugin-sp"));   // the switches stand in one column
   pluginOpens(r, p.name, short, main, bar, [KINDS(p).join(", "), [from && t("web.plugins.from_catalog", { name: from }), p.commit && t("web.plugins.commit", { commit: p.commit })].filter(Boolean).join(", "),
     !p.bundled && p.web && t("web.plugins.full_access"), ...warns.slice(1)]);
   main.append(note);
   r.append(icon(p), main, bar);
-  return r;
+  return named(r, p.name);
 }
 
 const rightsText = (pairs) => pairs.map(([k, what]) => (RIGHT[k] || k) + (what ? `: ${what}` : "")).join(", ");
@@ -437,7 +414,7 @@ function catalogRow(p) {
   else oldActions(p, main, bar, note);
   main.append(note);
   r.append(icon(p), main, bar);
-  return r;
+  return named(r, note.dataset.key);
 }
 
 // an entry of a connected catalog: installed at exactly its commit (core/mpinstall)
@@ -460,32 +437,24 @@ function entryActions(p, main, bar, note) {
 // "Install" first shows what the entry will get (the manifest at the catalog commit: all rights, including those the
 // catalog did not name or named more briefly), then installs with them
 function previewButton(label, note) {
-  const b = el("button", "btn small primary", t("web.plugins.install"));
+  const b = el("button", "btn small primary", t("web.plugins.install")), owner = note.dataset.key, busy = `${owner} preview`;
   b.type = "button";
-  b.addEventListener("click", async () => {
-    const busy = `${note.dataset.key} preview`;
+  b.disabled = inFlight.has(busy);
+  return on(b, "click", busy, async () => {
     if (inFlight.has(busy)) return;
     inFlight.add(busy);
-    b.disabled = true;
+    redraw();
     const r = await post("/api/plugins/install", { entry: label, preview: true });
     inFlight.delete(busy);
-    b.disabled = false;
-    note.textContent = "";
-    note.classList.toggle("warn", !!r.error);
-    asks.delete(note.dataset.key);
-    if (r.error) {
-      const got = { text: t("web.plugins.failed", { error: r.error }), warn: true };
-      notes.set(note.dataset.key, got);
-      note.textContent = got.text;
-    } else {
-      notes.delete(note.dataset.key);
-      asks.set(note.dataset.key, { preview: true, list: r.data.preview || [], path: "/api/plugins/install",
+    asks.delete(owner);
+    if (r.error) notes.set(owner, { text: t("web.plugins.failed", { error: r.error }), warn: true });
+    else {
+      notes.delete(owner);
+      asks.set(owner, { preview: true, list: r.data.preview || [], path: "/api/plugins/install",
         body: { entry: label, accept: true, ...(r.data.at ? { at: r.data.at } : {}) }, after: reload });
-      note.append(askBox(note.dataset.key, note));
     }
-    redrawIfGone(note);
+    redraw();
   });
-  return b;
 }
 
 // plugins by link: "Review and install", then "Install the reviewed one"
@@ -581,10 +550,7 @@ function linkBox(full) {
 }
 
 function filter(root) {
-  const link = repoOf(query), slot = root.querySelector(".plugin-link-slot");
-  // a plugin of Claude Code or Codex installs here as it is shown (pluginlink.js); a page plugin of the hub — linkBox
-  const redraw = () => window.dispatchEvent(new Event("hub-plugins"));
-  if (slot) slot.replaceChildren(...(link ? [linkView(query.trim(), () => linkBox(link), reload, redraw, mp?.link)] : []));
+  const link = repoOf(query);
   const words = link ? [] : query.toLowerCase().split(/\s+/).filter(Boolean);
   let shown = 0;
   for (const c of root.querySelectorAll(".plugin-row:not(.plugin-mp):not(.plugin-engine)")) {
@@ -614,14 +580,14 @@ function filter(root) {
   if (none) none.hidden = shown > 0 || !active || !!link;
 }
 
-let wrap = null, input = null, body = null, picks = null, top = null;
+let wrap = null, input = null, body = null;
 // search the catalog by words (from Themes — "Find themes in the plugin catalog")
 export function findPlugins(q) {
   query = q;
   if (input) input.value = q;
 }
 // "Open in Plugins" of the Tools panel (a page plugin of the hub by its link): the search holds that link
-addEventListener("hub-plugins-find", (e) => { findPlugins(String(e.detail || "")); if (body) filter(body); });
+addEventListener("hub-plugins-find", (e) => { findPlugins(String(e.detail || "")); redraw(); });
 
 function select(cls, label, options, value, set) {
   const pick = el("select", "plugin-sort " + cls);
@@ -632,8 +598,7 @@ function select(cls, label, options, value, set) {
     o.selected = v === value;
     pick.append(o);
   }
-  pick.addEventListener("change", () => { set(pick.value); filter(body); });
-  return pick;
+  return on(pick, "change", cls, (n) => { set(n.value); filter(body); redraw(); });
 }
 
 // marketplaces: what is connected and from where; connecting and disconnecting is done by a command (or by telling the hub), the page only displays them
@@ -674,7 +639,6 @@ const engineCat = (name) => !!name && ((mp?.catalogs || []).find((c) => c.name =
 // a session the core grants to: up, or asleep and coming up with the same set (core/tools LIVE + ASLEEP, not retired)
 const GRANTABLE = new Set(["starting", "idle", "busy", "dialog", "held", "asleep", "parked", "absent"]);
 const giving = new Map();   // plugin key -> the session picked in "Give to a session…" (open while the key is here)
-const giveBoxes = new Map();   // plugin key -> its picker node: a redraw of the tab keeps the same select and buttons
 const opened = new Set();   // "<key> <kind>" of a parts line opened to its whole list (a tap: a phone has no tooltip)
 let focusPick = null;   // the key whose picker was just opened: the focus goes to its session list, not to the page
 function enginePlugins() {
@@ -683,7 +647,7 @@ function enginePlugins() {
     .map(([k, v]) => ({ key: k, entry: k.replace(/@[^@]*$/, ""), catalog: k.split("@").pop(), description: v.description || "" }))
     .sort((a, b) => a.key.localeCompare(b.key));
 }
-const holders = (key) => (S.snap.sessions || []).filter((s) => s.state !== "removed" && (s.tools || []).includes(key));
+const holders = (key) => fact(() => (S.snap.sessions || []).filter((s) => s.state !== "removed" && (s.tools || []).includes(key)).map((s) => s.name));
 
 // one line, cut; a tap or Enter opens the whole list (and closes it again) — it stays open across redraws of the tab
 function partLine(id, label, names, count) {
@@ -693,14 +657,9 @@ function partLine(id, label, names, count) {
   line.tabIndex = 0;
   line.setAttribute("role", "button");
   line.setAttribute("aria-expanded", String(opened.has(id)));
-  const flip = () => {
-    if (opened.has(id)) opened.delete(id); else opened.add(id);
-    line.classList.toggle("clamp-1", !opened.has(id));
-    line.setAttribute("aria-expanded", String(opened.has(id)));
-  };
-  line.addEventListener("click", flip);
-  line.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
-  return line;
+  const flip = () => { if (!opened.delete(id)) opened.add(id); redraw(); };
+  on(line, "click", id, flip);
+  return on(line, "keydown", id, (n, e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
 }
 
 function engineRow(p) {
@@ -719,7 +678,7 @@ function engineRow(p) {
   for (const line of [partLine(`${p.key} skills`, t("web.plugins.engine_skills", { count: c.skills || 0 }), p.skills || [], c.skills),
     partLine(`${p.key} commands`, t("web.plugins.engine_commands", { count: c.commands || 0 }), p.commands || [], c.commands),
     partLine(`${p.key} mcp`, t("web.plugins.engine_mcp", { count: c.mcp || 0 }), p.mcp || [], c.mcp)]) if (line) main.append(line);
-  const have = holders(p.key).map((s) => s.name);
+  const have = holders(p.key);
   main.append(el("p", "plugin-meta", have.length ? t("web.plugins.engine_granted", { names: have.join(", ") }) : t("web.plugins.engine_granted_none")));
   const warns = [p.missing && t("web.plugins.missing_dir"), entry?.revoked && t("web.plugins.revoked", { why: entry.revoked }),
     ...(p.warnings || []).filter((w) => w.code === "placeholder").map((w) => t("web.plugins.engine_placeholder", { server: w.server, value: w.value }))]
@@ -731,8 +690,7 @@ function engineRow(p) {
   if (!giving.has(p.key) && mp?.grant) {
     const give = el("button", "btn small", t("web.plugins.engine_give"));
     give.type = "button";
-    give.addEventListener("click", () => { giving.set(p.key, ""); focusPick = p.key; window.dispatchEvent(new Event("hub-plugins")); });
-    bar.append(give);
+    bar.append(on(give, "click", "give", () => { giving.set(p.key, ""); focusPick = p.key; redraw(); }));
   }
   if (entry?.newer && !entry.revoked) {   // its catalog has a newer one; new rights — the list and "Allow and update"
     const at = (mp.catalogs || []).find((c) => c.name === p.catalog)?.commit;
@@ -743,7 +701,7 @@ function engineRow(p) {
   if (giving.has(p.key)) main.append(giveBox(p.key, have, note));
   main.append(note);
   r.append(entry?.icon ? icon({ ...entry, name: p.entry }) : letterIcon(el("div", "plugin-icon"), { name: p.entry }), main, bar);
-  return r;
+  return named(r, p.key);
 }
 
 // "Remove" of a Claude or Codex plugin: the sessions that have it lose it too (the server takes it from each first) —
@@ -756,13 +714,12 @@ function removeOf(p, have, note, main) {
   if (!removing.has(p.key)) {
     const ask = el("button", "btn quiet small danger", t("web.plugins.remove"));
     ask.type = "button";
-    ask.addEventListener("click", () => { removing.add(p.key); window.dispatchEvent(new Event("hub-plugins")); });
-    return ask;
+    return on(ask, "click", "ask", () => { removing.add(p.key); redraw(); });
   }
   const box = el("div", "plugin-give");
   const no = el("button", "btn quiet small", t("web.plugins.engine_give_cancel"));
   no.type = "button";
-  no.addEventListener("click", () => { removing.delete(p.key); window.dispatchEvent(new Event("hub-plugins")); });
+  on(no, "click", "no", () => { removing.delete(p.key); redraw(); });
   box.append(el("span", "hint", t("web.plugins.engine_remove_from", { names: have.join(", ") })), drop, no);
   main.append(box);
   return el("span", "plugin-sp");
@@ -771,22 +728,11 @@ function removeOf(p, have, note, main) {
 // "Give to a session…": a session that does not have it yet, then "Give" — the owner's word from the page, the same fact
 // as hub tools grant <session> <id> (the core brings a free session up with the new set, a sleeping one gets it on wake-up)
 function giveBox(key, have, note) {
-  const box = giveBoxes.get(key) || el("div", "plugin-give");
-  const free = (S.snap.sessions || []).filter((s) => GRANTABLE.has(s.state) && !have.includes(s.name)).map((s) => s.name);
-  const sig = free.join("\n");
-  if (box.dataset.sig === sig) return box;   // the same choice: the node stays as it is (focus, the picked session)
-  box.dataset.sig = sig;
-  giveBoxes.set(key, box);
-  const cancel = el("button", "btn quiet small", t("web.plugins.engine_give_cancel"));
+  const box = el("div", "plugin-give"), owner = note.dataset.key, busy = `${owner} grant`;
+  const free = fact(() => (S.snap.sessions || []).filter((s) => GRANTABLE.has(s.state) && !(s.tools || []).includes(key)).map((s) => s.name));
+  const cancel = on(el("button", "btn quiet small", t("web.plugins.engine_give_cancel")), "click", "cancel", () => { giving.delete(key); redraw(); });
   cancel.type = "button";
-  // closing: the focus leaves the picker first — Settings are not redrawn while a field in them has it
-  const close = () => {
-    if (box.contains(document.activeElement)) document.activeElement.blur();
-    giving.delete(key);
-    giveBoxes.delete(key);
-  };
-  cancel.addEventListener("click", () => { close(); window.dispatchEvent(new Event("hub-plugins")); });
-  if (!free.length) { box.replaceChildren(el("span", "hint", t("web.plugins.engine_give_none")), cancel); return box; }
+  if (!free.length) { box.append(el("span", "hint", t("web.plugins.engine_give_none")), cancel); return box; }
   const pick = el("select", "plugin-sort plugin-give-pick");
   pick.setAttribute("aria-label", t("web.plugins.engine_give_label"));
   for (const name of free) {
@@ -796,26 +742,21 @@ function giveBox(key, have, note) {
   }
   pick.value = free.includes(giving.get(key)) ? giving.get(key) : free[0];
   giving.set(key, pick.value);
-  pick.addEventListener("change", () => giving.set(key, pick.value));
-  if (focusPick === key) { focusPick = null; requestAnimationFrame(() => pick.focus()); }
+  on(pick, "change", "session", (n) => giving.set(key, n.value));
   const ok = el("button", "btn small primary", t("web.plugins.engine_give_ok"));
   ok.type = "button";
-  ok.addEventListener("click", async () => {
-    const busy = `${note.dataset.key} grant`;
+  ok.disabled = inFlight.has(busy);
+  on(ok, "click", "ok", async () => {
     if (inFlight.has(busy)) return;
     inFlight.add(busy);
-    ok.disabled = true;
-    const r = await post("/api/tools/grant", { session: pick.value, tool: key });
+    redraw();
+    const r = await post("/api/tools/grant", { session: giving.get(key), tool: key });
     inFlight.delete(busy);
-    ok.disabled = false;
-    const got = { text: r.error ? t("web.plugins.failed", { error: r.error }) : (r.data?.text || t("web.plugins.done")), warn: !!r.error };
-    notes.set(note.dataset.key, got);
-    note.textContent = got.text;
-    note.classList.toggle("warn", got.warn);
-    if (!r.error) close();
-    window.dispatchEvent(new Event("hub-plugins"));
+    notes.set(owner, { text: r.error ? t("web.plugins.failed", { error: r.error }) : (r.data?.text || t("web.plugins.done")), warn: !!r.error });
+    if (!r.error) giving.delete(key);
+    redraw();
   });
-  box.replaceChildren(pick, ok, cancel);
+  box.append(pick, ok, cancel);
   return box;
 }
 
@@ -824,7 +765,7 @@ function engineBlock() {
   const body = [];
   if (!list.length) body.push(el("p", "hint", t("web.plugins.engine_empty")));
   else { const box = el("div", "plugin-list"); box.append(...list.map(engineRow)); body.push(box); }
-  for (const k of [...giving.keys()]) if (!list.some((p) => p.key === k)) { giving.delete(k); giveBoxes.delete(k); }
+  for (const k of [...giving.keys()]) if (!list.some((p) => p.key === k)) giving.delete(k);
   return fold("plugins:engine", t("web.plugins.engine_title"), body, list.length, "plugin-engines");   // the search hides it whole when none of its rows matches
 }
 
@@ -855,7 +796,7 @@ function bands() {
   if (newer.length) {
     const all = el("button", "btn small primary", t("web.plugins.update_all"));
     all.type = "button";
-    all.addEventListener("click", () => {
+    on(all, "click", "all", () => {
       for (const b of wrap?.querySelectorAll(".plugin-row:not(.plugin-entry) .plugin-actions .plugin-upd[data-bulk]:not(:disabled)") || []) b.click();
     });
     out.push(band(t("web.plugins.band_newer", { count: newer.length }),
@@ -866,7 +807,7 @@ function bands() {
     // "Show": the first such plugin's row, where its warning and its "Fix" are
     const show = el("button", "btn small", t("web.plugins.band_show"));
     show.type = "button";
-    show.addEventListener("click", () => {
+    on(show, "click", "show", () => {
       const r = wrap?.querySelector(".plugin-row[data-failed]");
       openFold(r?.closest(".plugin-fold"));
       r?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -876,8 +817,9 @@ function bands() {
   }
   return out;
 }
-let bandsSig = "";
-export function pluginsSection() {
+// the section: the bands, the search field (one node: it keeps the text and the caret), the filters, the outcome of the last
+// press, what is installed and what can be
+export function pluginParts() {
   if (!wrap) {
     wrap = el("div", "plugins");
     input = el("input", "plugin-filter");
@@ -885,21 +827,27 @@ export function pluginsSection() {
     input.placeholder = t("web.plugins.filter_placeholder");
     input.setAttribute("aria-label", t("web.plugins.filter_label"));
     input.value = query;
-    input.addEventListener("input", () => { query = input.value; filter(body); });
-    picks = el("div", "plugin-filters");
-    body = el("div");
-    top = el("div", "plugin-bands");
-    // the magnifier on the left of the field, the hint after it: as the search of the secrets
-    const find = el("label", "plugin-find");
-    find.append(hubIcon("search"), input);
-    wrap.append(top, find, picks, noticeBox(), body);
+    on(input, "input", "find", (n) => { query = n.value; filter(body); redraw(); });
   }
   load();
   if (updates === null) loadUpdates(false);
-  iconUses.clear();
-  // the bands stay the same nodes while their text is the same: a button drawn anew under a still mouse blinks ("Update all")
-  const fresh = bands(), sig = fresh.map((n) => n.outerHTML).join("");
-  if (sig !== bandsSig) { top.replaceChildren(...fresh); bandsSig = sig; }
+  // the magnifier on the left of the field, the hint after it: as the search of the secrets
+  const built = drawParts(wrap, [box("bands", "div", "plugin-bands", [live("bands", bands)]),
+    box("find", "label", "plugin-find", [part("sign", null, () => hubIcon("search")), given("field", [input])]),
+    box("picks", "div", "plugin-filters", [live("picks", filters)]), live("notice", noticeBox),
+    box("body", "div", "", [box("link", "div", "plugin-link-slot", [live("link", linkOf)]), live("list", listParts)])]);
+  body = wrap.lastChild;
+  if (built) filter(body);
+  if (focusPick) { wrap.querySelector(`.plugin-engine[data-key="${CSS.escape(focusPick)}"] .plugin-give-pick`)?.focus(); focusPick = null; }
+  return [given("section", [wrap])];
+}
+// a plugin of Claude Code or Codex installs here as it is shown (pluginlink.js); a page plugin of the hub — linkBox
+function linkOf() {
+  const link = repoOf(query);
+  return link && linkView(query.trim(), () => linkBox(link), reload, redraw, mp?.link);
+}
+// what can be installed: the catalogs' entries and the ones by link
+function offered() {
   const mine = S.snap.plugins || [];
   const sources = new Set(mine.map((p) => (p.source || "").toLowerCase()).filter(Boolean));
   // the engines' catalogs (Claude Code, Codex) are not in the shared list: their plugins have a section of their own
@@ -913,14 +861,21 @@ export function pluginsSection() {
   const old = (available || []).filter((p) => !sources.has((p.repo || "").toLowerCase()) && !fromMp.has((p.repo || "").toLowerCase()));
   const rest = [...entries.filter((e) => !e.installed || e.type === "module"), ...old];
   dated = rest.some(dayOf);
-  // filters: category and kind — always; catalog — when there is more than one
+  return rest;
+}
+// filters: category and kind — always; catalog — when there is more than one
+function filters() {
   const cats = [...new Set([...(mp?.catalogs || []).filter((c) => !engineCat(c.name)).map((c) => c.name),
-    ...rest.map((p) => p.cat).filter(Boolean)])].sort();
+    ...offered().map((p) => p.cat).filter(Boolean)])].sort();
   if (catBy !== "all" && !cats.includes(catBy)) catBy = "all";
-  picks.replaceChildren(select("plugin-category", t("web.plugins.category_label"), [["all", t("web.plugins.category_all")], ...CATEGORIES],
+  return [select("plugin-category", t("web.plugins.category_label"), [["all", t("web.plugins.category_all")], ...CATEGORIES],
     categoryBy, (v) => { categoryBy = v; }), select("plugin-kind", t("web.plugins.kind_label"), [["all", t("web.plugins.kind_all")], ...GROUPS], kindBy, (v) => { kindBy = v; }),
-    ...(cats.length > 1 ? [select("plugin-cat", t("web.plugins.catalog_label"), [["all", t("web.plugins.catalog_all")], ...cats.map((c) => [c, c])], catBy, (v) => { catBy = v; })] : []));
-  const parts = [el("div", "plugin-link-slot"), sectionHead(t("web.plugins.installed_title"), mine.length)];
+    ...(cats.length > 1 ? [select("plugin-cat", t("web.plugins.catalog_label"), [["all", t("web.plugins.catalog_all")], ...cats.map((c) => [c, c])], catBy, (v) => { catBy = v; })] : [])];
+}
+function listParts() {
+  iconUses.clear();
+  const mine = S.snap.plugins || [], rest = offered();
+  const parts = [sectionHead(t("web.plugins.installed_title"), mine.length)];
   if (mine.length) {
     // the first ten are in view, the rest is one row away (a long list is not a wall)
     const cut = mine.length > 11 ? 10 : mine.length, list = el("div", "plugin-list");
@@ -941,7 +896,6 @@ export function pluginsSection() {
     avail.push(select("plugin-order", t("web.plugins.sort_label"), [["popular", t("web.plugins.sort_popular")], ...(dated ? [["newest", t("web.plugins.sort_newest")]] : []), ["name", t("web.plugins.sort_name")]], order(), (v) => {
       sortBy = v;
       try { localStorage.setItem(SORT, sortBy); } catch { /* unavailable */ }
-      pluginsSection();
     }));
   }
   if (!ready) avail.push(el("p", "hint", t("web.plugins.loading")));
@@ -976,7 +930,5 @@ export function pluginsSection() {
   rows.push(linkRow(t("web.plugins.core_modules"), "#/settings/modules", t("web.plugins.core_modules_where")));
   parts.push(el("h3", "plugin-section plugin-catalog-head", t("web.plugins.catalog_head")), ...rows);
   if (!(mp && !mp.none)) parts.push(foot);
-  body.replaceChildren(...parts);
-  filter(body);
-  return wrap;
+  return parts;
 }

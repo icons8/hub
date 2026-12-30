@@ -33,6 +33,7 @@ class Walk(SteadyHub):
         moves, builds = {}, {}
         for address in [a for addresses in tour.values() for a in addresses]:
             seen = self.walk(address)
+            self.assertEqual(seen.pop("errors"), [], address)
             for x in seen.pop("stale"):
                 self.assertEqual(x["kept"], x["anew"], f"{address}: a part kept what a build from nothing does not say")
             for event, got in seen.items():

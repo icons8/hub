@@ -3,11 +3,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+const all = node => [node, ...(node.children || []).flatMap(all)];
 const element = tag => ({
   tagName: tag.toUpperCase(), dataset: {}, children: [], attrs: {}, classList: Object.assign([], { add() {} }),
   focus() {}, addEventListener(k, fn) { this["on" + k] = fn; }, setAttribute(k, v) { this.attrs[k] = v; if (k === "title") this.title = v; },
-  append(...nodes) { this.children.push(...nodes); }, replaceChildren(...nodes) { this.children = nodes; },
-  querySelector(sel) { return this.children.find(x => x.className?.split(" ").includes(sel.slice(1))); },
+  append(...nodes) { for (const x of nodes) x.up = this; this.children.push(...nodes); }, replaceChildren(...nodes) { this.children = nodes; },
+  querySelector(sel) { return all(this).slice(1).find(x => x.className?.split(" ").includes(sel.slice(1))); },
+  // of a list of classes
+  closest(sel) { let n = this; while (n && !sel.split(", ").some(c => n.className?.split(" ").includes(c.slice(1)))) n = n.up; return n; },
+  get nextElementSibling() { return this.up.children[this.up.children.indexOf(this) + 1]; },
 });
 const messages = JSON.parse(readFileSync(new URL("../../i18n/en.json", import.meta.url)));
 Object.assign(globalThis, {
@@ -23,9 +27,8 @@ Object.assign(globalThis, {
 const { modelControl } = await import("../../modules/web/static/js/modelpicker.js");
 const { settingRow } = await import("../../modules/web/static/js/settingrow.js");
 const { S } = await import("../../modules/web/static/js/state.js");
-const all = node => [node, ...(node.children || []).flatMap(all)];
 const words = node => all(node).map(x => x.textContent).join(" ").replace(/[\s,]/g, "");
-const draw = r => { const f = settingRow(r); f.set(r.value); return f.node; };
+const draw = r => settingRow(r);
 
 function fixture() {
   const row = { key: "codex.context_window", kind: "enum", choices: ["default", "max", "manual"],
@@ -45,8 +48,8 @@ test("the manual field follows the minimum sent by the server", () => {
 });
 
 test("settings use the shared threshold for mid-turn, otherwise the model limit", () => {
-  const row = fixture(), field = settingRow(row);
-  const render = () => { field.set(row.value); return words(field.node); };
+  const row = fixture();
+  const render = () => words(draw(row));
   assert.match(render(), /140000/);
   assert.doesNotMatch(render(), /180000|·/);
   S.snap.context_limit = 220000;

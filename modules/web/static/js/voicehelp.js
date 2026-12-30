@@ -11,6 +11,7 @@ import { el, icon } from "./dom.js";
 import { post } from "./api.js";
 import { t, locale } from "./i18n.js";
 import { keepOpen } from "./keepopen.js";
+import { saysNew } from "./answers.js";
 
 const POLL = 1000;   // ms while a download runs
 const CLOUD = "chatgpt";
@@ -326,6 +327,7 @@ function guard() {
 export function voiceCard(m = {}) {
   guard();
   const flat = plain();
+  if (kept?.flat === flat) { bring(kept.card, flat); return kept.card; }   // the same row: it draws itself, and stays where it is (parts.js stay)
   const card = el(flat ? "div" : "details", flat ? "mod-item module-card mod-voice" : "sp-fold mod mod-item module-card mod-voice");
   const top = el(flat ? "div" : "summary", `sp-row mod-row${flat ? " mod-flat" : " sp-link"}`);
   card.append(top);
@@ -336,10 +338,18 @@ export function voiceCard(m = {}) {
     l.append(el("span", "sp-lb", m.title || t("web.modinfo.voice_title")), el("span", "sp-h", m.gives || ""));
     top.append(l, el("span", "sp-r"));
   }
+  kept = { flat, card };
+  bring(card, flat);
+  return card;
+}
+let kept = null, asked = 0;
+function bring(card, flat) {
+  if (Date.now() - asked < POLL) return;
+  asked = Date.now();
   load().then(() => {
     if (!card.isConnected || !local) return;
     if (plain() !== flat) return window.dispatchEvent(new Event("hub-modules"));   // another kind of row: the list draws it
-    draw(card);
+    if (saysNew("voice", local) || !card.childElementCount) draw(card);
+    else if (busy() || signing) watch(card, signing && !busy() ? 2000 : POLL);   // the row was away: it looks on
   });
-  return card;
 }

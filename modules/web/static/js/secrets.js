@@ -19,6 +19,7 @@
 // every action of the owner (a POST), not by this tab's own refresh. When it runs out, "Lock" is pressed, the server
 // answers 403 "pin", or another tab of this browser locked (BroadcastChannel), shut() takes away what was shown: the
 // list, the open window, a value held for a second press — and an answer that comes after it is dropped.
+import { saysNew } from "./answers.js";
 import { el, icon } from "./dom.js";
 import { band, group, row as spRow, foldRow } from "./setrows.js";
 import { clock } from "./clock.js";
@@ -111,6 +112,7 @@ async function load(force = false, keep = false) {
   const was = info?.pin, fresh = await fetchInfo();
   if (!fresh && keep && info) return draw();
   info = fresh;
+  const news = saysNew("secrets", info, (k, v) => (["ts", "changed"].includes(k) && typeof v === "number" ? ago(v) : v));
   if (was !== "open" && info?.pin === "open") pinSaid = "";   // opened, maybe from another tab: what the lock's form said is over
   clockPin();
   if (was === "open" && info && info.pin !== "open") {   // the time ran out, or the PIN changed elsewhere
@@ -118,7 +120,8 @@ async function load(force = false, keep = false) {
     forget();
     if (win) closeLocked();   // its close draws
     else draw();
-  } else draw();
+  } else if (news || force) draw();
+  else return;
   window.dispatchEvent(new Event("hub-secrets"));   // the count in the side column of Settings
 }
 

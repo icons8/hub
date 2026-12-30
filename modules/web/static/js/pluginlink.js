@@ -7,6 +7,7 @@
 import { el } from "./dom.js";
 import { post } from "./api.js";
 import { t } from "./i18n.js";
+import { on } from "./parts.js";
 
 const looks = new Map();   // `${link}|${entry}` -> {pending, data, error}
 const pressed = new Set();   // `${link}|${entry}` in flight
@@ -76,8 +77,7 @@ function entry(link, data, r, many) {
 function again(k, retry) {
   const b = el("button", "btn small", t("web.tools.link_retry"));
   b.type = "button";
-  b.addEventListener("click", () => { looks.delete(k); retry(); redraw(); });
-  return b;
+  return on(b, "click", "again", () => { looks.delete(k); retry(); redraw(); });
 }
 
 // the block for a pasted link (the field's text: a `tree/<branch>/<folder>` tail names a plugin); legacy() — the
@@ -110,7 +110,7 @@ export function linkView(link, legacy, done, refresh, server) {
       const b = el("button", "btn small", t("web.plugins.link_look"));
       b.type = "button";
       b.disabled = !!own?.pending;
-      b.addEventListener("click", () => { load(link, row.name); redraw(); });
+      on(b, "click", "look " + row.name, () => { load(link, row.name); redraw(); });
       bar.append(b);
     } else if (act === "install") {
       const r = (one?.entries || []).find((x) => x.name === row.name) || row;
@@ -118,7 +118,7 @@ export function linkView(link, legacy, done, refresh, server) {
         t(r.newer ? ((r.wider || []).length ? "web.tools.link_update_rights" : "web.tools.link_update") : "web.plugins.link_install"));
       b.type = "button";
       b.disabled = pressed.has(k);
-      b.addEventListener("click", () => press(link, one || data, r, done));
+      on(b, "click", "add " + r.name, () => press(link, one || data, r, done));
       bar.append(b);
     }
     part.append(bar);
