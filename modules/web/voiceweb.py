@@ -1,11 +1,12 @@
-"""GET/POST /api/voice/local: the hub's dictation for «Settings → Modules → Voice» (modules/voice/install.py; the row's
+"""GET/POST /api/voice/local: what hears the person, the dictation and voice control alike, for «Settings → Modules → Voice» (modules/voice/install.py; the row's
 design of 2026-12-29: one switch, the model by default, the other models folded inside).
 
 POST, one action a request:
 - {on: true, model?} - turn the voice on. With nothing named and a model (or the cloud row) already chosen and in
   place, it is only switched back on: no download, no check. Else the setup step `voice` with that model of the hub
   language's rows (none - the recommended one; its own process: the download outlives a page restart); with voice on
-  it is a switch - the model in use works until the new one passes its check; with a voice that is off and keeps its
+  it is a switch - the model in use works until the new one passes its check, and between ChatGPT and the model that is on
+  this machine already it is made at once, with no step (_at_once); with a voice that is off and keeps its
   files - it stays off until the model has come whole. A step already running - 409 with its model;
 - {on: false, keep: true} - turn the voice off and keep what was downloaded (a press by mistake does not cost the
   download): a mark (install.mark_off) that everything asking "is the voice on" reads (transcribe.enabled);
@@ -15,9 +16,11 @@ POST, one action a request:
 
 -> {on, off?, model, name, lang, hears, size, get, models: [{…, here}], disk, why, cmd, job}: off - turned off with
 its files kept; get - the bytes turning it on would download; here - the model's file is on the hub; disk - {count,
-size} of what «Remove» would free; job - the setup step (phase "check", need - the bytes for why "space")."""
-from modules.voice import install
+size} of what «Remove» would free; control - voice control is on: it hears with the same model, and `tried` of a row says
+whether it was tried with it; job - the setup step (phase "check", need - the bytes for why "space")."""
+from modules.voice import cloudears, control, install, local
 from modules.voice import transcribe as voice
+from modules.web import diveweb
 
 
 def _on(web, model):
@@ -29,6 +32,8 @@ def _on(web, model):
     running = web.setup().job("voice") or {}
     if running.get("state") == "running":
         return 409, {"error": web.t("web.voicehelp.busy"), "model": running.get("model")}
+    if model is not None and _at_once(web, model):
+        return None, False
     if model is None and install.kept_off(state) and voice.set_up(web.config(), state=state):
         install.clear_off(state, whole=True)   # what was chosen is in place: back on, nothing to download
         return None, False
@@ -58,6 +63,25 @@ def _off(web, keep):
     web.setup().cancel("voice")
     if not running:   # a running step stops and removes what came by itself (modules/setup/job.step_voice)
         install.remove(state)
+
+
+def _at_once(web, model):
+    """The choice moves with no step: between ChatGPT and the model that is on this machine, whole, while the voice is on -
+    each has passed its check, or the other stands in for it. -> it did."""
+    state = web.state_dir
+    rec = local.installed(state)
+    if not rec or not voice.enabled(web.config(), state=state):
+        return False
+    if model == install.CLOUD and cloudears.signed(state, web.lang_now()):
+        from modules.voice import chatgpt
+        chatgpt.choose(state)
+        install.cloud_answered(state)   # a refusal of an earlier time is history
+    elif model == rec.get("model") and rec.get("language") in (None, install.base(web.lang_now())):   # (one told a language of before: the step tells it anew)
+        install.drop_cloud(state)
+    else:
+        return False
+    diveweb.switched(web)   # a talk that goes on hears so from its next words
+    return True
 
 
 def _do(web, body):
@@ -90,6 +114,9 @@ def act(web, body=None):
             return code, started
     cfg = web.config()
     out = install.status(web.state_dir, web.lang_now(), cfg=cfg)
+    out["control"] = diveweb.carried("listen") and control.on(cfg)
+    for m in out.get("models") or []:
+        m["tried"] = m["id"] in control.TRIED
     out.update(cmd=bool(voice.command(cfg)), job=_job(web, cfg, started, out.get("on")))
     return 200, out
 

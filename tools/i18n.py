@@ -61,10 +61,10 @@ DYNAMIC |= {f"web.voicehelp.why_{k}" for k in ("net", "broken", "server", "damag
 # the row "Voice" of Settings asks for its strings by their short names (voicehelp.js tv())
 DYNAMIC |= {f"web.voicehelp.{k}" for k in (
     "checking", "choose", "chosen", "cloud_blocked", "cloud_failed", "cloud_limit", "cloud_lost", "cloud_stand_in", "downloading", "downloading_name",
-    "ffmpeg_paused", "gb", "get", "gives_cloud", "gives_hub", "install", "install_codex", "list", "list_all", "login", "m_chatgpt", "m_cohere", "m_fun",
+    "ffmpeg_paused", "gb", "get", "gives_cloud", "gives_hub", "install", "install_codex", "list_all", "login", "m_chatgpt", "m_cohere", "m_fun",
     "m_gigaam", "m_nemotron", "m_nemotron_base", "m_nemotron_uk", "m_parakeet", "m_qwen06", "m_qwen17", "m_qwen17_base", "m_whisper", "mb", "missing",
     "model_now", "need_ffmpeg", "no_lang", "no_platform", "not_this_language", "on_disk", "on_disk_many", "own_command", "pick", "remove", "say_cancel",
-    "say_done", "say_load", "will_download")}
+    "say_done", "say_load", "untried", "untried_command", "will_download")}
 DYNAMIC |= {f"web.dive.shot_{k}" for k in ("asking", "asking_more", "chosen", "failed", "how", "lost", "none", "noted", "off", "on", "pick", "refused",
                                  "reloaded", "say", "sending", "started", "system", "system_more", "taken", "without")}   # remarks with pictures (shots.js)
 DYNAMIC |= {f"web.dive.shot_say_{k}" for k in ("note", "before", "more", "shot", "not", "all")}

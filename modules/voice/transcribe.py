@@ -95,7 +95,11 @@ def cloud_argv(state=None):
         return None
     from core import i18n
     from modules.voice import install
-    lang = install.base(i18n.current())
+    return cloud_command(state, install.base(i18n.current()))
+
+
+def cloud_command(state, lang):
+    """The cloud row's command itself, chosen or not."""
     return [sys.executable, CLOUD, "voice_cloud", "{wav}", "--state", state, *(["--lang", lang] if lang else [])]
 
 

@@ -85,13 +85,16 @@ class _Ears(held.Held):
 class Warm:
     """The model of one talk."""
 
-    def __init__(self, state, record):
+    def __init__(self, state, record, idle=False):
+        """record - a function: the name of the record of the model that hears now, None - there is none (the person may
+        choose another in the middle of the talk). idle - somebody else hears for now: the model comes when it is asked."""
         self._state, self._record = state, record
         self._lock = threading.Lock()
         self._ears, self._failed, self._over = None, 0, False
         self._again = 0.0   # the moment a process may be started again
         _all.add(self)
-        self._ready()
+        if not idle:
+            self._ready()
 
     def hear(self, pcm, cancel, until):
         """The sound -> its text, None - the command is to make it out. until - the moment of time.monotonic() its text is
@@ -121,6 +124,13 @@ class Warm:
                 self.release()
         return got
 
+    def wake(self):
+        """The model is about to be asked: its load begins now."""
+        try:
+            self._ready()
+        except stream.Cancelled:   # the talk has ended meanwhile
+            pass
+
     def stop(self):
         self._over = True
         self.release()
@@ -139,10 +149,16 @@ class Warm:
                 raise stream.Cancelled
             if time.monotonic() < self._again:
                 return None
+            record = self._record()
+            if self._ears and self._ears.record != record:
+                self._ears.stop("changed")
             if self._ears is None or self._ears.off:
                 self._ears = None
+                if record is None:
+                    return None
                 try:
-                    self._ears = _Ears(__file__, self._state, "--record", self._record)
+                    self._ears = _Ears(__file__, self._state, "--record", record)
+                    self._ears.record = record
                 except OSError as e:
                     print(f"voice control: the model's process did not start: {e}", file=sys.stderr, flush=True)
             return self._ears

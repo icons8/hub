@@ -24,9 +24,9 @@ export function workRows(s, crew) {
     // recap — what it is working on now, like the line next to the spinner in Claude Code
     const recap = s.state === "busy" && s.recap && s.recap.ts >= s.since ? s.recap.text : "";
     const says = recap || (s.state === "starting" ? t("web.main.starting") : t("web.main.working"));
-    // Esc closes an open question first
+    // Esc closes an open question first. Where Esc does nothing here (a touch screen, voice control on) feed.css hides the hint
     const esc = s.state !== "busy" ? "" : (s.pending || []).some((r) => r.tool === "AskUserQuestion") ? `, ${t("web.main.esc_close")}` : `, ${t("web.main.esc_stop")}`;
-    out.push(keptRow("working", [], [says, s.since, esc], () => line("", (txt) => txt.append(document.createTextNode(says), clock(s.since), el("span", "muted", esc)))));
+    out.push(keptRow("working", [], [says, s.since, esc], () => line("", (txt) => txt.append(document.createTextNode(says), clock(s.since), el("span", "muted esc-hint", esc)))));
   }
   // the session's background commands and agents, as in Claude Code (otherwise it is unclear whether it is waiting or stuck)
   for (const b of s.background || []) {

@@ -40,7 +40,7 @@ test("the working row and the line under the field take the comma as the sign of
   assert.match(src, /slice\(2\)/);
   assert.match(src, /endsWith\(", "\)/, "the size of the conversation ends with one");
   assert.match(src, /slice\(0, -2\)/);
-  assert.match(js, /const sep = \(\) => hub\.el\("span", "clean-sep"\);/, "the mark is drawn by CSS, it has no character");
+  assert.match(js, /const sep = \(part\) => hub\.el\("span", part\?\.classList\.contains\("esc-hint"\) \? "clean-sep esc-hint" : "clean-sep"\);/, "the mark is drawn by CSS, it has no character");
   assert.match(css, /html\.th-clean \.clean-sep::before \{ content: "·"; \}/, "a middle dot");
   assert.doesNotMatch(css, /\.clean-sep[^{]*\{[^}]*width: 1px/, "no thin line");
   assert.match(css, /--c-destructive-faint: color-mix\(in srgb, var\(--destructive\) 50%, transparent\)/, "the dot of a red line: the red at half strength");

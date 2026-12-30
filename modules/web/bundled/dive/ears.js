@@ -29,6 +29,7 @@ const HEAD = { "Content-Type": "application/json", "X-Hub": "1" };
 // missed(false, text) — a sound that was not made out: nobody knows what was said (text — the beginning of a long one that
 // was made out before its end failed); words?({text}) — the thought as it is so far;
 // part({no, text}) — the next piece of the model's answer to a phrase, line({no, text, why}) — the whole of it, over(why),
+// ears?({why, name}) — ChatGPT, chosen to hear, refused, and `name` hears for now,
 // level?(rms) }. Every sound ends in one final or one missed, in the order of the sounds: the hub sees to it
 export function createEars(on) {
   // the conversation on the air. Each start has its own, so what answers late finds its own closed, never a newer one: the
@@ -221,6 +222,7 @@ export function createEars(on) {
         // text — what was made out of its beginning; why — "muffled": the sound had nothing of a voice's consonants in it
         else if (e.k === "missed") on.missed(false, String(e.text || ""), String(e.why || ""));
         else if (e.k === "words") on.words?.(e);
+        else if (e.k === "ears") on.ears?.(e);   // ChatGPT, chosen to hear, refused: why, and the name of what hears for now
       }
       if (c.gone) return;
       if (r.over || !r.events) return on.over(r.over || "failed");

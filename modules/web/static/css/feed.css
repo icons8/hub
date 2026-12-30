@@ -176,6 +176,10 @@
 .summary ul { margin: 0; padding-inline-start: var(--space-4); }
 .working { color: var(--primary); font-size: var(--text-sm); }
 .working .muted { font-family: var(--font); }
+/* "Esc: stop" only where Esc stops the turn: a touch screen has no such key, and voice control keeps Esc for itself (dialogs.js
+   voiceOn). There the words keep their room, so that the row does not move when voice control goes on and off */
+@media (pointer: coarse) { .working .esc-hint { display: none; } }
+html.dive-on .working .esc-hint { visibility: hidden; }
 .empty { color: var(--muted-foreground); padding: var(--space-8) 0; max-width: 60ch; }
 .empty h2 { color: var(--foreground); margin: 0 0 var(--space-2); font-size: var(--text-lg); }
 
