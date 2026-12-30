@@ -126,7 +126,7 @@ class Run:
         """The text of the last turn of the session that ended after `since`, once it is free with nothing more to read."""
         def over():
             s = self.hub.state["sessions"].get(name) or {}
-            if s.get("state") != "idle" or any(m["session"] == name and m["state"] in ("queued", "typing") for m in self.hub.state["messages"].values()):
+            if s.get("state") in (None, "starting", "busy", "dialog", "held") or any(m["session"] == name and m["state"] in ("queued", "typing") for m in self.hub.state["messages"].values()):
                 return None
             got = [e["data"] for e in self.events(since) if e["type"] == "turn.result" and e["entity"] == name]
             return got[-1] if got else None
@@ -166,7 +166,7 @@ class Run:
         wrote = self.answer(name, since)
         kept = self.kept(name, reducer)
         since = self.owner("message.received", None, to=name, text="/clear")
-        self.until("/clear", lambda: any(e["type"] == "host.done" and e["entity"] == name and e["data"].get("do") == "release" for e in self.events(since)))
+        self.until("/clear", lambda: any(e["type"] == "session.started" and e["entity"] == name and e["data"].get("source") == "clear" for e in self.events(since)))
         return {"session": name, "wrote": wrote, "kept": kept, "answer": self.write(name, self.story["ask"])}
 
     def put_decided(self, type, entity, data, raw=False):

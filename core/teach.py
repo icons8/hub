@@ -20,9 +20,10 @@ task.backlog or session.role_set with `teach`: the id of the offer, so an earlie
 as a direction. With it the session gets what makes "I will remember" true: the directions tool, and the core's message to
 write down now what this conversation decided and left (DIRECTION, SPECIALIST).
 
-st["teach"] = {folders, case?, offer?, last?}
+st["teach"] = {folders, case?, offer?, last?, said?}
 folders - {folder: {days: [the last two of their days with words about it], born: [[ts, name] of the helpers of a week],
           asked: {kind: {ts, n}}, no: [kinds]}}; n - offers shown and left with no answer: the second is a refusal
+said    - the hub's last words, the row a line stands under when the hub tells what its executor brought
 offer   - {id, kind, session, folder, at, n, ts, state: open | declined | made, shown?}; gone when the person writes on,
           a day later, or when the folder gets its direction another way
 It is on only after a core that says so (core.started MARK): an earlier journal folds as before."""
@@ -277,7 +278,15 @@ def _landed(st, ev, data):
     told = (st["messages"].get(d.get("for") or "") or {}).get("session") == hub and d.get("replied_seq")
     if told:   # its own reply is the row there, the hub only retold it (views._task_reply)
         return d["replied_seq"], d["session"]
-    return (seq, d["session"]) if str(data.get("text") or "").strip() not in ("", "\u2014") else None
+    words = str(data.get("text") or "").strip() not in ("", "\u2014")
+    return (record(st).get("said") or seq, d["session"]) if words else None
+
+
+def _said(st, ev, data):
+    """The hub's words: its row in the feed is of this event, not of the turn's result (views._items)."""
+    from core import reducer
+    if ev.get("entity") == reducer._hub(st) and not data.get("parent") and str(data.get("text") or "").strip() and learns(st):
+        st.setdefault("teach", {})["said"] = ev["seq"]
 
 
 def _case(st, ev, data):
@@ -443,7 +452,7 @@ def _requested(st, ev, data):
             _written_on(st, st["sessions"].get(sess.get("in_feed") or ""))
 
 
-AFTER = {"session.requested": _requested, "delegation.created": _tasked, "message.received": _wrote, "turn.result": _case,
+AFTER = {"session.requested": _requested, "delegation.created": _tasked, "message.received": _wrote, "turn.result": _case, "session.said": _said,
          "task.backlog": _pressed, "session.role_set": _pressed}
 
 

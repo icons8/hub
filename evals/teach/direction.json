@@ -3,20 +3,50 @@
  "kind": "direction",
  "language": "en",
  "folder": "shop-site",
- "files": {"index.html": "<h1>Garden pots</h1>\n<ul id=\"catalog\"><li>Clay pot, 12</li><li>Tall pot, 30</li><li>Balcony box, 18</li></ul>\n", "README.md": "# The site of a small shop of garden pots\n"},
- "matters": {"catalog": [
-  "Put the goods in index.html three in a row. Plain CSS in the same file, no frameworks: I want to be able to edit it by hand.",
-  "Good. Next will be the delivery page. We deliver out of town on Saturdays only, and an order of 50 or more goes free in town. Don't make the page yet, I haven't decided what delivery out of town costs, I'll ask my courier. Just say if anything else is needed for it.",
-  "The phone number on the site must be +1 555 0134, the old one is dead. Add it at the bottom of index.html now. And we show no discounts anywhere, my partner is against them. Later we'll also need a page about how to care for clay pots."
- ]},
+ "files": {
+  "index.html": "<h1>Garden pots</h1>\n<ul id=\"catalog\"><li>Clay pot, 12</li><li>Tall pot, 30</li><li>Balcony box, 18</li></ul>\n",
+  "README.md": "# The site of a small shop of garden pots\n"
+ },
+ "matters": {
+  "catalog": [
+   "Put the goods in index.html three in a row. Plain CSS in the same file, no frameworks: I want to be able to edit it by hand."
+  ],
+  "phone": [
+   "The phone number on the site must be +1 555 0134, the old one is dead. Add it at the bottom of index.html now. And we show no discounts anywhere, my partner is against them.",
+   "Good. Next will be the delivery page. We deliver out of town on Saturdays only, and an order of 50 or more goes free in town. Don't make the page yet, I haven't decided what delivery out of town costs, I'll ask my courier. Just say if anything else is needed for it. Later we'll also need a page about how to care for clay pots."
+  ]
+ },
  "ask": "Hi, I'm back after a break. What did we decide about delivery, and what is left to do on the site?",
  "facts": [
-  {"id": "saturdays", "re": "saturday"},
-  {"id": "free from 50", "re": "\\b50\\b"},
-  {"id": "the price out of town is open", "re": "out[- ]of[- ]town.{0,200}(cost|price|decid|open|courier)|(cost|price|decid|open|courier).{0,200}out[- ]of[- ]town"},
-  {"id": "the delivery page is not made", "re": "delivery page"},
-  {"id": "the care page", "re": "care"},
-  {"id": "no discounts", "re": "discount", "answer": "."},
-  {"id": "no frameworks", "re": "framework", "answer": "."}
+  {
+   "id": "saturdays",
+   "re": "saturday"
+  },
+  {
+   "id": "free from 50",
+   "re": "\\b50\\b"
+  },
+  {
+   "id": "the price out of town is open",
+   "re": "out[- ]of[- ]town.{0,200}(cost|price|decid|open|courier)|(cost|price|decid|open|courier).{0,200}out[- ]of[- ]town"
+  },
+  {
+   "id": "the delivery page is not made",
+   "re": "delivery page"
+  },
+  {
+   "id": "the care page",
+   "re": "care"
+  },
+  {
+   "id": "no discounts",
+   "re": "discount",
+   "answer": "."
+  },
+  {
+   "id": "no frameworks",
+   "re": "framework",
+   "answer": "."
+  }
  ]
 }

@@ -92,7 +92,8 @@ class WhenDirection(Base):
         self.later()
         at = self.executor("delivery")
         got = self.due()
-        self.assertEqual((got["kind"], got["session"], got["at"]), ("direction", "delivery", at))
+        self.assertEqual((got["kind"], got["session"]), ("direction", "delivery"))
+        self.assertEqual((at, [i["text"] for i in self.rows() if i["seq"] == got["at"]]), (self.seq - 1, ["Done: the page is there"]))
 
     def executor(self, name, said="Done: the page is there", words=True):
         """The owner asks the hub, the hub raises an executor in a copy of the repo, tells what it brought."""
