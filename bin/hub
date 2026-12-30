@@ -2046,11 +2046,9 @@ def main(argv):
         argv = ["version"]
     ARGV = list(argv)
     cmd, rest = argv[0], argv[1:]
-    from core import liaison as _liaison
-    if ME == _liaison.NAME:   # it reads another hub's words: only its own commands, and only its own card
-        from core import liaisoncli
-        if liaisoncli.run(argv, STATE):
-            return
+    from core import liaisoncli
+    if liaisoncli.run(ME, argv, STATE):   # the bus's liaison: only its own commands, and only its own card
+        return
     from core import critic as _critic
     if _critic.is_critic(ME) and (current().get("sessions", {}).get(ME) or {}).get("critic"):
         # a critic reads and changes nothing (core/critic.py): no hub command at all — the core refuses its facts too,

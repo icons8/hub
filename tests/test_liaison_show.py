@@ -60,6 +60,7 @@ class Cli(unittest.TestCase):
         self.addCleanup(platforms.current.rmtree, self.state)
         self.j = journal.Journal(os.path.join(self.state, "journal.jsonl"))
         self.start("liaison", liaison=True, role="agent", **CORE)
+        self.j.append("core.bus_enabled", None, {"label": "Maps hub"})   # off, it takes no words
         self.start("maps", **OWNER)
 
     def start(self, name, **data):
@@ -101,6 +102,29 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn("state: open", out)
         self.assertIn("replaced", out)
+
+    def test_its_own_card_answered_by_a_press_and_in_words(self):
+        pressed = self.ask("liaison", MINE, "r1")
+        self.j.append("permission.answered", "liaison", {"request_id": "r1", "behavior": "allow", "answers": {MINE: "Send"},
+                                                         "channel": "web", "owner": True})
+        self.assertIn(f"{MINE} \u2192 Send", self.show(pressed)[1])
+        typed = self.ask("liaison", MINE, "r2")
+        self.j.append("turn.stopped", "liaison", {})
+        said = "Yes, but drop the last line"
+        self.j.append("message.received", None, {"to": "liaison", "text": said, "channel": "web", "owner": True})
+        sess = journal.load_state(self.state)["sessions"]["liaison"]   # no record of the card is left on the session
+        self.assertNotIn(typed, [a.get("id") for a in [*sess["asks"], *(sess.get("answered") or [])]])
+        code, out, err = self.show(typed)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("state: answered", out)
+        self.assertIn(said, out)
+
+    def test_a_foreign_card_answered_in_words_is_closed(self):
+        theirs = self.ask("maps", THEIRS, "r1")
+        self.j.append("turn.stopped", "maps", {})
+        self.j.append("message.received", None, {"to": "maps", "text": "Yes, " + THEIRS, "channel": "web", "owner": True})
+        self.assertIn("state: answered", self.show(theirs, me="maps")[1])
+        self.closed(theirs)
 
     def test_a_foreign_card_and_a_number_that_is_none_get_the_same_refusal(self):
         theirs = self.ask("maps", THEIRS, "r1")
