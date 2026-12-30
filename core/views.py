@@ -1528,7 +1528,7 @@ def _items(st, ev):
     }.get(kind)
     sys_text = i18n.t(sys_key, summary=data.get("summary")) if sys_key else None
     code = {"session.requested": "created", "session.close_requested": "handoff",
-            "session.remove_requested": "removed", "session.exited": {"reconcile": "reconciled"}.get(data.get("why"))}.get(kind)
+            "session.remove_requested": "removed", "session.exited": {True: "reconciled"}.get(data.get("why") == "reconcile")}.get(kind)
     if kind == "session.requested" and name in st["sessions"] and st["sessions"][name].get("ever_started"):
         sys_text, code = i18n.t("core.views.sys.revived"), None
     # the core retired the executor (state retired) — not "fell asleep"; what counts as leaving is decided by the core alone (reducer._closing)

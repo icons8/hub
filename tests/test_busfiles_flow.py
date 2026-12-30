@@ -20,6 +20,7 @@ from tests import test_hubbus_s1 as base
 from tests.test_busfiles import check_mark
 from tests.test_hubbus_direct import own, session_put
 from core import busd, buscli, busfiles, busfilesfold, busstate, liaison
+from core.tail import Tail
 
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 40
 TOKEN = "ghp_" + "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6"   # the form of a token, not a real one
@@ -499,6 +500,9 @@ class HeldOnce(unittest.TestCase):
         carry(self.a, b)
         tick(b)
         self.assertEqual((len(self.words(bid)), len(self.notes(bid))), (1, 1))
+        self.assertTrue(isinstance(self.facts("core.bus_files_release")[0]["data"].get("why"), dict))
+        page = Tail(os.path.join(b.h.state_dir, "journal.jsonl"))
+        self.assertTrue(page.poll() and page.ready)   # the page reads such a release and goes on
 
     def test_a_restart_in_the_middle_of_the_hold_loses_and_doubles_nothing(self):
         from core.daemon import Hub
