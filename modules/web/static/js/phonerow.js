@@ -3,10 +3,11 @@
 import { el, icon } from "./dom.js";
 import { t } from "./i18n.js";
 import { keepOpen } from "./keepopen.js";
+import { on } from "./parts.js";
 
 export const phone = matchMedia("(max-width: 760px) and (pointer: coarse)");
 
-const opened = new Set();   // the rows opened now: the section is drawn anew with every snapshot
+const opened = new Set();   // the rows opened now
 const OWN = "button, a, input, select, label, summary, details, .plugin-review";   // a press on these is theirs, not the row's
 
 // a press that only closes an open "…" menu is not a press on the row under it. The menu closes on the same pointerdown
@@ -22,16 +23,17 @@ export function pluginOpens(r, key, name, main, bar, lines) {
   b.type = "button";
   b.setAttribute("aria-label", name);
   b.append(icon("chevron"));
-  const show = () => { r.toggleAttribute("data-open", opened.has(key)); b.setAttribute("aria-expanded", String(opened.has(key))); };
-  const flip = () => { if (!opened.delete(key)) opened.add(key); show(); };
-  b.addEventListener("click", flip);
-  r.addEventListener("click", (e) => {
+  const show = (n) => { n.toggleAttribute("data-open", opened.has(key)); n.querySelector(".plugin-open").setAttribute("aria-expanded", String(opened.has(key))); };
+  const flip = (n) => { if (!opened.delete(key)) opened.add(key); show(n); };
+  on(b, "click", "open", (n) => flip(n.closest(".plugin-row")));
+  on(r, "click", "row", (n, e) => {
     const own = e.target.closest(OWN);   // the row itself may stand in the fold of the rest: that <details> is not a control of the row
-    if (phone.matches && !closing && !(own && r.contains(own))) flip();
+    if (phone.matches && !closing && !(own && n.contains(own))) flip(n);
   });
   main.append(more);
   bar.append(b);
-  show();
+  r.append(bar);
+  show(r);
 }
 
 // the sessions a browser is given to: dozens of names filled the phone's screen, so there they are a number that opens

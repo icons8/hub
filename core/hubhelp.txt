@@ -682,10 +682,17 @@ hub schedule list [--session S] [--all] [--full]
 --all  also removed and ended ones
 --full  full texts (default: 200 characters)
 @ anyone
-! there is no hub schedule show or get: one job in full — hub schedule list --full (--session S narrows it)
+! one job in full — hub schedule show <id>, not the whole list
+
+hub schedule show <id> [--json]
+: one job in full
+  The same as in hub schedule list --full, for this job alone; removed and ended ones too, for a week.
+--json  the job's record as JSON, for scripts
+@ anyone
+$ hub schedule show maps-1
 
 hub schedule extend <id> [--until YYYY-MM-DD]
-: extend a repeating job (also one ended within a week) — 14 more days or up to a date
+: extend a repeating job (also ended within a week): 14 days or to a date
 --until YYYY-MM-DD  until which day (max 30)
 @ session, hub, owner — setter, recipient, hub, owner
 
@@ -1234,10 +1241,12 @@ hub engines [allow|deny|main|source <engine>]
 $ hub engines allow codex
 $ hub engines source claude local
 
-hub codex [status|login|logout]
+hub codex [status|login [--other]|logout]
 : the hub on Codex (hub.json "host": "codex"): sign-in
-  Without "host": "codex" in hub.json nothing changes. Sign-in: the hub's folder (codex-home), not personal ~/.codex;
-  the code comes to the phone.
+  Without "host": "codex" in hub.json nothing changes. login takes the sign-in of Codex on this computer (~/.codex) when
+  there is one: the same sign-in, linked, not copied, logout then leaves it alone. None there: the hub's own by a code,
+  which comes to the phone.
+--other  login: another account, by a code
 @ anyone — status; login, logout: terminal
 > core.codexcli:USAGE
 

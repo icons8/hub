@@ -7,13 +7,13 @@
 .day::first-letter { text-transform: uppercase; }
 .day.warn { color: var(--warning); }
 .jobs { list-style: none; margin: 0; padding: 0; display: grid; }
-.retarget { display: flex; gap: var(--space-2); }
-.retarget select { min-height: 30px; border: 1px solid var(--input); border-radius: var(--radius); background-color: var(--card); padding-block: 0; padding-inline-start: var(--space-2); }
+.retarget { display: flex; gap: var(--space-2); max-width: 100%; }
+.retarget select { min-width: 0; min-height: 30px; border: 1px solid var(--input); border-radius: var(--radius); background-color: var(--card); padding-block: 0; padding-inline-start: var(--space-2); }
 details.ended { margin-top: var(--space-4); }
 details.ended > summary { cursor: pointer; color: var(--muted-foreground); font-size: var(--text-sm); }
 @media (max-width: 760px) {
   .job > .fold > summary { gap: var(--space-3); }
-  .job .body { margin-inline-start: calc(6rem + var(--space-3)); }
+  .job .body { margin-inline-start: calc(var(--job-when) + var(--space-3)); }
 }
 /* one task is one item: how it is configured (a line per job) and the upcoming runs */
 /* ---- hub updates ---- */
@@ -43,14 +43,14 @@ summary.upd-head::-webkit-details-marker { display: none; }
 .job-note { font: var(--text-xs)/1.6 var(--font-mono); color: var(--muted-foreground); list-style: none; }
 /* overview and "who · when" (the schedule should give a good overview) */
 .sched-overview { margin-bottom: var(--space-4); position: relative; display: flex; align-items: center; gap: var(--space-4); }
-.sched-pick { flex: 1 1 0; min-width: 0; max-width: 320px; }
+.sched-pick { position: relative; flex: 1 1 0; min-width: 180px; max-width: 320px; }
 .sched-overview > a { flex: none; white-space: nowrap; text-decoration: none; }
 .sched-pick .sched-pick-in { padding-inline-end: 36px; background: light-dark(var(--background), var(--muted)); box-shadow: 0 0 0 1px var(--border), var(--shadow-plate); }   /* the sidebar search plate, with the --border ring: the page background is the plate colour here */
 .sched-pick-x { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; display: grid;
   place-items: center; border: 0; background: none; border-radius: var(--radius); cursor: pointer; color: var(--foreground); }
 .sched-pick-x:hover { background: var(--accent); }
 .sched-pick-x[hidden] { display: none; }
-.sched-pick-list { position: absolute; z-index: 5; inset-inline-start: 0; top: calc(100% + 4px); width: 320px; max-width: 100%; max-height: 320px;
+.sched-pick-list { position: absolute; z-index: 5; inset-inline-start: 0; top: calc(100% + 4px); width: 320px; max-height: 320px;
   overflow-y: auto; margin: 0; padding: var(--space-1); list-style: none; background: light-dark(var(--background), var(--muted)); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: 0 0 0 1px var(--border), 0 6px 24px light-dark(rgb(0 0 0 / .14), rgb(0 0 0 / .55)); }
 .sched-pick-list[hidden] { display: none; }
@@ -86,9 +86,10 @@ html.glass .local-edits { background: color-mix(in srgb, var(--destructive) 12%,
 .sched-waits { display: flex; gap: var(--space-2); align-items: center; margin: var(--space-6) 0 var(--space-2); font-size: var(--text-sm); color: var(--foreground); cursor: pointer; }
 
 /* a job is one row: time, title, cadence; the rest unfolds (schedule.js jobRow) */
-.job { border-bottom: 1px solid var(--border); }
+/* --job-when: the column of the time grows with "Text size" (at the default step it is 6rem) */
+.job { --job-when: calc(6rem * var(--ui-scale) / var(--ui-base)); border-bottom: 1px solid var(--border); }
 .job:last-child { border-bottom: 0; }
-.job > .fold > summary { display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; gap: var(--space-4); align-items: start;
+.job > .fold > summary { display: grid; grid-template-columns: var(--job-when) minmax(0, 1fr) auto; gap: var(--space-4); align-items: start;
   padding: var(--space-3) 0; cursor: pointer; list-style: none; }
 .job > .fold > summary::-webkit-details-marker { display: none; }
 .job > .fold > summary::after { content: ""; width: 8px; height: 8px; margin: 8px 4px 0 0; border: solid var(--muted-foreground);
@@ -101,7 +102,7 @@ html.glass .local-edits { background: color-mix(in srgb, var(--destructive) 12%,
 .job .prompt { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .job .cad { font-size: var(--text-sm); color: var(--muted-foreground); }
 .job .cad .bad { color: var(--destructive); }
-.job .body { display: grid; gap: var(--space-2); justify-items: start; padding: 0 0 var(--space-3); margin-inline-start: calc(6rem + var(--space-4)); min-width: 0; }
+.job .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); justify-items: start; padding: 0 0 var(--space-3); margin-inline-start: calc(var(--job-when) + var(--space-4)); min-width: 0; }
 .job .body p, .job .body code { margin: 0; max-width: 100%; overflow-wrap: anywhere; }
 .job .body .full { white-space: pre-wrap; }
 .job .body code { display: block; white-space: pre-wrap; font-size: var(--text-sm); background: var(--muted); padding: var(--space-1) var(--space-2); border-radius: var(--radius); }

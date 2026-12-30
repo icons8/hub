@@ -31,7 +31,7 @@ class Read(unittest.TestCase):
     def write(self, name, text, mode="w"):
         path = os.path.join(self.project, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, mode) as f:
+        with open(path, mode, newline="") as f:
             f.write(text)
         return path
 

@@ -1,6 +1,6 @@
 """tools/voice_catalog.py — the rule that makes the voice's model catalog from Handy's (spec d2126783 §4.3), on a small
-made-up catalog: the recommended row by the score, one named exception (ru), the licenses not taken, the limits of
-size and wait, the light model, the roles lighter / faster / more accurate / more."""
+made-up catalog: the recommended row by the score, one model kept as a language's other row (ru), the licenses not
+taken, the limits of size and wait, the light model, the roles lighter / faster / more accurate / more."""
 import tests  # noqa: F401 — ignore the machine's settings
 import os
 import sys
@@ -39,10 +39,11 @@ class Rule(unittest.TestCase):
 
     def test_the_catalog_and_the_rows(self):
         ids, pick = voice_catalog.choose(self.cat)
-        # ru — GigaAM by the owner's word; en — Parakeet Ultra (Unified English: license; too big, too slow: limits);
-        # tr — Qwen3-ASR 1.7B (9.5 + 0.5 * 9.1 beats Nemotron's 15.4); plus the light one
-        self.assertEqual(ids, ["gigaam-v3-e2e-rnnt", "parakeet-ultra", "Qwen3-ASR-1.7B", "whisper-small"])
-        self.assertEqual(pick["ru"], [["gigaam-v3-e2e-rnnt", "recommended"], ["parakeet-ultra", "more"]])
+        # ru — Parakeet Ultra by the rule, as for any language (5.6 beats GigaAM's 5.4 + 0.5 * 0.8), and GigaAM, its
+        # recommended model of before, stays as its one other row; en — Parakeet Ultra (Unified English: license; too big,
+        # too slow: limits); tr — Qwen3-ASR 1.7B (9.5 + 0.5 * 9.1 beats Nemotron's 15.4); plus the light one
+        self.assertEqual(ids, ["parakeet-ultra", "gigaam-v3-e2e-rnnt", "Qwen3-ASR-1.7B", "whisper-small"])
+        self.assertEqual(pick["ru"], [["parakeet-ultra", "recommended"], ["gigaam-v3-e2e-rnnt", "more"]])
         self.assertEqual(pick["en"], [["parakeet-ultra", "recommended"], ["whisper-small", "lighter"],
                                       ["Qwen3-ASR-1.7B", "accurate"]])
         self.assertEqual(pick["tr"], [["Qwen3-ASR-1.7B", "recommended"], ["whisper-small", "faster"]])

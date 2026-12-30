@@ -9,8 +9,8 @@ import re
 import time
 import unicodedata
 import uuid
-from core import appwatch, budget, cardback, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
+from core import appwatch, budget, cardback, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, firstrun, flow, forms, hubrun, i18n, infeed, journal, minihub, modprompt, reducer, schedule, tools
+from core import asiderows, calmlist, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, resume, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest, trouble
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -377,7 +377,7 @@ class Reader:
             self._stop_tools(name)  # the process left — no answer will come (a background agent step)
         if why is None and event["type"] == "turn.result":
             self.usage[name] = {k: data.get(k) for k in ("duration_ms", "turns", "tokens_in", "tokens_out", "cost_usd")}
-            self._news(name, event["seq"])
+            self._news(name, event)
             self._stop_tools(name)  # the turn ended — unclosed calls are no longer "running"
         if event["type"] == "session.renamed" and (why is None or carry.renamed(self.carried, event)):
             # the timeline, tasks and turn result move to the new name (a carry: as hubd renamed, whatever its base says)
@@ -399,7 +399,7 @@ class Reader:
             self.touch(new)
         if why is None:
             self._flow(event, before)
-            produced = _items(self.state, event)
+            produced = infeed.produced(self, event, _items)
             if event["type"] == "session.stop_requested" and name in self.state["sessions"]:
                 produced.append((name, self._stopped_row(event, name)))
             said = _owner_command(event)
@@ -467,11 +467,11 @@ class Reader:
             if mod:   # a row from a module with core.write (by or interference in handling) — the page draws a badge
                 item["mod"] = mod
             line = self.timelines.setdefault(who, [])
-            said = line[-1] if item.get("error") and line else None
-            if said and said.get("kind") == "out" and not said.get("error") and said.get("text") == item.get("text"):
+            said, raw = line[-1] if item.get("error") and line else None, item.pop("raw", None) or item.get("text")
+            if said and said.get("kind") == "out" and not said.get("error") and said.get("text") == raw:
                 # a failure result ("You've hit your session limit…") is also written by the host as a reply: it is not the session's answer but the same
                 # error — mark the reply in place, do not repeat it as a second row (10-07)
-                said["error"] = True
+                said.update(error=True, text=item["text"])
                 self.touch(who, said)
                 continue
             self.keys += 1
@@ -503,12 +503,12 @@ class Reader:
         if last:
             mine.discard(asked)
 
-    def _news(self, name, seq):
+    def _news(self, name, event):
         """The result of a turn that the core counts as new for the owner (owner_out) gets news: the page counts "New · N"
         and places the "Last read" line from such rows, not from any answer after seen (an answer to the hub or a result
-        sent to another session is not new)."""
+        sent to another session is not new). A handover before sleep is no news (core/asiderows.py)."""
         sess = self.state["sessions"].get(name) or {}
-        if sess.get("owner_out") != seq:
+        if asiderows.handed_over(self, name, event) or sess.get("owner_out") != event["seq"]:
             return
         turn = sess.get("turn_seq") or 0
         for item in reversed(self.timelines.get(name) or []):
@@ -621,7 +621,7 @@ class Reader:
                              "reply_head": s.get("reply_head"), "reply_ts": s.get("reply_ts"),
                              # the turn was cut by an account limit and the core has not continued it yet: {ts, resets} (resets
                              # - when the window resets, null if the core does not know it), otherwise null
-                             "limit_cut": limitresume.view(s.get("limit_cut")),
+                             "limit_cut": limitresume.view(s.get("limit_cut")), **trouble.view(st, s),
                              # a new process that has not read its input yet because its MCP servers are coming up (up to
                              # MCP_TIMEOUT): {servers, since, until}, otherwise null - the state itself is a plain "idle"
                              "mcp_wait": parking.mcp_wait(s, clock),
@@ -632,12 +632,12 @@ class Reader:
                              "role": s.get("role") or "worker", "about": s.get("about"),
                              # its own badge (session.iconed) — on top of the earlier one: old clients see it in icon
                              "icon": s.get("own_icon") or s.get("icon"), "own_icon": s.get("own_icon"), "own_picture": s.get("own_picture"),
-                             "system": s["name"] in (st.get("system") or []),   # a system agent (core/system.py)
+                             "system": s["name"] in (st.get("system") or []), **calmlist.row(st, s),   # a system agent (core/system.py)
                              "trains": s["name"] == st.get("trainer"),          # agent-dev: "Train executors"
                              # agent-dev: the stops audit of the agents runs and is marked (core/system.stops_view)
                              **({"stops": system.stops_view(st, clock)} if s["name"] == st.get("trainer") else {}),
                              # an executor (spec "tasks, specialists, executors"): who spawned it, the backlog (direction)
-                             "raised_by": s.get("raised_by"), "backlog": s.get("backlog"),
+                             "raised_by": s.get("raised_by"), "backlog": s.get("backlog"), **infeed.view(s),
                              # a critic (core/critic.py): under the session that asked, like an executor
                              **({"critic": True} if s.get("critic") else {}),
                              # stopped at once (session.stop_requested): {ts, by — "owner" or the session that stopped
@@ -668,7 +668,7 @@ class Reader:
                              + commands.get(s["name"], []),
                              # state, label; parked — idle without a process; retired — handed in and sleeping: messages do not wake it
                              # (owner decision 2026-10-04)
-                             **_shown(s),
+                             **firstrun.shown(st, s, _shown(s)),
                              # the conversation is being compacted (the core's /compact or Claude Code's own): since when —
                              # the page says so instead of idle/working (a compaction of a long conversation takes up to a
                              # minute and more); absent otherwise (a client of an older core simply has no such key)
@@ -744,7 +744,7 @@ class Reader:
                           # the key is present only when there is one
                           **({"links": dict(st["badge_links"])} if st.get("badge_links") else {})},
             # session list layout (docs/spec-session-groups.md): None — untouched, {rev} — "Reset" after edits
-            "layout": st.get("layout"), **errands.view(st),   # errands: the voice's (core/errands.py), only when there are any
+            "layout": st.get("layout"), **firstrun.view(st), **calmlist.view(st), **errands.view(st), **resume.view(st),   # errands: the voice's (core/errands.py), only when there are any
             "limits": st.get("limits") or {}, "account": st.get("account") or {}, "updates": [{k: v for k, v in u.items() if k != "notes"} for u in list(st.get("updates") or [])[-20:]], "update_check": st.get("update_check"), "min_claude": _min_claude(),
             "update_testing": st.get("update_testing"),
             "private_modules": st.get("private_modules"),   # private modules: installed or why not ("About the hub")
@@ -901,7 +901,7 @@ def core_row(msg, seq, ts, st):
     return {"seq": seq, "ts": ts, "kind": "in", "id": msg["id"], "text": msg["text"], "channel": "core",
             "sender": CORE_SENDER if behalf else _who(msg),   # no label — the core, as in _who
             "from": forms.origin_from("core") if behalf else _from_field(msg) or forms.origin_from("core"),
-            **({"on_behalf": behalf} if behalf else {}),
+            **({"on_behalf": behalf} if behalf else {}), **asiderows.mark(msg),
             **({"label": lbl} if (lbl := row_label(msg)) else {}),
             # a retelling of the owner's reply to a card — a "↳" row next to it
             **({"answer_to": msg["answers_question"]} if msg.get("answers_question") else {}),
@@ -1201,7 +1201,7 @@ def _task_reply(st, d, base, name, text):
             reply["task"] = words[:30] + ("…" if len(words) > 30 else "")
     else:
         reply["quote"] = (d.get("words") or "")[:160]
-    return owner_msg.get("session") or "hub", reply
+    return owner_msg.get("session") or "hub", infeed.reply(d, reply)
 
 
 def _first_reply(st, d, seq):
@@ -1362,6 +1362,8 @@ def _items(st, ev):
             return [(liaison.NAME, {**base, "kind": "sys", "code": "hubbus_declined",
                                     "text": i18n.t("core.views.bus_declined", name=name, why=why)})]
         return []
+    if kind in ("resume.read", "resume.lost", "question.dismissed"):   # "Continue" of the first run (core/resume.py)
+        return resume.rows(st, ev, base)
     if kind == "owner.decided":
         return [(data.get("sender") or "hub", {**base, "kind": "sys", "text": i18n.t("core.views.decided", text=data.get("text"))})]
     if kind == "owner.decided_revoked":
@@ -1413,17 +1415,8 @@ def _items(st, ev):
             if kind == "schedule.remove_requested" else i18n.t("core.views.job.retarget", id=job["id"])
         return [(job["session"], {**base, "kind": "sys", "text": text, "code": "job", "job": job["id"]})] \
             if job["session"] in st["sessions"] else []
-    if kind in ("secret.filled", "secret.used") and name in st["sessions"]:
-        # "Secrets" (modules/secrets): what the session got out of the hub's vault, by name — the owner sees each use
-        item = str(data.get("item") or "")
-        field = str(data.get("field") or "")
-        if field not in ("", "password", "username"):   # a field of the secret's own (spec d3178582 §2.7): "aws (otp)"
-            item = f"{item} ({field})"
-        text = i18n.t("core.views.secret.filled", item=item, origin=str(data.get("origin") or "")) \
-            if kind == "secret.filled" else i18n.t("core.views.secret.used", item=item, program=str(data.get("program") or ""))
-        return [(name, {**base, "kind": "sys", "text": text})]
-    if kind == "secret.saved" and name in st["sessions"]:   # `hub secret add` or the owner's card (core/secretfold.py)
-        return [(name, {**base, "kind": "sys", "text": secretfold.saved_line(data)})]
+    if kind in secretfold.ROWS and name in st["sessions"]:
+        return [(name, {**base, "kind": "sys", "text": secretfold.row(kind, data)})]
     if kind in ("session.said", "turn.tool") and data.get("parent"):
         return []   # a step or text of a helper agent — under its Agent step ("Agent steps"), not in the session timeline
     if kind == "session.said":
@@ -1463,7 +1456,7 @@ def _items(st, ev):
             items.append((name, {**base, "kind": "sys", "text": i18n.t("core.views.handoff_asleep")}))
         if data.get("is_error"):
             items.append((name, {**base, "kind": "out", "error": True,
-                                 "text": reducer.shown_text(data.get("text")) or i18n.t("core.views.turn_error")}))
+                                 **trouble.row(st, data)}))
         for d in st.get("delegations", {}).values():
             if d.get("replied_seq") == ev["seq"] and d["for"]:
                 items.append(_task_reply(st, d, base, name, data.get("text", "")))
@@ -1490,7 +1483,7 @@ def _items(st, ev):
         hub = data.get("channel") == "session" and bool(data.get("why"))
         return [(name, {**base, "kind": "answer", "request_id": data.get("request_id"),
                         "behavior": data.get("behavior"), "answers": data.get("answers"),
-                        "channel": "hub" if hub else data.get("channel") or ev.get("src")})]
+                        "channel": "hub" if hub else data.get("channel") or ev.get("src")}), *resume.rows(st, ev, base)]
     if kind.startswith("tools."):
         tool = tools.resolve(st, st["sessions"].get(name), data.get("tool"))   # the short name — as the core understood it
         req = next((r for r in reversed(st["sessions"].get(name, {}).get("requests", [])) if r["tool"] == tool), None)
@@ -1535,7 +1528,7 @@ def _items(st, ev):
     }.get(kind)
     sys_text = i18n.t(sys_key, summary=data.get("summary")) if sys_key else None
     code = {"session.requested": "created", "session.close_requested": "handoff",
-            "session.remove_requested": "removed"}.get(kind)
+            "session.remove_requested": "removed", "session.exited": {"reconcile": "reconciled"}.get(data.get("why"))}.get(kind)
     if kind == "session.requested" and name in st["sessions"] and st["sessions"][name].get("ever_started"):
         sys_text, code = i18n.t("core.views.sys.revived"), None
     # the core retired the executor (state retired) — not "fell asleep"; what counts as leaving is decided by the core alone (reducer._closing)
@@ -1547,7 +1540,7 @@ def _items(st, ev):
     if kind == "session.started" and data.get("source") == "resume":
         sys_text, code = i18n.t("core.views.sys.resumed"), "resumed"
     if sys_text and name in st["sessions"]:
-        return [(name, {**base, "kind": "sys", "text": sys_text, **({"code": code} if code else {})})]
+        return [*infeed.row(st, ev), (name, {**base, "kind": "sys", "text": sys_text, **({"code": code} if code else {})})]
     return []
 
 

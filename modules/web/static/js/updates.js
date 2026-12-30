@@ -9,6 +9,9 @@ import { post } from "./api.js";
 import { locale, t } from "./i18n.js";
 import { band, foldRow, group, row } from "./setrows.js";
 import { setOpen } from "./keepopen.js";
+import { drawParts, keptOpen, live, named, on, part } from "./parts.js";
+import { fact } from "./reads.js";
+import { frame } from "./screen.js";
 
 const WHY = { conflict: t("web.updates.why_conflict"), tests: t("web.updates.why_tests"), blocked: t("web.updates.why_blocked") };
 const when = (ts) => clock(ts, locale, { day: "numeric", month: "short" });
@@ -84,7 +87,8 @@ const opened = new Map();
 // hold a row open after its reason to be open has gone
 function keepOpen(d, key, byDefault) {
   d.open = opened.has(key) ? opened.get(key) : byDefault;
-  d.querySelector("summary").addEventListener("click", () => opened.set(key, !d.open));
+  keptOpen(named(d, key));
+  on(d.querySelector("summary"), "click", "open:" + key, (n) => opened.set(key, !n.parentElement.open));
 }
 // a release (or a past update) is a line with its date; the notes are inside, the newest release is open. The fold sign
 // and the outcome of a past update (state: "ok" | "fail") are icons of the page's set, not Unicode signs; the reason of
@@ -168,6 +172,16 @@ const fullUpdates = () => {
   return (S.snap.updates || []).map((u) => (u.notes || u.seq == null ? u : { ...u, notes: notes.get(u.seq) }));
 };
 window.addEventListener("hub-about", () => { if (S.selected === ":updates") render(); });
+// what a press or an answer has changed here is drawn from the state kept below: the button and its line are parts of the screen
+// (parts.js), a handler writes into no node ("Settings" hears this too: settings.js)
+const redraw = () => window.dispatchEvent(new Event("hub-about"));
+const press = (label, cls, key, act, { off = false, act: name } = {}) => {
+  const b = el("button", cls, label);
+  b.type = "button";
+  b.disabled = !!off;
+  if (name) b.dataset.act = name;
+  return on(b, "click", key, act);
+};
 const fmtSize = (b) => b > 1e9 ? t("web.updates.size_gb", { n: (b / 1e9).toFixed(1) }) : b > 1e6 ? t("web.updates.size_mb", { n: (b / 1e6).toFixed(1) }) : t("web.updates.size_kb", { n: Math.round(b / 1e3) });
 function uptimeSpan(ts) {
   const s = Math.max(0, Date.now() / 1000 - ts), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
@@ -283,7 +297,7 @@ addEventListener("hub-updated", () => { sentRestart = sentToHub = 0; });   // or
 // waits for a newer check (or the outcome the update process writes)
 let sentClaude = null, sentBack = null;
 // a press after an error: the headings that stood for the line go, so the screen is drawn again
-const pressed = () => { if (failed) { failed = null; window.dispatchEvent(new Event("hub-about")); } };
+const pressed = () => { failed = null; redraw(); };
 // the line says the restart or the version on trial only when it shows no error: else the headings say them
 const lineSaysRestart = (c, waiting, testing) => !failed && saysRestart(c, waiting, testing);
 
@@ -309,7 +323,8 @@ function oldClaude() {
 // (info.version) — a process woken with no turn has no init, and info is the process before's. Only sessions with a process:
 // a parked one is "idle" in the snapshot with `parked` and no process, and a sleeping one starts on the current claude
 const claudeOf = (s) => s.claude || s.info?.version;
-const withClaude = () => (S.snap.sessions || []).filter((s) => ["starting", "idle", "busy", "dialog"].includes(s.state) && !s.parked && claudeOf(s));
+const withClaude = () => fact(() => (S.snap.sessions || []).filter((s) => ["starting", "idle", "busy", "dialog"].includes(s.state) && !s.parked && claudeOf(s))
+  .map((s) => ({ name: s.name, claude: claudeOf(s) })));
 // what "About the hub" asks of the person: the red count beside it in the side column of Settings (settings.js)
 export function aboutWarn() {
   if (!S.snap) return 0;
@@ -340,8 +355,7 @@ function updateCheck(about = false) {
   // a button's answer comes after a snapshot may have drawn the screen again: the error is kept and the screen redrawn
   const fail = (error) => {
     failed = { text: t("web.updates.failed", { error }), on: onCheck(S.snap.update_check) };
-    line.textContent = failed.text;
-    window.dispatchEvent(new Event("hub-about"));
+    redraw();
   };
   const said = failed ? failed.text : testing ? testing[0].toUpperCase() + testing.slice(1)
     : waiting ? t("web.updates.checking")
@@ -364,49 +378,34 @@ function updateCheck(about = false) {
   // the new app that "Update" puts in place, or one that did not pass the check (it is downloaded again)
   const available = !waiting && !testing && (c?.result === "available" || (c?.layer && ["broken", "bad-archive", "bad-shell"].includes(c?.result))
     || (c?.result === "needs-runtime" && c.shell?.auto));
-  const hub = (S.snap.sessions || []).find((x) => x.kind === "hub");
+  const hub = fact(() => { const h = (S.snap.sessions || []).find((x) => x.kind === "hub"); return h ? { name: h.name } : null; });
   if (available && (hub || c.app) && !sentToHub) {
-    const b = el("button", "btn small primary", c.app ? t("web.updates.update_app") : t("web.updates.install"));
-    b.type = "button";
-    b.addEventListener("click", async () => {
+    row.append(press(c.app ? t("web.updates.update_app") : t("web.updates.install"), "btn small primary", "install", async () => {
       sentToHub = Date.now(); failed = null;
       const text = c.app && c.version ? t("web.updates.msg_update_app", { version: c.version }) : t("web.updates.msg_install", { behind: c.behind });
       const r = c.app ? await appAct("/api/update/install", {}, hub, text) : await post("/api/send", { session: hub.name, text, action: true });
       if (r.error) { sentToHub = 0; fail(r.error); return; }
       if (c.layer) window.dispatchEvent(new Event("hub-update-pressed"));   // the app's band shows the download (setup.js)
-      window.dispatchEvent(new Event("hub-about"));
-    });
-    row.append(b);
+      redraw();
+    }));
   }
   if (saysRestart(c, waiting, testing)) {
     // installed in the background, waiting for the person's restart: the whole hub, when sessions are free (as
     // `hub restart`); the owner's own install has its restart queued already — no button
-    const r = el("button", "btn small primary", t("web.updates.restart_now"));
-    r.type = "button";
-    r.disabled = !!sentRestart;
-    r.addEventListener("click", async () => {
+    row.append(press(t("web.updates.restart_now"), "btn small primary", "restart", async () => {
       sentRestart = Date.now(); pressed();
-      r.disabled = true;
-      line.textContent = t("web.updates.restart_sent");
       const got = await post("/api/restart", { parts: [] });
-      if (got.error) { sentRestart = 0; r.disabled = false; fail(got.error); }
-    });
-    row.append(r);
+      if (got.error) { sentRestart = 0; fail(got.error); }
+    }, { off: sentRestart }));
   }
   if (!waiting && !testing && c?.result === "needs-claude" && hub) {
     // the button just writes to the hub: it will update Claude Code and install the new hub version
-    const k = el("button", "btn small primary", t("web.updates.ask_claude"));
-    k.type = "button";
-    k.disabled = sentClaude === onCheck(c);
-    k.addEventListener("click", async () => {
+    row.append(press(t("web.updates.ask_claude"), "btn small primary", "claude", async () => {
       sentClaude = onCheck(c); pressed();
-      k.disabled = true;
-      line.textContent = t("web.updates.sent_claude");
       const r = await post("/api/send", { session: hub.name, text: t("web.updates.msg_claude", { need: c.need_claude, have: c.have_claude }),
         action: true });
       if (r.error) { sentClaude = null; fail(r.error); }
-    });
-    row.append(k);
+    }, { off: sentClaude === onCheck(c) }));
   }
   if (!waiting && !testing && c?.result === "needs-runtime" && !c.shell?.auto && /^https:\/\//.test(c.download || "")) {
     // a newer app is a download, not an update of the code: the link the app shell named (its PACKAGED)
@@ -419,28 +418,20 @@ function updateCheck(about = false) {
   if (!waiting && !testing && c?.app && c.previous && c.result !== "rolled-back") {
     // the app: back to the previous release (`hub update rollback` — the hub runs it), the schedule then skips the returned one
     // on a build of the person's edits the previous is the release it is over: "Return the released" takes them off
-    const back = el("button", "btn small", t(c.own ? "web.updates.rollback_own" : "web.updates.rollback", { version: c.previous }));
-    back.type = "button";
-    back.disabled = sentBack === onCheck(c);   // until the update process answers (the outcome or the check after it)
-    back.addEventListener("click", async () => {
+    // off until the update process answers (the outcome or the check after it)
+    const back = press(t(c.own ? "web.updates.rollback_own" : "web.updates.rollback", { version: c.previous }), "btn small", "back", async () => {
       sentBack = onCheck(c); pressed();
-      back.disabled = true;
-      line.textContent = t("web.updates.sent_rollback", { version: c.previous });
       const r = await appAct("/api/update/rollback", { version: c.previous }, hub, t("web.updates.msg_rollback", { version: c.previous }));
-      if (r.error) { sentBack = null; back.disabled = false; fail(r.error); }
-    });
+      if (r.error) { sentBack = null; fail(r.error); }
+    }, { off: sentBack === onCheck(c) });
     if (about) { box.back = back; box.backVersion = c.previous; } else row.append(back);   // About puts it under "Rollback"
   }
-  const b = el("button", "btn small", about ? t("web.updates.check_short") : t("web.updates.check"));
-  b.type = "button";
-  b.disabled = !!(waiting || testing);
-  b.addEventListener("click", async () => {
+  row.append(press(about ? t("web.updates.check_short") : t("web.updates.check"), "btn small", "check", async () => {
     asked = Date.now(); sentToHub = 0; failed = null;
-    window.dispatchEvent(new Event("hub-about"));
+    redraw();
     const r = await post("/api/update/check", {});
-    if (r.error) { asked = 0; fail(r.error); }   // the redraw above replaced this line on the Updates screen
-  });
-  row.append(b);
+    if (r.error) { asked = 0; fail(r.error); }
+  }, { off: waiting || testing }));
   box.append(line);
   box.append(row);
   if (!waiting && c && c.notes?.length && ["available", "dirty", "conflict", "red", "busy", "asleep", "needs-claude", "claude-wait", "needs-module", "needs-runtime"].includes(c.result)) {
@@ -465,7 +456,7 @@ const ZONE_TEXT = {
   prompts: (count) => t("web.updates.zone_prompts", { count }),
   tests: (count) => t("web.updates.zone_tests", { count }),
 };
-let editsOpen = false, editsSent = 0, editsNote = "";   // the list is open, when "Fix" was pressed, what the last press said
+let editsOpen = false, editsSent = 0, editsTaken = false, editsNote = "";   // the list is open, when "Fix" was pressed, whether the hub has taken it, what the last press said
 let switchSent = 0;   // when "Take off" or "Put back" was pressed: both wait for the check the update process runs after it
 
 // "Take off" (to: off) and "Put back" (to: on), Plugin API 1.36: the update process does it under the machine lock and
@@ -479,30 +470,22 @@ function switchSettled() {   // a check after the press: the result is in the hu
   }
 }
 
-function switchButton(to, line) {
+function switchButton(to) {
   const c = S.snap.update_check || {}, back = c.local_edits?.backup || {};
   const off = to === "off";
-  const b = el("button", "btn small", off ? t("web.updates.local_edits_off") : t("web.updates.local_edits_on"));
-  b.type = "button";
-  b.dataset.act = to;
-  b.disabled = switchSent > 0 && switchSent > (c.ts || 0) * 1000;   // until a check after the press shows what is left
-  b.addEventListener("click", () => confirmDlg(
+  // off until a check after the press shows what is left
+  return press(off ? t("web.updates.local_edits_off") : t("web.updates.local_edits_on"), "btn small", to, () => confirmDlg(
     off ? t("web.updates.local_edits_off_title") : t("web.updates.local_edits_on_title"),
     off ? t("web.updates.local_edits_off_text") : t("web.updates.local_edits_on_text", { branch: back.name || "" }),
     off ? t("web.updates.local_edits_off_ok") : t("web.updates.local_edits_on_ok"), async () => {
       switchSent = Date.now();
-      b.disabled = true;
+      redraw();
       const r = await post("/api/update/local-edits", { to });
-      if (r.error && r.status !== 409) {   // 409: already on its way or nothing left — say it, stay locked
-        switchSent = 0;
-        b.disabled = false;
-      }
+      if (r.error && r.status !== 409) switchSent = 0;   // 409: already on its way or nothing left — say it, stay locked
       editsNote = !r.error ? t("web.updates.local_edits_asked")
         : r.status === 404 ? t("web.updates.local_edits_switch_old_server") : t("web.updates.local_edits_failed", { error: r.error });
-      line.textContent = editsNote;
-      if (!line.isConnected) render();   // the tab was rebuilt while the request went: the new line shows the note
-    }, off ? "danger" : ""));
-  return b;
+      redraw();
+    }, off ? "danger" : ""), { off: switchSent > 0 && switchSent > (c.ts || 0) * 1000, act: to });
 }
 
 // the last take-off that is not put back yet (local_edits.backup): a calm line with "Put back" in "About the hub" while
@@ -514,7 +497,7 @@ function backupLine() {
   const p = el("div", "hint le-backup");
   const line = el("span", "hint", editsNote);
   p.append(el("span", null, t("web.updates.local_edits_backup", { count: back.count || 0, branch: back.name,
-    time: back.at ? when(back.at) : "?" })), " ", switchButton("on", line), " ", line);
+    time: back.at ? when(back.at) : "?" })), " ", switchButton("on"), " ", line);
   return p;
 }
 // the app's code layer (core/appwatch.py): an edited layer — a line, its files and "Return the released" (the shell's
@@ -537,7 +520,7 @@ function appCodeLine() {
     if (paths.length) {
       const d = el("details", "app-files");
       d.open = appFilesOpen;
-      d.addEventListener("toggle", () => { appFilesOpen = d.open; });   // the tab is rebuilt with the snapshot
+      on(keptOpen(d), "toggle", "app-files", (n) => { appFilesOpen = n.open; });
       const ul = el("ul");
       for (const p of paths) {
         const li = el("li");
@@ -549,25 +532,19 @@ function appCodeLine() {
       box.append(d);
     }
     const row = el("div", "upd-actions");
-    const b = el("button", "btn small", t("web.updates.app_restore"));
-    b.type = "button";
-    b.dataset.act = "app-restore";
-    // until the core says what came of it: the layer checked again or the launcher's record (a failed restore too)
-    b.disabled = appSent > 0 && appSent > Math.max(Number(a.at) || 0, Number(r?.at) || 0) * 1000;
-    const line = el("span", "hint", b.disabled ? t("web.updates.app_restoring") : appNote);
-    b.addEventListener("click", async () => {
+    // off until the core says what came of it: the layer checked again or the launcher's record (a failed restore too)
+    const off = appSent > 0 && appSent > Math.max(Number(a.at) || 0, Number(r?.at) || 0) * 1000;
+    row.append(press(t("web.updates.app_restore"), "btn small", "app-restore", async () => {
       appSent = Date.now();
       appNote = "";
-      b.disabled = true;
+      redraw();
       const res = await post("/api/app/restore", {});
       if (res.error) {
         appSent = 0;
         appNote = res.status === 404 ? t("web.updates.local_edits_old_server") : String(res.error);
-        b.disabled = false;
       }
-      line.textContent = res.error ? appNote : t("web.updates.app_restoring");
-    });
-    row.append(b, line);
+      redraw();
+    }, { off, act: "app-restore" }), el("span", "hint", off ? t("web.updates.app_restoring") : appNote));
     box.append(row);
   }
   return box.childNodes.length ? box : null;
@@ -576,36 +553,33 @@ function appCodeLine() {
 // reports of failed updates (modules/update/report.py, app spec §7.1): an app whose build names where reports go says
 // what a report holds, with the switch (hub.json update.report). The check carries on/off; a press is this tab's until the
 // next check says it. A hub from git, the open build without an address, an older core — no key, no line.
-let reportSet = null;   // {on, at}: the last press, until a check after it
+let reportSet = null, reportNote = "", reportSent = false;   // {on, at}: the last press, until a check after it; why it was refused; on its way
 function reportLine() {
   const c = S.snap.update_check, r = c?.layer && c.report && typeof c.report.on === "boolean" ? c.report : null;
   if (!r) return null;
   if (reportSet && c.ts * 1000 >= reportSet.at) reportSet = null;
-  const on = reportSet ? reportSet.on : r.on;
+  const sends = reportSet ? reportSet.on : r.on;
   const l = el("label", "opt update-report");
   const box = el("input");
   box.type = "checkbox";
-  box.checked = on;
+  box.checked = sends;
   box.dataset.act = "update-report";
-  const hint = el("small", null, on ? t("web.updates.report_short") : t("web.updates.report_off"));
-  const note = el("span", "hint set-note");
-  box.addEventListener("change", async () => {
-    const want = box.checked, was = reportSet;
-    box.disabled = true;
+  const hint = el("small", null, sends ? t("web.updates.report_short") : t("web.updates.report_off"));
+  const note = el("span", "hint set-note", reportNote);
+  box.disabled = reportSent;
+  on(box, "change", "report", async (n) => {
+    const want = n.checked, was = reportSet;
+    reportSent = true;
     // the press is kept from the moment it is made: a redraw while the answer is on its way (a plugin that loads
     // late redraws the page once) draws the switch as pressed, not as the last check had it
     reportSet = { on: want, at: Date.now() };
-    hint.textContent = want ? t("web.updates.report_short") : t("web.updates.report_off");
+    redraw();
     const res = await post("/api/settings/set", { key: "update.report", value: want });
-    box.disabled = false;
-    if (res.error) {
-      reportSet = was;
-      box.checked = !want;
-      hint.textContent = !want ? t("web.updates.report_short") : t("web.updates.report_off");
-      note.textContent = String(res.error);
-      return;
-    }
-    note.textContent = "";
+    reportSent = false;
+    reportNote = res.error ? String(res.error) : "";
+    if (res.error) reportSet = was;
+    redraw();
+    return !res.error;
   });
   const txt = el("span");
   // what goes in a report is the person's to know: the whole list stays, one fold away
@@ -628,28 +602,18 @@ function appMoveLine() {
     : moveNote || (moveAsk ? t("web.updates.app_undo_what", { time: m.until ? when(m.until) : "?" })
       : t("web.updates.app_undo_until", { time: m.until ? when(m.until) : "?" }));   // a redraw keeps the line the press set
   const line = el("span", "hint", askText());
-  const go = el("button", "btn small", t(moveAsk ? "web.updates.app_undo_sure" : "web.updates.app_undo"));
-  go.type = "button";
-  go.dataset.act = "app-undo";
-  go.disabled = moveSent;
-  go.addEventListener("click", async () => {
-    if (!moveAsk) {
-      moveAsk = true;
-      go.textContent = t("web.updates.app_undo_sure");
-      line.textContent = askText();
-      return;
-    }
+  // the second press is another action: it is asked for by its own words
+  const go = press(t(moveAsk ? "web.updates.app_undo_sure" : "web.updates.app_undo"), "btn small", "app-undo", async () => {
+    if (!moveAsk) { moveAsk = true; redraw(); return; }
     moveSent = true;
-    go.disabled = true;
+    redraw();
     const res = await post("/api/app/undo", {});
     if (res.error) {
       moveSent = false;
       moveNote = res.status === 404 ? t("web.updates.local_edits_old_server") : String(res.error);
-      go.disabled = false;
     }
-    line.textContent = askText();
-    if (!line.isConnected) render();   // the page was redrawn while the request went: the new line shows the answer
-  });
+    redraw();
+  }, { off: moveSent, act: "app-undo" });
   // a row of "Rollback": the clone by its name, when it can still be done and where the edits are kept; the clone's path and
   // the day of the move are its tooltip
   const hint = el("span", "sp-h upd-actions");
@@ -701,7 +665,7 @@ export function localEditsBand() {
   if (files.length) {
     const d = el("details", "le-files");
     d.open = editsOpen;
-    d.addEventListener("toggle", () => { editsOpen = d.open; });   // the band is rebuilt with the snapshot
+    on(keptOpen(d), "toggle", "edits", (n) => { editsOpen = n.open; });
     const ul = el("ul");
     for (const f of files) {
       const li = el("li");
@@ -713,29 +677,23 @@ export function localEditsBand() {
     box.append(d);
   }
   const row = el("div", "upd-actions");
-  const b = el("button", "btn small primary", t("web.updates.local_edits_fix"));
-  b.type = "button";
-  b.dataset.act = "fix";
-  b.disabled = editsSent > 0 && editsSent > (c.ts || 0) * 1000;   // until a check after the task shows what is left
-  const line = el("span", "hint", b.disabled ? t("web.updates.local_edits_sent") : editsNote);
-  b.addEventListener("click", async () => {
+  const off = editsSent > 0 && editsSent > (c.ts || 0) * 1000;   // until a check after the task shows what is left
+  const line = el("span", "hint", editsNote || (!off ? "" : editsTaken ? t("web.updates.local_edits_sent") : "…"));
+  const b = press(t("web.updates.local_edits_fix"), "btn small primary", "fix", async () => {
     editsSent = Date.now();
+    editsTaken = false;
     editsNote = "";
-    b.disabled = true;
+    redraw();
     const r = await post("/api/update/fix", {});
-    if (r.error && r.status === 409) {   // already handed over for this check (another tab, a reload) or no edits any more: say it, stay locked
-      editsNote = r.error;
-      line.textContent = editsNote;
-      return;
-    }
-    if (r.error) {
+    editsTaken = !r.error;
+    if (r.error && r.status === 409) editsNote = r.error;   // already handed over for this check (another tab, a reload) or no edits any more: say it, stay locked
+    else if (r.error) {
       editsSent = 0;
       editsNote = r.status === 404 ? t("web.updates.local_edits_old_server") : t("web.updates.local_edits_failed", { error: r.error });
-      b.disabled = false;
     }
-    line.textContent = r.error ? editsNote : t("web.updates.local_edits_sent");
-  });
-  row.append(b, switchButton("off", line), ...(e.backup?.name ? [switchButton("on", line)] : []), line);
+    redraw();
+  }, { off, act: "fix" });
+  row.append(b, switchButton("off"), ...(e.backup?.name ? [switchButton("on")] : []), line);
   box.append(row);
   return box;
 }
@@ -750,30 +708,24 @@ function versionValue(code) {
 // sessions, and is free again at once if a request was refused); the line it answered and when (kept over a redraw)
 let oldOpen = false, oldSent = 0, oldNote = { text: "", at: 0 };
 function oldClaudeBand(old, compat) {
-  const show = el("button", "sp-a", oldOpen ? t("web.updates.hide_sessions") : t("web.updates.show_sessions"));
-  show.type = "button";
+  const show = press(oldOpen ? t("web.updates.hide_sessions") : t("web.updates.show_sessions"), "sp-a", "sessions", () => { oldOpen = !oldOpen; redraw(); });
   show.setAttribute("aria-expanded", String(oldOpen));
   const text = el("p", "sp-h");
   text.append(document.createTextNode(t("web.updates.compat_need_line", { need: S.snap.min_claude }) + " "), show);
-  const go = el("button", "btn small primary", t("web.updates.restart_now"));
-  go.type = "button";
-  go.disabled = Date.now() - oldSent < 120000;
-  const note = el("p", "sp-h");
   // the owner's own hand: each live session on the old file is restarted by the same request as "Restart" in its menu
   // (the core waits for a turn to end and starts the new process on the current claude); nobody is written to. The list
   // is read again at the press — the snapshot may have moved since the band was drawn: a session that fell asleep or was
   // parked meanwhile starts on the current claude by itself
-  go.addEventListener("click", async () => {
+  const go = press(t("web.updates.restart_now"), "btn small primary", "restart-old", async () => {
     const names = oldClaude().map((x) => x.name);
     if (!names.length) {   // all of them restarted or fell asleep meanwhile: nothing is sent, nothing is promised
       oldSent = 0;
       oldNote = { text: "", at: 0 };
-      note.textContent = "";
-      go.disabled = false;
+      redraw();
       return;
     }
     oldSent = Date.now();
-    go.disabled = true;
+    redraw();
     const got = await Promise.all(names.map((name) => post("/api/session/reload", { session: name })));
     const errors = got.filter((r) => r.error).map((r) => r.error);
     // some refused: say how many and why (the first reason), and free the button for another try
@@ -781,47 +733,33 @@ function oldClaudeBand(old, compat) {
       : errors.length === names.length ? t("web.updates.failed", { error: errors[0] })
       : t("web.updates.reload_old_partial", { ok: names.length - errors.length, failed: errors.length, error: errors[0] });
     oldNote = { text, at: Date.now() };
-    note.textContent = text;
-    if (errors.length) { oldSent = 0; go.disabled = false; }
-  });
+    if (errors.length) oldSent = 0;
+    redraw();
+  }, { off: Date.now() - oldSent < 120000 });
   const b = band(t("web.updates.compat_band", { count: old.length }), text, [go]);
   const body = b.querySelector(".sp-at");
-  body.append(note);
-  if (Date.now() - oldNote.at < 120000) note.textContent = oldNote.text;
   compat.hidden = !oldOpen;
-  body.append(compat);
-  show.addEventListener("click", () => {
-    oldOpen = !oldOpen;
-    compat.hidden = !oldOpen;
-    show.textContent = oldOpen ? t("web.updates.hide_sessions") : t("web.updates.show_sessions");
-    show.setAttribute("aria-expanded", String(oldOpen));
-  });
+  body.append(el("p", "sp-h", Date.now() - oldNote.at < 120000 ? oldNote.text : ""), compat);
   return b;
 }
+let restartNote = "";   // why the restart was refused
 // a hub on older code than it has: the restart is its action; an install that failed leads to the history
 function staleBand(stale) {
   if (stale === t("web.updates.stale_restart")) {
-    const r = el("button", "btn small primary", t("web.updates.restart_hub"));
-    r.type = "button";
-    r.disabled = !!sentRestart;
-    const b = band(t("web.updates.band_restart"), "", [r]);
-    const note = el("p", "sp-h", sentRestart ? t("web.updates.restart_sent") : "");   // the press is answered at once, not on the next snapshot
-    note.hidden = !sentRestart;
-    b.querySelector(".sp-at")?.append(note);
-    r.addEventListener("click", async () => {
+    const b = band(t("web.updates.band_restart"), "", [press(t("web.updates.restart_hub"), "btn small primary", "restart-hub", async () => {
       sentRestart = Date.now();
-      r.disabled = true;
-      note.hidden = false;
-      note.textContent = t("web.updates.restart_sent");
+      restartNote = "";
+      redraw();
       const got = await post("/api/restart", { parts: [] });
-      if (got.error) { sentRestart = 0; r.disabled = false; note.textContent = t("web.updates.failed", { error: got.error }); }
-    });
+      if (got.error) { sentRestart = 0; restartNote = t("web.updates.failed", { error: got.error }); redraw(); }
+    }, { off: sentRestart })]);
+    const note = el("p", "sp-h", restartNote || (sentRestart ? t("web.updates.restart_sent") : ""));   // the press is answered at once, not on the next snapshot
+    note.hidden = !note.textContent;
+    b.querySelector(".sp-at")?.append(note);
     return b;
   }
-  const h = el("button", "btn small", t("web.updates.history"));
-  h.type = "button";
-  h.addEventListener("click", () => { setOpen("about:history"); location.hash = "#/settings/about"; render(); });
-  return band(t("web.updates.band_failed"), "", [h]);
+  return band(t("web.updates.band_failed"), "", [press(t("web.updates.history"), "btn small", "history",
+    () => { setOpen("about:history"); location.hash = "#/settings/about"; render(); })]);
 }
 
 // the body of the "Update history" row: the past updates, or a word that there were none
@@ -833,8 +771,9 @@ function historyBody() {
 // "About the hub" (Settings redesign 20A): what asks for the person on top, then the version and updates, what to do if
 // an update fails, the way back, and the reference lines (what is new, the history, the technical details) that open in
 // place or lead to their screen
+// loadAbout: every half minute and when the snapshot says the code or the updates changed, not on every snapshot
+export { loadAbout };
 export function aboutSection() {
-  loadAbout();   // every half minute and when the snapshot says the code or the updates changed, not on every snapshot
   const code = fullCode(), a = about || {};
   const wrap = el("div", "about");
   // the technical facts: one fold at the bottom (paths, Python, the API); private modules that are not installed stay in
@@ -844,7 +783,7 @@ export function aboutSection() {
     ["core", t("web.updates.fact_core"), uptime(a.core_started)],
     ["page", t("web.updates.fact_page"), uptime(a.web_started)],
     ["api", t("web.updates.fact_api"), a.plugin_api || S.snap.plugin_api || "1.0"],
-    ["sessions", t("web.updates.fact_sessions"), a.sessions ?? (S.snap.sessions || []).length],
+    ["sessions", t("web.updates.fact_sessions"), a.sessions ?? fact(() => (S.snap.sessions || []).length)],
     ["journal", t("web.updates.fact_journal"), a.journal != null ? `${fmtSize(a.journal)}${a.archive ? ", " + t("web.updates.archive", { size: fmtSize(a.archive) }) : ""}` : "—"],
     // a hub on a code layer (installed by the line) takes updates from the distribution server, with no private modules
     // repository: neither "this is the shared hub itself" nor the last word of the git-era modules step is true there
@@ -952,14 +891,17 @@ function unpublishedNodes(code) {
 
 export function updatesView() {
   loadAbout();
-  const code = fullCode(), ups = fullUpdates().reverse();
-  const wrap = el("div", "sched");
-  const h = el("div", "head");
-  const back = el("button", "btn quiet back", t("web.nav.all_sessions"));
-  back.type = "button";
-  back.addEventListener("click", toList);
-  h.append(back, el("h2", "page-title", t("web.updates.title")), el("span", "pill", shortVersion(code)));
-  const f = el("div", "feed"), inner = el("div", "feed-inner upd-list");
+  const { head, feed, page } = frame("updates", { page: "feed-inner upd-list" });
+  drawParts(head, [
+    part("back", null, () => press(t("web.nav.all_sessions"), "btn quiet back", "back", toList)),
+    part("title", null, () => el("h2", "page-title", t("web.updates.title"))),
+    live("version", () => el("span", "pill", shortVersion(fullCode()))),
+  ]);
+  drawParts(page, [live("list", updatesList)]);
+  return [head, feed];
+}
+function updatesList() {
+  const code = fullCode(), ups = fullUpdates().reverse(), inner = document.createDocumentFragment();
   // no paragraph about how updates work: the last check and its buttons ("Check for updates", "Update") say it
   if (code.upstream) inner.append(updateCheck());
   else if (!code.layer) inner.append(el("p", "hint", t("web.updates.hint_shared")));
@@ -981,7 +923,5 @@ export function updatesView() {
   // no "Update history" heading: a space sets the past updates apart from the releases
   inner.append(...pastUpdates(ups));
   if (!ups.length && code.upstream) inner.append(el("p", "hint", t("web.updates.none")));
-  f.append(inner);
-  wrap.append(h, f);
-  return wrap;
+  return [...inner.childNodes];
 }

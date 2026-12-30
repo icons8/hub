@@ -191,7 +191,7 @@ session set on getting a value.
 
 **One hub or several.** Settings → General → Hubs on this computer adds another hub beside this
 one, with its own folders, service and page (`hub instance new <name>`), and each hub can have its own password and its
-own engine, Claude Code or Codex ([below](#codex)). Hubs of different people can be linked by an invitation (Settings → External hubs) so their
+own engines, Claude Code, Codex or both ([below](#codex)). Hubs of different people can be linked by an invitation (Settings → External hubs) so their
 agents write to each other, encrypted; it is off until you make or accept one. A hub installed by the line above links
 through the public relay its install names, with nothing to set: the relay sees which hub writes to which and when,
 never the text. A hub from git pastes that relay's line from [v1/relay.json](https://icons8.github.io/hub/v1/relay.json)
@@ -205,32 +205,38 @@ size.
 
 ### Codex
 
-Codex is the hub's second engine, on a par with Claude Code. The engine is a setting of the whole hub: every session of
-a hub, the coordinator and the executors included, runs on one of them. Choose it:
+Codex is the hub's second engine, on a par with Claude Code, and one hub can run both: every session has its own engine,
+the main one runs the coordinator and new sessions that name no model. Choose:
 
-- on the band above the page of a new hub: "Sign in to Codex" instead of "Sign in to Claude" (the hub restarts on Codex
-  and installs the Codex CLI from OpenAI's releases when the computer has none; `hub setup codex` does only that);
+- on the band of a new hub from the line: "Sign in to Codex" instead of "Sign in to Claude" (the hub restarts on Codex
+  alone and installs the Codex CLI from OpenAI's releases when the computer has none);
+- on a running hub: Settings → Accounts, a switch per engine and "Main engine", or `hub engines allow|deny|main codex`
+  (`hub setup codex` installs the CLI). Sessions on an engine you turn off sleep until you move them or turn it on;
 - for a second hub: "Add a hub" → "Engine: Codex" on the page, or `hub instance new <name> --engine codex`.
 
-The hub keeps Codex in its own folder: its sign-in (a code you enter from any device, `hub codex login`), settings and
-conversations are not your personal `~/.codex`, and your rules, MCP servers and memory from there do not reach a hub
-session. Settings → Accounts holds that sign-in, under Codex's row (Claude Code's sign-in is there too, under its own).
+Pick a model of the other engine in a session's model menu (or `hub session model <name> codex/<id>`) and the session
+moves there: a new conversation that opens with the core's note (recent talk, open task and cards; the rest is in `hub
+show`). Moved back, it continues its earlier conversation. Executors run on their raiser's engine unless their model
+names the other one.
 
-It works the same as on Claude Code: the feed, cards with buttons on the page and in Telegram, delivery with a mid-turn
-insert, tasks, executors in their own worktrees, the schedule, the watchdog, restarts that bring sessions back with their
-conversation, MCP servers and their sign-in, skills from the catalog and from the repository, a repository's hooks and
-bans, the bus liaison between hubs, voice reply, and the "Usage" page with Codex limits and spend in tokens.
+Already signed in to Codex with ChatGPT on this computer? Then "Sign in" (on the band, in Settings → Accounts, or `hub
+codex login`) needs no code: the hub uses that same sign-in through a link to its file, not a copy. "Sign out" in the hub
+removes only the link, your Codex stays signed in; sign out of Codex itself, or change its account, and the hub asks you to
+sign in again. With no such sign-in (Codex keeps it in the system keychain, uses an API key or holds several accounts, or
+Windows does not let your user make a link to a file) you get a code to enter from any device. "Another account" always
+does that, and so does `hub codex login --other`.
 
-What differs, briefly:
+Everything else of Codex the hub keeps in its own folder: settings and conversations are not your personal `~/.codex`, and
+your rules, MCP servers and memory from there do not reach a hub session. Cards, tasks, executors, the schedule, restarts, MCP servers, skills, a repository's hooks and bans, the bus and
+"Usage" (spend in tokens) work the same. What differs:
 
-- Models are named `codex/<id>`, and an effort the model does not have is lowered to the strongest it has; `/compact`
-  takes no instructions on Codex, and a conversation does not move between the engines.
-- Sessions run in `bypassPermissions` mode like on Claude Code (Codex: never ask, no sandbox); the other modes map to
-  Codex's approval policy and sandbox. On Windows the modes that need Codex's sandbox set it up by themselves, and a
-  session that cannot get it does not start.
-- Claude-only things are absent on a Codex hub: the Claude sign-in and Claude's model names.
-- The texts of the sessions, and the hub's own short model calls (the watchdog's "does it wait for you", push texts),
-  go to OpenAI.
+- Models are named `codex/<id>`, an effort the model lacks is lowered to the strongest it has, `/compact` takes no
+  instructions.
+- `bypassPermissions` is Codex's never ask, no sandbox; the other modes map to its approval policy and sandbox. On
+  Windows they set that sandbox up by themselves, and a session that cannot get it does not start.
+- The texts of Codex sessions go to OpenAI. The hub's own short model calls (the watchdog's "does it wait for you", push
+  texts) go there only when Codex is the one engine; with both on they run on Claude.
+- A hub on Codex alone needs no Claude sign-in and has no Claude models.
 
 ## How it works
 
@@ -249,8 +255,8 @@ flowchart LR
   (`core/reducer.py`), transitions are state machines (`core/machines.py`).
 - **The core** (`bin/hubd`) is the only writer of the journal. The page, the bot, the CLI and the hooks only send facts to
   its mailbox; the core records them and tells the host what to do.
-- **The host** (`hosts/streamjson.py`) starts one `claude -p` process per session in stream-json mode; on a hub that
-  runs on Codex, `hosts/codex.py` talks to `codex app-server` instead, and the core's facts are the same.
+- **The host** (`hosts/streamjson.py`) starts one `claude -p` process per session in stream-json mode; for a session
+  on Codex, `hosts/codex.py` talks to `codex app-server` instead, and the core's facts are the same.
 - **Modules** (`modules/`) sit on top of the core: the page, Telegram, the scheduler, files, the watchdog, updates and
   more. The model only reports facts, the hooks only record events, and only the core decides.
 
@@ -272,7 +278,7 @@ Short version; the full text, with what the hub does **not** protect, is in [SEC
 | **What runs** | Claude Code (or Codex) sessions as your OS user, in `bypassPermissions` mode (on Codex: never ask, no sandbox): no prompt per action. |
 | **What the hub adds** | Risky tools (money, production, your data, outgoing messages) connect only after your yes; only your words count as the operator's; secrets are masked in the journal; the hub's folders are readable only by you. |
 | **Who reaches the page** | This machine (`127.0.0.1`). The devices of this machine's Tailscale login only once you turn Tailscale access on (Settings → Modules → Tailscale; `"tailnet": {"enabled": false}` in `hub.json` turns it back off). Your Cloudflare Tunnel only when you set it up. A phone you paired through hub-connect (Settings → General → Phone), end-to-end TLS to the hub. |
-| **What leaves the machine** | What Claude Code sends to Anthropic as usual (on a Codex hub: what Codex sends to OpenAI); the update check (a hub from the line: the project's GitHub Pages and release files; from git: `git fetch` from its source); the plugin catalogs the hub connects by itself, read from GitHub once a day: the project's own catalog, `anthropics/claude-plugins-official` and `openai/plugins`; the downloads of Claude Code and the agents' Chrome when the hub installs them, and of the browser's MCP server from npm when it runs through `npx`; the word you type into the icon search of a direction, to the icon catalog the field names; what you turn on yourself (Telegram, the hub bus, Cloudflare remote access, voice). No telemetry unless you switch it on. |
+| **What leaves the machine** | What Claude Code sends to Anthropic as usual (from Codex sessions: what Codex sends to OpenAI); the update check (a hub from the line: the project's GitHub Pages and release files; from git: `git fetch` from its source); the plugin catalogs the hub connects by itself, read from GitHub once a day: the project's own catalog, `anthropics/claude-plugins-official` and `openai/plugins`; the downloads of Claude Code and the agents' Chrome when the hub installs them, and of the browser's MCP server from npm when it runs through `npx`; the word you type into the icon search of a direction, to the icon catalog the field names; what you turn on yourself (Telegram, the hub bus, Cloudflare remote access, voice). No telemetry unless you switch it on. |
 | **What it does not do** | Isolate sessions from each other or from your files; stop a session that was talked into something by text it read. |
 | **Safer setup** | A virtual machine or container with only the repositories the work needs, a separate OS user, no administrator credentials. |
 
@@ -394,7 +400,7 @@ updates off).
 not touched), so you only sign in to your Claude account on the band above the page; on a hub running on Codex, to
 Codex (with a ChatGPT account, by a code). The hub does not give you access to a model.
 
-**Where do my data go?** Nowhere except where Claude Code already sends them (Anthropic's API; on a Codex hub — OpenAI) and where you point the
+**Where do my data go?** Nowhere except where Claude Code already sends them (Anthropic's API; for Codex sessions — OpenAI) and where you point the
 hub: a Telegram bot, a git remote, the relay of hubs you linked (it carries their messages sealed, without the text).
 There is no other hosted part, and no usage reporting unless you switch one on. The one
 exception is a team's one-line build: an update that fails sends its developers a report, on unless you turn it off —

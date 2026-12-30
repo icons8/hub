@@ -23,7 +23,7 @@ import time
 import platforms
 from core import backbone as _backbone
 from core import execprofile, forms, journal, lessons, nestedclaude, ownclaude, profcap
-from core import catalog, coretext, criticscope, kit, parking, perms, redact
+from core import catalog, coretext, criticscope, kit, parking, perms, redact, trouble
 from core.catalog import MCP_TIMEOUT, user_env
 from core.coretext import T
 from hosts.common import LOST_NOTE, Trees, carry_transcript, prepare_stream_home, resume_lost, resume_on_disk, start_folder, write_hook_settings
@@ -1058,7 +1058,7 @@ class StreamHost(Trees):
             facts.append(("turn.result", name, {
                 "text": text[:journal.TEXT_MAX], "subtype": msg.get("subtype"),
                 **({"cut": len(text)} if len(text) > journal.TEXT_MAX else {}), **({"lessons": les} if les else {}),
-                "is_error": msg.get("is_error"), "duration_ms": msg.get("duration_ms"),
+                "is_error": msg.get("is_error"), **trouble.code(msg), "duration_ms": msg.get("duration_ms"),
                 "turns": msg.get("num_turns"), "cost_usd": msg.get("total_cost_usd"),
                 "tokens_in": (usage.get("input_tokens") or 0) + (usage.get("cache_read_input_tokens") or 0)
                 + (usage.get("cache_creation_input_tokens") or 0),

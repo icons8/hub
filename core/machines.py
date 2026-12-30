@@ -32,6 +32,8 @@ SESSION = {
         # conversation on disk is untouched: `claude --resume <id>` opens it. An executor can also be removed by
         # whoever raised it.
         "session.remove_requested": {s: ("removed", [], "from_hub_owner_or_raiser") for s in (*SLEEP, "failed", "closed")},
+        # a task given before the sign-in and taken back: nothing of it has run (core/infeed.dropped asks who and whether)
+        "in_feed.dropped": {"starting": ("removed", [])},
         # A handed-over executor is woken by the owner, the hub or whoever raised it (reducer, _wake_who: the raiser
         # through the ceilings and the queue of a new request, _raiser_wakes; it replaces the 2026-10-04 rule "raise
         # only by hand or ask the hub": a merge request review takes days, and the agent needs its own executor).

@@ -31,7 +31,7 @@ named, not mended. A card is not asked again by itself while its job works or ri
 the repository without commits that git leaves for a moment is not a new reason); the owner's own doing (he removed
 the .git he had) is a new question. A session that moves to another folder is asked about that one.
 """
-from core import executors, i18n, minihub, questions
+from core import askshow, executors, i18n, minihub, questions
 
 KIND = "repo"
 YES, NO = "yes", "no"
@@ -146,7 +146,7 @@ def ask(st, ev, sess):
     request_id = f"repo:{sess['name']}:{ev['seq']}"
     carrier.setdefault("asks", []).append({
         "id": f"q{ev['seq']}", "request_id": request_id, "tool": "AskUserQuestion", "input": card["input"],
-        "interactive": True, "since": ev["ts"],
+        "interactive": True, "since": ev["ts"], **askshow.field(st, carrier, carrier.get("delegation")),
         "hubbus": {"kind": KIND, "labels": card["labels"], "session": sess["name"], "of": carrier["name"]}})
     questions.asked(st, ev, carrier, carrier["asks"][-1])
     sess["repo_ask"] = request_id

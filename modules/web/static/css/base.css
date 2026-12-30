@@ -300,9 +300,12 @@ main > .head h2, .head h2, .day, .sched-title, .tw-top h2 { font-family: var(--f
   .menu-wrap.head-fold-only { display: block; }
 }
 /* transition between sessions (View Transitions): the main window changed its content — opacity only, 140 ms, no movement.
-   The name is set only for the duration of the transition (html.vt-pane is set by main.js) so that main doesn't hold a permanent stacking context; nothing else is animated */
+   The name is set only for the duration of the transition (html.vt-pane is set by main.js) so that main doesn't hold a permanent stacking context; nothing else is animated.
+   What a transition captures takes no press until it ends, and its layer takes every press of the window: with the root captured
+   the list, the menus and the header were dead for the dissolve. So the root stays out and the layer lets presses through */
+:root { view-transition-name: none; }
+::view-transition { pointer-events: none; }
 html.vt-pane main { view-transition-name: pane; }
-::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 ::view-transition-group(pane) { animation: none; }   /* the built-in group animation moves size and position — the window must not slide, only dissolve */
 ::view-transition-old(pane), ::view-transition-new(pane) { animation-duration: var(--dur-pane); animation-timing-function: var(--ease-out); }
 

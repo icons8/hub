@@ -5,13 +5,54 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-30
+- A session's question is not lost when you write to that session about something else. Words you write while its only card is
+  open still answer the card; if they turn out to be about another matter ("tell me point by point what is done"), the
+  session puts the same card back: its number, options and place under "Waiting for you", and in Telegram once more. Your
+  message stays an ordinary line of the chat, and nobody takes it for your yes. Works after `hub restart` — thanks: @Serjiios
+
+### For sessions
+- The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
+  again, then do what they ask. Do not put up a new card with the same question. Your own card only; not for a button, an
+  option or a card they named
+
 ## 2026-12-29
 - Voice control listens to one stream now, not to phrases cut out of the sound: while the microphone is on its sound goes to
   your hub all the time, and what you say is made out together with what you said just before it, by the recognition your
   dictation has. Short phrases ("the file", "logs", "yes") come out in your language: heard alone they came back in another
   one or empty. A sentence you pause in the middle of is one thought, and the text is there about a second and a half after
-  your last sound. A voice no words came of does not let a waiting answer or send go by itself. Works after
-  `hub restart web`; reload the page
+  your last sound. What is about to leave by your voice - words for a session, an answer to a card, the text in the field -
+  stands under the plate for five seconds now, whole and with the name it is for: "Send" (Tab, or say "send") lets it go at
+  once, "Cancel" (Esc, or say "cancel") keeps it back, and Tab stays the page's own key while you type in a field. A cough
+  or a sigh only stops the time, it takes nothing away any more; what you add goes in the same message, and while you scroll
+  a long text the time stands. If your last words were not made out, it waits for your press. What did not go and was said
+  again in other words does not come up as "Not sent" later. With the built-in
+  Parakeet model too: it cut the sound at your pauses and heard a short word apart from what you said before it, so
+  "the file" or "logs" came back in English; for voice control it now hears the talk as one, and your dictation is
+  heard as before. And voice control hears with that one model on every hub, on your computer, whatever your dictation
+  is set to - a recognition command, ChatGPT or another model have no say in it, and a hub with no dictation at all has
+  voice control too. There is nothing to set up: the first time you turn the voice on, the plate offers to download
+  Parakeet Ultra (about 750 MB with the recognition engine, more where the machine has no ffmpeg) and your press
+  starts it: the plate says how many megabytes have come, lets you cancel, tells a failure in words, and when the
+  model is there asks for the microphone by one more press. Its cross closes the plate, the download goes on. On a
+  hub whose dictation was never set up the same download turns the dictation on too; a hub whose dictation already
+  has this model downloads nothing. A microphone the browser does not give is told with the place to allow it in.
+  The model is kept next to your dictation's: switching the dictation to another model or turning it off does not
+  remove it while voice control is on, and one model for both is one file.
+  In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi,
+  Japanese, Korean, Chinese), and on a machine it has no build for, voice control hears with your dictation's
+  model, as before - also while the dictation itself is switched off. Works after `hub restart web`; reload the page
+- Dictation: Parakeet Ultra is the recommended model for Russian too, as for the other languages it knows - the one
+  "Turn on voice" downloads. GigaAM v3 stays in the list, and a hub that has chosen it, ChatGPT or a recognition
+  command keeps its choice. Works after `hub restart web`
+- Settings → Modules → Voice is one row with a switch. Turning it on downloads the model by default and says how
+  much before you press; a download counts in megabytes with "Cancel" next to it, a failure is said in words with
+  "Try again". The other models are folded inside, a line each: its size, what it differs by and one press -
+  "Install", or "Select" when its file is on the hub already. Turning the voice off keeps what was downloaded - a
+  press by mistake does not cost the download - and "Remove" inside frees the disk; turning it on again downloads
+  nothing. The list of numbers, licenses and the note about Handy are gone. `hub setup voice` works as before, and
+  `hub setup voice on` turns a voice that was switched off back on with what it had. Works after `hub restart` (the
+  switch is read by Telegram's transcription too); reload the page
 - A session's thread with another hub says whether its words have gone. While a letter is with the liaison or on your "Send?"
   card, the thread says "not sent yet"; it used to say "waiting for a reply" with a time, as if the letter had left. One you
   declined says "not sent", one the other hub did not take says "not delivered", and the time is when the letter went. What
@@ -67,10 +108,108 @@ attaches to each session's next message only what it has not seen yet; the page 
   errand, under the same number. "Show my errands", or a press on the line "Errands: 3, done 1", opens their list under
   the plate: what you asked for, how it stands, who does it and since when, what came of it. "Remove" only takes an errand
   off the list, the work goes on. Works after `hub restart`; reload the page
-- A session's question is not lost when you write to that session about something else. Words you write while its only card is
-  open still answer the card; if they turn out to be about another matter ("tell me point by point what is done"), the
-  session puts the same card back: its number, options and place under "Waiting for you", and in Telegram once more. Your
-  message stays an ordinary line of the chat, and nobody takes it for your yes. Works after `hub restart` — thanks: @Serjiios
+- A press is no longer lost while one chat fades into another. For that moment nothing on the page took a press: a click
+  on the next row of the list did nothing, and a right click opened the browser's own menu; on a slow or busy machine the
+  moment was long enough to hit. The list, its menus and the header take presses now. Reload the page
+  — thanks: @eniwito (PR #302)
+- On a hub with a password, a file opened from a chat in the phone app now opens, instead of showing a line of raw text that
+  asked for the password you had already typed. Signing in on the page opens the app's "Files" too, until you sign out on
+  the phone, change the password or unpair it; where there is no sign-in, "Files" now show the password form itself. Needs
+  `hub restart web files`; the app needs no update — thanks: @summers-julia (PR #304)
+- The first minutes of a new hub. The hub speaks the language of the page you first open it with: "working", the times in
+  "Schedule" and other captions of the core were in English until your first message; a message in another language still
+  changes it, and a language chosen in Settings stays. The core's order to greet you is no longer the first line of the
+  chat. When a session is done and goes to sleep, its result stays the last thing you read: the hand-over between it and
+  the hub (Done, Open, Handed over) is not shown, neither in "Brief" nor in "Detailed"; `hub show` still prints it. The
+  request for a review on Product Hunt comes after the hub has answered a message of yours, not after its greeting. Works
+  after `hub restart`, reload the page
+- An agent that needs one job of the schedule reads that job alone, not the whole list: `hub schedule show <id>` prints it
+  in full, a removed or ended one too for a week. On a hub with many jobs the list is a hundred thousand characters. Works
+  after the update by itself — thanks: @GreatMedivack
+- Voice control does on the page what your hand does. Say it in your own words: change a setting, turn a plugin or a module
+  on or off, choose from a list, write in a search or a settings field, fold and unfold a group, a section or the executors
+  of a session, open the menu of a session or of a group (rename it, move a session to another), close a window or the side
+  panel, scroll a little, to a heading, to the question or to the last answer, scroll the list by itself. What is not on
+  the screen yet it opens first and then does. "Undo" puts back what was switched, chosen, written or rearranged. To
+  stop a session's turn, put it to sleep, compact its conversation, take your message out of its queue, close a card without
+  an answer or go away, say so: it stands on the plate for five seconds with its press and "Cancel". Your own press stays
+  for what is gone for good or opens your hub to others: deleting, stopping an executor, rights, installing, secrets,
+  sign-ins, a restart - the hub opens the place and shows you the button. Every deed is seen: the hub's pointer
+  flies to the row, the switch or the option it touches, and lights it. Works after `hub restart web`; reload the page
+- The schedule has a calendar. Beside the "Session" field of "Schedule" there is a switch: List, Day, Week, Month (on a phone:
+  List, Day, Month). The list is as it was and opens first. The week and the month show by name the jobs that make one day
+  different from another; the daily ones and those that run many times a day are one line each above the grid, a press unfolds
+  them. Press a job and its day opens with that job unfolded; "back" returns you to where you were. The days are those of your
+  hub's time zone. The past days show the one-off jobs that ran within the last week. Works after `hub restart web`; reload the page
+- The schedule's list fits a narrow phone: a paused job's "Hand over to a session…" made it wider than the screen. With a big
+  "Text size" the time of a job no longer runs into its name. Reload the page
+- A video or a sound a session sent you plays in a tab of its own too: the player that opened there stayed black. The same
+  for a video opened from "Files" by its address. Works after `hub restart web files`
+- Words come into the message field while you dictate: grey as you speak, and the exact text takes their place when you
+  stop. In the message field, in your own answer on a card and in a voice message. They are never sent and never kept as
+  your draft; what you typed can be edited meanwhile, and a cancelled recording leaves the field as it was. Off by default:
+  Settings → Modules → Voice → "Show words while dictating", there with the built-in Parakeet Ultra or GigaAM v3. While you
+  record, the model is held in memory (about 1.3 GB for Parakeet Ultra) and takes about one processor core; on a machine too
+  slow for it the words stop and the exact text comes as ever. Works after `hub restart web`; reload the page — thanks:
+  @kalimullin (issue #305)
+- A link to a question stops at the question. With the questions of a session hidden ("Hide"), such a link brought them back and
+  the chat then slid on to its end, with the top of the question out of sight. Reload the page
+- For those who develop the hub: the demo for the site builds on a Mac, also when your user name there is your GitHub login,
+  and its recording no longer looks into your Keychain. Nothing changes in the hub itself — thanks: @eniwito (PR #306)
+- A new hub asks "What should I do first?" instead of greeting you with a tour. Three ready tasks stand on the first screen, each
+  with the character that will take it: what takes up space, how to sort out Downloads, the main points of a document. Press
+  one and it is on its way at once: the character moves into the chat, waits there for your sign-in, works, and answers there
+  in its own words; the hub itself stays free for you. You can press or write before you sign in: "Sign in to Claude" and
+  "Sign in to ChatGPT" stand beside whoever waits, "Remove" takes the task back with its words and its file, and a sign-in
+  chosen while Claude still downloads is remembered. If you worked in Claude Code or Codex on this computer in the last 14
+  days, the first line is "Continue where you left off": only after your press the hub reads the recent conversations of
+  the service you are signed in to and asks which unfinished matter to continue. Short excerpts, with passwords and keys
+  masked, go to that service alone and are kept nowhere; only the lines of the card stay. A chosen matter gets a session in its own folder.
+  Until a second row of yours comes, the list and the header show no buttons that arrange rows; a question of an executor comes
+  into the hub's chat, an executor that handed in stays in its place, and a network that is out, an install that failed, an
+  account that was not let in or a spent limit is said in plain words with what to do. After another sign-in the task the
+  account refused goes again by itself, with its files. A task given before the sign-in is no longer lost when you choose
+  ChatGPT. All of this is for hubs installed from this version on: yours looks and works as before
+- ChatGPT without a second sign-in: if you are signed in to Codex on this computer, "Sign in to ChatGPT" on a new hub and
+  "Sign in" in Settings → Accounts work at once, with no code and no page to open. It is one sign-in for both, linked and
+  not copied, so neither signs the other out; settings, conversations and MCP servers of your Codex stay out of the hub, as
+  before. Settings → Accounts says so under Codex, "Another account" there signs in with a code to a different one, and
+  "Sign out" disconnects only the hub. Sign out of Codex itself or change its account, and the hub asks you to sign in.
+  No such sign-in on the computer (an API key, the system keychain, most Windows users): the code, as before. A hub that is
+  signed in already is not changed. In a terminal: `hub codex login`, `hub codex login --other`. Works after `hub restart`
+- "Hub check" in "About the hub" and `hub doctor` no longer keep a warning about "feed rows" for good after the hub's language
+  changed or an update. It was never a fault: a few older lines that came from other sessions may be missing from a feed.
+  It is a plain line now, without a warning, and it goes away by itself. There is nothing to do
+- Safari no longer keeps running the old code of a plugin after an update. When a plugin was updated, or the hub with its
+  own "Files", "Flow", "Tools" and "Usage", a reload of the page in Safari could start the plugin's old main file next to
+  its new other files. Now a reload brings the new code. There is nothing to do — thanks: @ManyLattice (PR #211)
+- For those who change the page: a new color written by value in `modules/web` turns `tests/test_page_colors.py` red and
+  names the tokens to read; the colors the page has today are recorded in `tools/page_colors.json` and may only go. A typo
+  in a `--background-*`, `--border-*`, `--icon-*` or `--duration-*` name is caught too — thanks: @kalimullin (PR #309)
+- An open chat no longer stays empty after the hub's language changed: on a quiet hub the page kept asking for it and drew
+  nothing until something else happened in the hub. Works after `hub restart`
+- Menus no longer flicker while sessions work: in "More" of a chat, in the model and executors menus under the field and in the model menu
+  of the critic, the item under a still mouse keeps its highlight, and a long press on an item is no longer lost.
+- The working copy of a removed executor goes again when the repo lays repositories of its own in every copy (a private
+  folder, an embed: `git worktree` of a nested repository that git ignores). The hub kept each such copy for good, with a
+  line to its main session about each; they took gigabytes. Now a nested one with nothing to lose - no change, no new or
+  ignored file of its own, its commit in a branch - goes by `git worktree remove`, and the copy after it; its branch
+  stays. With anything to lose the copy is kept whole, as before. The copies already kept go by themselves within a day.
+  Works after `hub restart`
+- The page holds still while sessions work: the chat and its header, the line under the field, the list of sessions, Settings,
+  the board, the schedule, "Skills and MCP", "Files" and "Usage". When something changes - the state of a session, a step of
+  a turn, the next words of an answer - it changes in place: the button, the row and the switch under the mouse keep their
+  highlight, a press that lasts across a change is not lost, an opened block stays open, and what you have selected in the
+  paragraphs already written stays selected. An event draws the rows it is about, not the whole list or the whole chat.
+- For those who change the page: a part of the page is drawn through `js/parts.js`, a new screen gets its line in
+  `js/routes.js`, and `tests/test_page_steady.py` walks every screen and names an element that is put in anew under a still
+  mouse. What moves today is recorded in `tools/page_steady.json` and may only go.
+- Claude accounts: when a plan has ended or is not paid for, the hub moves to the next account of the pool and the turn goes on
+  there; before, it stayed on that account and every turn failed. The account is tried again after an hour, then once a day,
+  and once it is paid for "Refresh" in Settings → Accounts or `hub accounts use <name> --force` brings it back at once; its row
+  names the plan, not a limit. Claude Code 2.1.355 and later say a refusal in other words, so a model suspended for an
+  organization, and other refusals of an account, had stopped moving the pool too: they do again.
+  Works after `hub restart` — thanks: @summers-julia
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
@@ -78,9 +217,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   came out, one line>"`. Waiting for something - `hub errand later e4512 40m`; it will not be done - `hub errand drop e4512
   "<why>"`; not your work - `hub errand pass e4512 "<why>"`, the hub takes it over; the words were plainly not to you -
   `hub errand drop e4512 --no-errand`. An answer, a promise or a task handed out closes nothing: the core asks you again
-- The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
-  again, then do what they ask. Do not put up a new card with the same question. Your own card only; not for a button, an
-  option or a card they named
+- One job of the schedule in full - `hub schedule show <id>` (`--json` for scripts), not `hub schedule list --full`: the same
+  text for that job alone; ended and removed ones are there for a week; an unknown id is refused with the closest ones
+- The hub no longer introduces itself on a person's first message: it is a task or a question, do it. `ONBOARDING.md` holds
+  only answers to what they ask about the hub. A session the page raised for the person's words answers in the hub's chat;
+  the hub is told what was answered in the label of their next message
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

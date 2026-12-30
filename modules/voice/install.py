@@ -18,6 +18,7 @@ written. One model on disk: another one comes while the record still names the o
 record changes in one os.replace after the check, and only then — under the recognition lock, so a recording that
 began on the old model ends on it — the files no record names go. An engine already in place is not touched. Remove:
 voice.json first (the voice is off from that moment), then the folders."""
+import contextlib
 import json
 import os
 import re
@@ -39,14 +40,17 @@ PRUNE_WAIT = 600   # s: the old model's files wait at most this long for a runni
 MAX_ENTRIES = 500
 CLOUD = "chatgpt"   # the cloud row's id (modules/voice/chatgpt.ID): its files are named here too, for the open flavor's off
 CLOUD_FILES = ("voice-cloud.json", "voice-cloud-last.json")
+ALONE = "voice-install.lock"   # runtime/: held by the one download that goes on
+REMOVE_WAIT = 30   # s: «Turn off» waits this long for a recording before it leaves the files to the next prune
 
 
 class Refused(Exception):
-    """Voice cannot be turned on here or the download did not work out; `why` — a short code for the page."""
+    """Voice cannot be turned on here or the download did not work out; `why` — a short code for the page; `need` —
+    the bytes of free disk space it takes (why space), for the page to say in its own words."""
 
-    def __init__(self, text, why):
+    def __init__(self, text, why, need=None):
         super().__init__(text)
-        self.why = why
+        self.why, self.need = why, need
 
 
 def _pin(got):
@@ -157,6 +161,20 @@ def cloud_on(state):
     return chatgpt.chosen(state)
 
 
+def in_use(state):
+    """The voice hears with something now: a model installed, or the cloud row chosen with no model on disk."""
+    return local.installed(state) is not None or cloud_on(state)
+
+
+def cloud_answered(state):
+    """The cloud row has recognized a recording, or passed its check: its last refusal is history - the row of Settings
+    says a refusal only while it is the latest outcome."""
+    try:
+        os.remove(os.path.join(local.runtime(state), CLOUD_FILES[1]))
+    except OSError:
+        pass
+
+
 def drop_cloud(state):
     """The cloud row is no longer chosen: a local row was (its model checked)."""
     try:
@@ -211,12 +229,13 @@ def _present(path, pin):
 def row_view(r):
     """A row as the page and `hub setup voice` show it."""
     return {k: r.get(k) for k in ("id", "role", "name", "size", "error", "wait30", "langs", "english", "license",
-                                  "file_license", "memory", "author", "lang", "cloud", "note", "act")}
+                                  "file_license", "memory", "author", "lang", "cloud", "note", "act", "file")}
 
 
 def offer(lang, plat=None, cfg=None, state=None):
-    """What «Turn on voice» would download here: {name, lang, size, models} — size: the recommended model, with the
-    engine and the detector when they are not in place yet (state) — or {why: lang | platform | ffmpeg}."""
+    """What «Turn on voice» would download here: {name, lang, size, get, models} — size: the recommended model, with the
+    engine and the detector when they are not in place yet (state); get — the bytes that would really come: the same
+    without the model when its file is on disk already — or {why: lang | platform | ffmpeg}."""
     e, m = engine_pin(plat), model_pin(lang)
     if not m:
         return {"why": "lang"}
@@ -230,8 +249,9 @@ def offer(lang, plat=None, cfg=None, state=None):
     extra += ff["size"] if ff else 0
     if not (state and _present(os.path.join(local.runtime(state), "voice-models", m["vad"]["file"]), m["vad"])):
         extra += m["vad"]["size"]
+    here = state and _present(os.path.join(local.runtime(state), "voice-models", m["model"]["file"]), m["model"])
     return {"name": m["model"]["name"], "lang": m["model"]["lang"], "size": m["model"]["size"] + extra, "extra": extra,
-            "models": [row_view(r) for r in rows(lang, state)]}
+            "get": extra + (0 if here else m["model"]["size"]), "models": [row_view(r) for r in rows(lang, state)]}
 
 
 def _member(name, top):
@@ -279,14 +299,17 @@ def library_name(plat):
 
 
 def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, plat=None, cancelled=None, cfg=None,
-            model=None):
+            model=None, record=local.RECORD, stage=None):
     """Download, check and name in runtime/voice.json the model `model` of the hub language's rows (None — the
     recommended one); -> the record (local.installed). Refused (lang, model, platform, ffmpeg, space, unpack, check,
     cancelled — `cancelled()` said so before the record was written) or fetch.Failed (the network, a checksum). cfg —
     the hub's settings: without an ffmpeg (theirs, PATH, the hub's) it is downloaded first (ffmpeg_pin), and with none
     pinned for this platform nothing is downloaded. The record keeps naming the model in use
-    until the new one passes its check; the files no record names go after (prune)."""
-    from core import catalog, fetch, i18n
+    until the new one passes its check; the files no record names go after (prune). record — the record that names
+    the model: the dictation's, or voice control's own (modules/voice/control.py), which changes nothing of what the
+    dictation hears with. One download at a time (ALONE): the other waits and finds the files it shares in place.
+    stage(name) — told "check" when the files are there and the check begins."""
+    from core import i18n
     say = say or (lambda text: None)
     e, m = engine_pin(plat), model_pin(lang, model)
     if not m:
@@ -297,9 +320,39 @@ def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, 
         raise Refused(i18n.t("cli.setup.voice_no_platform"), "platform")
     ff = ffmpeg_pin(cfg)
     rt = local.runtime(state)
-    downloads = os.path.join(state, "downloads")
-    os.makedirs(downloads, exist_ok=True)
+    os.makedirs(os.path.join(state, "downloads"), exist_ok=True)
     os.makedirs(rt, exist_ok=True)
+    with _alone(rt, cancelled):
+        rec = _fetched(state, e, m, ff, say, progress, log, run)
+        (stage or (lambda name: None))("check")   # all is downloaded: the page says the check, not a number that stands
+        _named(state, rec, record, say, run, cancelled)
+        if record == local.RECORD:
+            drop_cloud(state)   # a local row chosen: the cloud row is no longer
+        _pruned(state)
+    return local.installed(state, record)
+
+
+@contextlib.contextmanager
+def _alone(rt, cancelled=None):
+    """One download at a time: the dictation's model and voice control's come to the same folder, the engine and the
+    detector to the same files. The one that waits hears its «Cancel» while it does."""
+    import platforms
+    with contextlib.ExitStack() as held:
+        while True:
+            try:
+                held.enter_context(platforms.current.exclusive(os.path.join(rt, ALONE), timeout=1))
+                break
+            except TimeoutError:
+                if cancelled and cancelled():
+                    raise Refused("cancelled", "cancelled") from None
+        yield   # (outside the try: a time-out of the download itself is its own, not a lock still held)
+
+
+def _wanted(state, e, m, ff=None):
+    """-> (the engine's two downloads — none when it is in place, all the files with them, those of them still to
+    download); Refused(space) — the disk has no room for these and ffmpeg (ff)."""
+    from core import fetch, i18n
+    rt, downloads = local.runtime(state), os.path.join(state, "downloads")
     ready = engine_ready(state, e["version"], e["platform"])   # in use by the model of now: not touched
     engine = [] if ready else [("lib", e["lib"], os.path.join(downloads, f"transcribe-native-{e['version']}.tar.gz")),
                                ("wrapper", e["wrapper"], os.path.join(downloads, f"transcribe_cpp-{e['version']}.whl"))]
@@ -307,11 +360,36 @@ def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, 
                       ("model", m["model"], os.path.join(rt, "voice-models", m["model"]["file"]))]
     pending = [(k, pin, dest) for k, pin, dest in files
                if not (_present(dest, pin) and fetch.sha256(dest) == pin["sha256"])]
-    total = sum(pin["size"] for _, pin, _ in pending)
-    need = total + (3 * (e["lib"]["size"] + e["wrapper"]["size"]) if engine else 0)   # the archive and what it unpacks to
+    need = sum(pin["size"] for _, pin, _ in pending)
+    need += 3 * (e["lib"]["size"] + e["wrapper"]["size"]) if engine else 0   # the archive and what it unpacks to
     need += 4 * ff["size"] if ff else 0   # ffmpeg's archives and what they unpack to (a static Mac build: about 4×)
     if need and shutil.disk_usage(rt).free < need * 1.1:
-        raise Refused(i18n.t("cli.setup.voice_no_space", gb=f"{need * 1.1 / 1e9:.1f}"), "space")
+        raise Refused(i18n.t("cli.setup.voice_no_space", gb=f"{need * 1.1 / 1e9:.1f}"), "space", need=int(need * 1.1))
+    return engine, files, pending
+
+
+def _download(pin, dest, progress, log, say):
+    """One file by its pin. A download that broke off without a byte having come is no connection (fetch.Failed
+    network), not a download that broke off: the page says the two differently."""
+    from core import fetch, i18n
+    part = dest + ".part"
+    had = os.path.getsize(part) if os.path.isfile(part) else 0
+    try:
+        fetch.download(pin["url"], dest, pin["sha256"], pin["size"], os.path.basename(dest),
+                       i18n.t("cli.setup.voice_again"), progress=progress, log=log, say=say)
+    except fetch.Failed as e:
+        if e.why == "broken" and (os.path.getsize(part) if os.path.isfile(part) else 0) <= had:
+            raise fetch.Failed("network", str(e)) from None
+        raise
+
+
+def _fetched(state, e, m, ff, say, progress, log, run):
+    """The files of the pins e (the engine), m (the model and the detector) and ff (ffmpeg, or None) downloaded, those
+    not in place yet, and the engine unpacked -> the record that names them."""
+    from core import i18n
+    rt = local.runtime(state)
+    engine, files, pending = _wanted(state, e, m, ff)
+    total = sum(pin["size"] for _, pin, _ in pending)
     done = ff["size"] if ff else 0   # one bar for all: ffmpeg first, then the engine and the model
     total += done
     if ff:   # first, and kept: voice without it recognizes nothing, and it is no part of a model to take back
@@ -324,29 +402,11 @@ def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, 
     say(i18n.t("cli.setup.voice_downloading", name=m["model"]["name"], mb=f"{(total - done) / 1e6:.0f}"))
     for _, pin, dest in pending:
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        fetch.download(pin["url"], dest, pin["sha256"], pin["size"], os.path.basename(dest),
-                       i18n.t("cli.setup.voice_again"),
-                       progress=(lambda d, t, off=done: progress and progress(off + d, total)), log=log, say=say)
+        _download(pin, dest, (lambda d, t, off=done: progress and progress(off + d, total)), log, say)
         done += pin["size"]
     final = os.path.join(rt, "voice", e["version"])
     if engine:
-        tmp = final + ".new"
-        shutil.rmtree(tmp, ignore_errors=True)
-        try:
-            unpack_native(engine[0][2], os.path.join(tmp, "native"))
-            unpack_wrapper(engine[1][2], os.path.join(tmp, "py"))
-            if not os.path.isfile(os.path.join(tmp, "native", library_name(e["platform"]))):
-                raise Refused(f"no {library_name(e['platform'])} in the archive", "unpack")
-            shutil.rmtree(final, ignore_errors=True)
-            os.replace(tmp, final)
-        except BaseException:
-            shutil.rmtree(tmp, ignore_errors=True)
-            raise
-        for _, _, path in engine:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+        _unpacked(engine, final, e["platform"])
     lib = os.path.join(final, "native", library_name(e["platform"]))
     vad_path, model_path = files[-2][2], files[-1][2]
     rec = {"engine": e["version"], "model": m["model"]["id"], "name": m["model"]["name"], "lang": m["model"]["lang"],
@@ -356,8 +416,36 @@ def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, 
                      "vad": {"path": os.path.relpath(vad_path, rt), "size": m["vad"]["size"]}}}
     if m["model"].get("language"):
         rec["language"] = m["model"]["language"]
-    record = os.path.join(rt, local.RECORD)
-    trial = record + ".check"
+    return rec
+
+
+def _unpacked(engine, final, plat):
+    """The engine's two downloads (the library's archive, the wrapper's wheel) unpacked into `final`, whole or not at
+    all; the downloads go after."""
+    tmp = final + ".new"
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        unpack_native(engine[0][2], os.path.join(tmp, "native"))
+        unpack_wrapper(engine[1][2], os.path.join(tmp, "py"))
+        if not os.path.isfile(os.path.join(tmp, "native", library_name(plat))):
+            raise Refused(f"no {library_name(plat)} in the archive", "unpack")
+        shutil.rmtree(final, ignore_errors=True)
+        os.replace(tmp, final)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    for _, _, path in engine:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def _named(state, rec, record, say, run, cancelled):
+    """The record `record` names what rec says, once the engine and the model have passed their check."""
+    from core import catalog, i18n
+    path = os.path.join(local.runtime(state), record)
+    trial = path + ".check"
     catalog.write_private(trial, rec)
     say(i18n.t("cli.setup.voice_checking"))
     try:
@@ -366,33 +454,59 @@ def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, 
             raise Refused(i18n.t("cli.setup.voice_no_load", output=why), "check" if kind == "engine_failed" else "check_later")
         if cancelled and cancelled():   # «Cancel» after the last block: the record stays as it was
             raise Refused("cancelled", "cancelled")
-        os.replace(trial, record)
+        os.replace(trial, path)
     finally:
         if os.path.exists(trial):
             os.remove(trial)
-    drop_cloud(state)   # a local row chosen: the cloud row is no longer
-    prune(state)
-    return local.installed(state)
+
+
+def records(state):
+    """The records that name files in use: the dictation's, and voice control's own while voice control is on
+    (modules/voice/control.py)."""
+    from modules.voice import control
+    return [r for r in (local.read_record(state), control.record(state)) if r]
+
+
+def _kept(recs):
+    """-> (the names of the model and detector files, the engine versions) the records name."""
+    files = set()
+    for rec in recs:
+        named = rec.get("files") if isinstance(rec.get("files"), dict) else {}
+        files |= {os.path.basename(str((named.get(k) or {}).get("path") or "")) for k in ("model", "vad")}
+    return files, {str(rec.get("engine")) for rec in recs}
 
 
 def prune(state, wait=PRUNE_WAIT):
-    """The model files and engine versions voice.json does not name go — the earlier model after a switch, a cancelled
+    """The model files and engine versions no record names go — the earlier model after a switch, a cancelled
     or failed download's file — under the recognition lock: a recording that began on the earlier model ends on it.
+    The records: voice.json and, while voice control is on, its own (records): each keeps its model from the other's
+    switch and turn-off, and one model for both is one file.
     -> the names removed; a recording that holds the lock longer than `wait` — nothing now (the next install prunes).
     A file that will not go (gone already — «Turn off» at the same moment, no permission) is left: the record is what
-    names the model in use, a leftover only takes room."""
+    names the model in use, a leftover only takes room. Not while a download goes on (ALONE): the files it has not
+    finished are named by no record yet, and its own end prunes."""
     import platforms
     rt = local.runtime(state)
     if not os.path.isdir(rt):
         return []
+    try:
+        with platforms.current.exclusive(os.path.join(rt, ALONE), timeout=0.2):
+            return _pruned(state, wait)
+    except (TimeoutError, OSError):
+        return []
+
+
+def _pruned(state, wait=PRUNE_WAIT):
+    """prune, for the one that holds ALONE."""
+    import platforms
+    rt = local.runtime(state)
     gone = []
     try:
         with platforms.current.exclusive(os.path.join(rt, local.LOCK), timeout=wait):
-            rec = local.read_record(state)
-            if rec is None:   # no record names anything: «Turn off» (remove) is what clears then, not this
+            recs = records(state)
+            if not recs:   # no record names anything: «Turn off» (remove) is what clears then, not this
                 return []
-            files = rec.get("files") if isinstance(rec.get("files"), dict) else {}
-            keep = {os.path.basename(str((files.get(k) or {}).get("path") or "")) for k in ("model", "vad")}
+            keep, engines = _kept(recs)
             for folder, name in _entries(os.path.join(rt, "voice-models")):
                 if name not in keep:
                     try:
@@ -401,7 +515,7 @@ def prune(state, wait=PRUNE_WAIT):
                     except OSError:
                         pass
             for folder, name in _entries(os.path.join(rt, "voice")):
-                if name != str(rec.get("engine")):
+                if name not in engines:
                     shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
                     gone.append(name)
     except (TimeoutError, OSError):
@@ -440,17 +554,45 @@ def _off_mark(state):
     return os.path.join(state, "setup", "voice.off")
 
 
-def mark_off(state):
-    """«Turn off» was pressed: a step that has not started yet (its .cancel would be dropped by its own start) or runs
-    sees it and ends cancelled. «Turn on» clears it before the step starts."""
-    os.makedirs(os.path.dirname(_off_mark(state)), exist_ok=True)
-    with open(_off_mark(state), "w", encoding="utf-8"):
-        pass
+def mark_off(state, keep=False):
+    """The voice is turned off. A plain one («Turn off and remove» of the command and of a page of before): a step that
+    has not started yet (its .cancel would be dropped by its own start) or runs sees it, ends cancelled and removes
+    everything (remove_asked). keep - the switch of the row: off for all that ask (transcribe.enabled), and what was
+    downloaded stays; no step removes anything by it, and it holds through the download of another model - that one
+    turns the voice on only when it has come whole (settle)."""
+    path = _off_mark(state)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if keep:
+        # in one move: a step that reads the mark while it is written must not see a plain one and remove everything
+        try:
+            with open(path + ".new", "w", encoding="utf-8") as f:
+                f.write("keep")
+            return os.replace(path + ".new", path)
+        except OSError:   # Windows, the mark open in a step at this moment: written in place
+            pass
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("keep" if keep else "")
 
 
-def clear_off(state):
-    """«Turn on» or a press on a model: neither an earlier «Turn off» nor an earlier «Cancel» holds the new step."""
-    for path in (_off_mark(state), _stop_mark(state)):
+def kept_off(state):
+    """Off by the switch, with its files kept."""
+    try:
+        with open(_off_mark(state), encoding="utf-8") as f:
+            return f.read().strip() == "keep"
+    except OSError:
+        return False
+
+
+def remove_asked(state):
+    """«Turn off and remove»: a step that runs stops and removes everything."""
+    return off_marked(state) and not kept_off(state)
+
+
+def clear_off(state, whole=False):
+    """«Turn on» or a press on a model: neither an earlier «Turn off and remove» nor an earlier «Cancel» holds the new
+    step. An off that keeps the files is not ended by a step's start - only by `whole`: the switch turned on again, or
+    the step that turned the voice on (settle)."""
+    for path in (*(() if kept_off(state) and not whole else (_off_mark(state),)), _stop_mark(state)):
         try:
             os.remove(path)
         except OSError:
@@ -477,9 +619,18 @@ def off_marked(state):
     return os.path.exists(_off_mark(state))
 
 
+def settle(state, done):
+    """A step of the voice has ended. done - it turned the voice on: an off kept through its download (a model
+    installed from a voice that was off) is over. Cancelled or failed - the voice is as it was, off included."""
+    if done:
+        clear_off(state, whole=True)
+
+
 def remove(state):
     """Voice off: the record first (from that moment nothing uses the files), then the files, the engine's downloads
-    included. -> True when anything was there."""
+    included. -> True when anything was there. What voice control's own record names stays while voice control is on
+    (records). While another download goes on (voice control's: ALONE is held) the folders are left to it — its end
+    prunes what no record names."""
     rt = local.runtime(state)
     had = False
     for path in (os.path.join(rt, local.RECORD), os.path.join(rt, local.RECORD + ".check"),
@@ -487,10 +638,36 @@ def remove(state):
         if os.path.exists(path):
             os.remove(path)
             had = True
-    for d in ("voice", "voice-models"):
-        if os.path.isdir(os.path.join(rt, d)):
-            shutil.rmtree(os.path.join(rt, d), ignore_errors=True)
-            had = True
+    return clear(state) or had
+
+
+def clear(state):
+    """The files no record names go, all of them when no record is left (a download given up before its record was
+    written). -> True when anything was there; nothing while another download goes on (ALONE)."""
+    import platforms
+    try:
+        with platforms.current.exclusive(os.path.join(local.runtime(state), ALONE), timeout=0.2):
+            return _cleared(state)
+    except (TimeoutError, OSError):   # (no runtime folder: nothing was ever downloaded)
+        return False
+
+
+def _cleared(state):
+    """The files of remove: all of them, or those no record names any more. -> True when anything was there."""
+    rt = local.runtime(state)
+    had = False
+    if records(state):
+        had = bool(_pruned(state, wait=REMOVE_WAIT))
+    else:
+        from modules.voice import control
+        for d in ("voice", "voice-models"):
+            if os.path.isdir(os.path.join(rt, d)):
+                shutil.rmtree(os.path.join(rt, d), ignore_errors=True)
+                had = True
+        try:   # voice control's record of before, turned off since: its files went with the rest
+            os.remove(os.path.join(rt, control.RECORD))
+        except OSError:
+            pass
     downloads = os.path.join(state, "downloads")
     for name in os.listdir(downloads) if os.path.isdir(downloads) else ():
         if re.match(r"transcribe(-native|_cpp)-", name):
@@ -503,12 +680,24 @@ def status(state, lang, plat=None, cfg=None):
     """For the page and `hub setup`: {on, model, name, lang, engine, hears, models…} when installed — hears: the model
     knows the hub's language of now (the hub's language may have changed since) — else {on: false, offer…}. The cloud
     row chosen: model chatgpt and cloud — its words for the page (modules/voice/chatgpt.summary)."""
+    out = _status(state, lang, offer(lang, plat, cfg, state))
+    for m in out.get("models") or []:   # the model's file is on the hub: choosing it downloads nothing
+        m["here"] = bool(m.get("file")) and os.path.isfile(os.path.join(local.runtime(state), "voice-models", m["file"]))
+    out["disk"] = on_disk(state)
+    out["keeps"] = True   # this server turns the voice off with its files kept ({on: false, keep: true}); one of before removed them
+    if out["on"] and off_marked(state):   # turned off with its files kept: what would be switched back on, and `off`
+        out.update(on=False, off=True)
+    return out
+
+
+def _status(state, lang, out):
     rec = local.installed(state)
-    out = offer(lang, plat, cfg, state)
     if cloud_on(state) and not out.get("why"):
         from modules.voice import chatgpt
+        got = chatgpt.last(state) if hasattr(chatgpt, "last") else None   # the last refusal by its code, for the page's own words
         return {**out, "on": True, "model": CLOUD, "name": "ChatGPT", "lang": base(lang), "hears": True,
-                "cloud": chatgpt.summary(state, rec.get("name") if rec else None)}
+                "cloud": {**chatgpt.summary(state, rec.get("name") if rec else None),
+                          **({"why": got.get("why"), "by": got.get("by")} if isinstance(got, dict) else {})}}
     raw = None if rec else local.read_record(state)
     missing = raw is not None   # a record whose files are gone: recordings are routed to it (transcribe.enabled)
     if missing:
@@ -520,3 +709,22 @@ def status(state, lang, plat=None, cfg=None):
     return {**out, "on": True, "model": rec.get("model"),
             "name": rec.get("name"), "lang": rec.get("lang"), "engine": rec.get("engine"), "hears": hears,
             **({"missing": True} if missing else {})}
+
+
+def on_disk(state):
+    """{count, size}: the models «Remove» would free - those of the dictation, without the one voice control's own
+    record keeps (modules/voice/control.py) and without the detector."""
+    from modules.voice import control
+    keep, _ = _kept([r for r in (control.record(state),) if r])
+    detectors = {str((_catalog().get("vad") or {}).get("file"))}
+    for rec in (local.read_record(state), local.read_record(state, control.RECORD)):
+        named = rec.get("files") if rec and isinstance(rec.get("files"), dict) else {}
+        detectors.add(os.path.basename(str((named.get("vad") or {}).get("path") or "")))
+    count = size = 0
+    for folder, name in _entries(os.path.join(local.runtime(state), "voice-models")):
+        if name.endswith(".gguf") and name not in keep and name not in detectors:
+            try:
+                count, size = count + 1, size + os.path.getsize(os.path.join(folder, name))
+            except OSError:   # gone between the listing and this look: a switch's prune in another process
+                pass
+    return {"count": count, "size": size}

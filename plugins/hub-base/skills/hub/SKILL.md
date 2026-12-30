@@ -52,7 +52,7 @@ hub show <session> | mN | qN | dN | --grep "<topic>" [--full]   # what a session
 hub session interrupt <name>                    # (owner, hub, the one who raised it) abort the current turn, like Esc; an executor to stop at once — `hub session stop`
 hub run --until 6h '<command>'                  # work over 2 h, past a hub restart or on Codex over ~5 min (eval, build): the result comes as a message; not a server
 hub wait "<who, where to look>" [--for 2h]      # a person's or outside answer: checks in 10 min and at the end; there is no --every
-hub schedule add --at "YYYY-MM-DD HH:MM" --prompt "<what>"   # to yourself at a time (the owner's zone); a reminder or a job no command can check: --every 2h | --cron "0 9 * * 1-5"
+hub schedule add --at "YYYY-MM-DD HH:MM" --prompt "<what>"   # to yourself at a time (the owner's zone); a reminder or a job no command can check: --every 2h | --cron "0 9 * * 1-5"; one job whole — `hub schedule show <id>`, not the list
 hub schedule add --every 1m --check "<cmd>" …   # any polling job (MR comments, deploy, mail) — always with --check when a command can tell what is new (write the script): 0 — no wake (cheap), 3 — wake with its output; --check/--command run in cmd.exe on Windows (not bash), /bin/sh elsewhere — complex logic in a script, full path
 hub close-ready "done: … / open — none / passed: …"   # all done — hand over and fall asleep
 hub shot <url> --widths 390,1440 --out x.png | hub shot --steps s.json   # a screenshot; after clicks — only --steps, the file {"steps": [{"goto": url}, {"click": "<selector>"}, {"shot": "name"}]}

@@ -11,9 +11,10 @@ import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
 import { group, row, band, rowButton } from "./setrows.js";
 import { codexBlock } from "./codex.js";
-import { accountsSection, probeSig } from "./accounts.js";
+import { accountsSection } from "./accounts.js";
 import { confirmDlg } from "./dialogs.js";
 import { criticSection, refreshCritic } from "./critic.js";
+import { box, given, live, on } from "./parts.js";
 
 export const engineRows = () => (Array.isArray(S.snap?.engines) ? S.snap.engines : []);
 const rowOf = (id) => engineRows().find((e) => e.id === id);
@@ -104,6 +105,7 @@ async function act(body, done) {
   if (!r.error && r.data?.restart) note.textContent = t("web.engines.restart");
   ask = null;
   drop();
+  return !r.error;
 }
 
 // what the snapshot and /api/engines say of one engine's program, in one line: found, version, sessions (its sign-in and
@@ -174,15 +176,13 @@ function codeForm() {
   inp.placeholder = t("web.setup.login_code");
   inp.setAttribute("aria-label", t("web.setup.login_code"));
   inp.value = draft;
-  inp.addEventListener("input", () => { draft = inp.value; });
+  on(inp, "input", "code", (n) => { draft = n.value; });
   const go = el("button", "btn small", t("web.setup.send"));
   go.disabled = giving;
   inp.disabled = giving;
-  f.addEventListener("submit", (ev) => {
+  on(f, "submit", "code", (n, ev) => {
     ev.preventDefault();
-    if (giving || !inp.value.trim()) return;   // one sending at a time: a second Enter sends nothing
-    inp.blur();   // the section redraws with the step's answer (checking, a wrong code), not under the person's caret
-    giveCode(inp.value.trim());
+    if (!giving && draft.trim()) giveCode(draft.trim());   // one sending at a time: a second Enter sends nothing
   });
   f.append(inp, go);
   return f;
@@ -227,21 +227,21 @@ function claudeSignIn(d) {
 
 function onSwitch(e, box) {
   if (box.checked) return act({ do: "allow", engine: e.id });
-  if (e.sessions > 0) { ask = e.id; render(); return; }   // its sessions: sleep, or move them all — the owner's choice
+  if (e.sessions > 0) { box.checked = true; ask = e.id; render(); return; }   // its sessions: sleep, or move them all — the owner's choice
   return act({ do: "deny", engine: e.id });
 }
 
 function engineRow(e, d) {
-  const box = el("input", "switch");
-  box.type = "checkbox";
-  const on = wanted(e), pending = on !== !!e.allowed;
-  box.checked = on;
-  box.disabled = !!e.default;   // the main engine is not turned off: another one becomes the main first
+  const sw = el("input", "switch");
+  sw.type = "checkbox";
+  const allowed = wanted(e), pending = allowed !== !!e.allowed;
+  sw.checked = allowed;
+  sw.disabled = !!e.default;   // the main engine is not turned off: another one becomes the main first
   // the switch's name is the engine; its checked state says on or off, the tooltip says it in words
-  box.setAttribute("aria-label", e.label);
-  box.title = e.default ? t("web.engines.main_cannot_off") : on ? t("web.engines.on_aria", { engine: e.label })
+  sw.setAttribute("aria-label", e.label);
+  sw.title = e.default ? t("web.engines.main_cannot_off") : allowed ? t("web.engines.on_aria", { engine: e.label })
     : t("web.engines.turn_on", { engine: e.label });
-  box.addEventListener("change", () => onSwitch(e, box));
+  on(sw, "change", "engine " + e.id, (n) => onSwitch(e, n));
   const acts = [];
   const prog = d?.program;
   if (e.id === "codex" && prog) {
@@ -257,7 +257,7 @@ function engineRow(e, d) {
   }
   const label = el("span", "sp-lb eng-name");
   label.append(e.label, ...(e.default ? [el("span", "eng-main", t("web.engines.is_main"))] : []));
-  const r = row({ label, hint: pending ? t(on ? "web.engines.turning_on" : "web.engines.turning_off") : facts(e, d), actions: [...acts, box], cls: "eng-row" });
+  const r = row({ label, hint: pending ? t(allowed ? "web.engines.turning_on" : "web.engines.turning_off") : facts(e, d), actions: [...acts, sw], cls: "eng-row" });
   r.dataset.engine = e.id;
   // where the conversations go: under Codex's facts, in its own row
   if (e.id === "codex") r.querySelector(".sp-l").append(el("span", "sp-h eng-data", t("web.engines.openai_note")));
@@ -284,9 +284,9 @@ function mainRow() {
     o.selected = !!e.default;
     pick.append(o);
   }
-  pick.addEventListener("change", () => {
-    const to = pick.value, label = engineLabel(to);
-    pick.value = mainEngine();   // until the owner confirms
+  on(pick, "change", "main", (n) => {
+    const to = n.value, label = engineLabel(to);
+    n.value = mainEngine();   // until the owner confirms
     confirmDlg(t("web.engines.main_confirm_title", { engine: label }), t("web.engines.main_confirm", { engine: label }),
       t("web.engines.main_ok"), () => act({ do: "main", engine: to }), "");
   });
@@ -306,6 +306,7 @@ async function setSource(e, value) {
   note.textContent = r.error || "";
   delete srcWant[e.id];
   drop();
+  return !r.error;
 }
 
 function sourceRow(e, d) {
@@ -319,7 +320,7 @@ function sourceRow(e, d) {
     o.selected = (srcWant[e.id] || src.setting) === v;
     pick.append(o);
   }
-  pick.addEventListener("change", () => setSource(e, pick.value));
+  on(pick, "change", "source " + e.id, (n) => setSource(e, n.value));
   const hint = el("span", "sp-h eng-source-h");
   hint.append(src.version || t("web.engines.found"));   // the version that runs, nothing around it
   if (src.path) hint.title = src.path;
@@ -365,35 +366,17 @@ function engineBlock(e, d) {
 // one node kept across the section's redraws — its own refresh redraws it when its data change
 let criticBox = null;
 
-export function enginesSection() {
-  const wrap = el("div", "settings-groups engines");
-  criticBox = criticSection();
-  refreshEngines(wrap);
-  return wrap;
-}
-
 // the snapshot redraws the section (the pools' rows and limits with it); the programs and sign-ins are asked again every
-// 30 s, every 3 s while an install or a sign-in goes on. A field in it keeps its focus: no redraw under it
-export function refreshEngines(wrap) {
-  if (criticBox) refreshCritic(criticBox);
+// 30 s, every 3 s while an install or a sign-in goes on
+export function engineParts() {
+  refreshCritic(criticBox ||= criticSection());
   for (const [id, w] of Object.entries(want)) if (!!rowOf(id)?.allowed === w.on || Date.now() - w.ts > WANT_MAX) delete want[id];
   const busy = (detail?.engines || []).some((d) => d.program?.state === "running" || d.sign_in?.job?.state === "running");
   if (Date.now() - loadedAt > (busy ? 3000 : 30000)) load();
-  const by = new Map((detail?.engines || []).map((d) => [d.id, d]));
-  const focus = document.activeElement && wrap.contains(document.activeElement) ? document.activeElement : null;
-  if (["SELECT", "INPUT"].includes(focus?.tagName) && focus.type !== "checkbox") return;
-  // drawn anew only when what it shows changed (a minute passes for the times in it): a switch or a button keeps the
-  // keyboard's focus, and a press is not lost to a snapshot between its down and up
-  const sig = JSON.stringify([engineRows(), detail, ask, want, S.snap?.accounts, S.snap?.account, S.snap?.codex, giving, starting,
-    probeSig(), Math.floor(Date.now() / 60000)]);
-  if (wrap.dataset.sig === sig) return;
-  wrap.dataset.sig = sig;
+  const by = (id) => (detail?.engines || []).find((d) => d.id === id);
   // an engine: its row (with the band of turning it off), and under it what it signs in with
-  const unit = (e) => {
-    const u = el("div", "eng-unit");
-    u.dataset.engine = e.id;
-    u.append(...[group(null, engineRow(e, by.get(e.id)), { cls: "eng-sec" }), engineBlock(e, by.get(e.id))].filter(Boolean));
-    return u;
-  };
-  wrap.replaceChildren(group(null, [mainRow()]), ...engineRows().map(unit), note, ...(criticBox ? [criticBox] : []));
+  const unit = ({ id }) => box("unit " + id, "div", "eng-unit", [live("row", () => group(null, engineRow(rowOf(id), by(id)), { cls: "eng-sec" })),
+    live("block", () => engineBlock(rowOf(id), by(id)))], { engine: id });
+  return [box("engines", "div", "settings-groups engines", [live("main", () => group(null, [mainRow()])), ...engineRows().map(unit), given("note", [note]),
+    given("critic", [criticBox])])];
 }

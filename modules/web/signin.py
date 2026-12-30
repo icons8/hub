@@ -7,6 +7,7 @@ import json
 from urllib.parse import parse_qs
 
 from core import pagepass
+from modules.connect import signedin
 from modules.web import signlook
 
 FORM_MAX = 4096   # the body of the form: the password is at most pagepass.MAX_LEN characters
@@ -24,35 +25,40 @@ def secure(web, h):
     return bool(got) and got.get("provider") == "cloudflare"
 
 
-def page(web, h, code=200, said=None):
-    """The form (state "password"), or what to do in the terminal (states "key" and "broken")."""
-    st = pagepass.state()
+def title_of(config, name, t):
+    """The hub's title on its sign-in form: two hubs on one machine are told apart."""
     try:
-        cfg = web.config() or {}
+        cfg = config() or {}
     except (OSError, ValueError):
         cfg = {}
-    title = str(cfg.get("title") or web.instance_name() or h.t("web.hub.default_title"))[:100]
+    return str(cfg.get("title") or name or t("web.hub.default_title"))[:100]
+
+
+def document(title, agent, lang, t, said=None, action=' action="/signin"'):
+    """The form (state "password"), or what to do in the terminal (states "key" and "broken"): the page's bytes, for the
+    hub's page and for "Files" (modules/files/signin.py, whose form posts to the address it stands on: action="")."""
+    st = pagepass.state()
     cmd = _command()
     lines = []
     if st == "key":
         from core import pagekey
         # the old key's file damaged: its link cannot help, only the terminal
-        lines = [h.t("web.pass.key_moved", cmd=cmd) if pagekey.read() else h.t("web.pass.broken", cmd=cmd)]
+        lines = [t("web.pass.key_moved", cmd=cmd) if pagekey.read() else t("web.pass.broken", cmd=cmd)]
     elif st == "broken":
-        lines = [h.t("web.pass.broken", cmd=cmd)]
+        lines = [t("web.pass.broken", cmd=cmd)]
     form = ""
     if st == "password":
         warn = f'<p class="warn" role="alert">{html.escape(said)}</p>' if said else ""
-        form = (f'{warn}<form method="post" action="/signin"><label for="p">{html.escape(h.t("web.pass.field"))}</label>'
+        form = (f'{warn}<form method="post"{action}><label for="p">{html.escape(t("web.pass.field"))}</label>'
                 '<input id="p" name="password" type="password" autocomplete="current-password" autofocus required '
-                f'maxlength="{pagepass.MAX_LEN}"><button type="submit">{html.escape(h.t("web.pass.sign_in"))}</button>'
-                f'</form><p class="hint">{html.escape(h.t("web.pass.not_os"))}</p>'
-                f'<p class="hint">{html.escape(h.t("web.pass.forgot", cmd=cmd))}</p>')
+                f'maxlength="{pagepass.MAX_LEN}"><button type="submit">{html.escape(t("web.pass.sign_in"))}</button>'
+                f'</form><p class="hint">{html.escape(t("web.pass.not_os"))}</p>'
+                f'<p class="hint">{html.escape(t("web.pass.forgot", cmd=cmd))}</p>')
     body = "".join(f"<p>{html.escape(x)}</p>" for x in lines)
     # the page's state for the phone app (mobile/PAGE-CONTRACT.md): the form to fill in, or a page with nothing to wait for
     state = "signin" if form else "ok"
-    classes, cover, meta, top = signlook.head(title, h.headers.get("User-Agent"), h.t)
-    doc = (f'<!doctype html><html lang="{html.escape(h.lang())}" class="{classes}" data-hub-state="{state}">'
+    classes, cover, meta, top = signlook.head(title, agent, t)
+    return (f'<!doctype html><html lang="{html.escape(lang)}" class="{classes}" data-hub-state="{state}">'
            f'<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1{cover}">{meta}'
            '<meta name="referrer" content="no-referrer">'
            f"<title>{html.escape(title)}</title><style>"
@@ -65,6 +71,10 @@ def page(web, h, code=200, said=None):
            ".hint{opacity:.7;font-size:.9em}.warn{color:#c33}@media(prefers-color-scheme:dark){.warn{color:#ff6b6b}}"
            f"{signlook.STYLE}</style><script>{signlook.SCRIPT}</script></head>"
            f"<body>{top}{body}{form}</body></html>").encode()
+
+
+def page(web, h, code=200, said=None):
+    doc = document(title_of(web.config, web.instance_name(), h.t), h.headers.get("User-Agent"), h.lang(), h.t, said)
     h.send_response(code)
     h.send_header("Content-Type", "text/html; charset=utf-8")
     h.send_header("Content-Length", str(len(doc)))
@@ -74,26 +84,43 @@ def page(web, h, code=200, said=None):
     h.wfile.write(doc)
 
 
-def post(web, h):
-    """POST /signin password=…: right — the cookie and a redirect to the page; wrong — the form again with how many
-    minutes are left when it is locked. The body is never logged."""
+def typed(h):
+    """The password of the form's body; None — a body this form cannot send (too large), left unread."""
     try:
         length = int(h.headers.get("Content-Length") or 0)
     except ValueError:
         length = -1
     if not 0 <= length <= FORM_MAX:
         h.close_connection = True
-        return page(web, h, 413)
+        return None
     raw = h.rfile.read(length).decode("utf-8", "replace")
     got = parse_qs(raw, keep_blank_values=True).get("password") or [""]
-    password = got[0] if len(got) == 1 else ""
+    return got[0] if len(got) == 1 else ""
+
+
+def admitted(web, h, let_in):
+    """The page's gate, passed through: a paired phone let in by its sign-in is noted for "Files" — the two are two hosts
+    for it, each with cookies of its own (modules/connect/signedin.py)."""
+    if let_in:
+        signedin.note(web.state_dir, h)
+    return let_in
+
+
+def post(web, h):
+    """POST /signin password=…: right — the cookie and a redirect to the page; wrong — the form again with how many
+    minutes are left when it is locked. The body is never logged."""
+    password = typed(h)
+    if password is None:
+        return page(web, h, 413)
     verdict, wait = pagepass.attempt(password)
     if verdict == "ok":
+        cookie = pagepass.set_cookie(pagepass.read(), secure=secure(web, h))
+        signedin.note(web.state_dir, h, header=cookie.split(";")[0], typed=True)
         h.send_response(303)
         h.send_header("Location", "/")
         h.send_header("Cache-Control", "no-store")
         h.send_header("Content-Length", "0")
-        h.send_header("Set-Cookie", pagepass.set_cookie(pagepass.read(), secure=secure(web, h)))
+        h.send_header("Set-Cookie", cookie)
         return h.end_headers()
     if verdict == "none":   # no password (any more): the page itself
         h.send_response(303)
@@ -105,7 +132,13 @@ def post(web, h):
 
 
 def signout(web, h):
-    """POST /api/signout: this browser's cookie is gone (a copy taken elsewhere lives until a password change)."""
+    """POST /api/signout: this browser's cookie is gone (a copy taken elsewhere lives until a password change); a paired
+    phone's "Files" close with it."""
+    try:
+        signedin.forget(web.state_dir, h)
+    except (OSError, ValueError) as e:   # nothing is signed out then: the cookie stays, for one more press
+        print(f"connect: the phone's sign-out was not written: {e!r}", flush=True)
+        return h.send(503, json.dumps({"error": h.t("files.not_saved")}, ensure_ascii=False))
     data = json.dumps({"ok": True}).encode()
     h.send_response(200)
     h.send_header("Content-Type", "application/json; charset=utf-8")

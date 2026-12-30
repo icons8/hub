@@ -99,8 +99,9 @@ class ServerPick(P.PhoneExits):
         got = self.pick({"eval": "srv.drop = true, 0"}, CHOOSE, {"until": "!!document.querySelector('.phone-server .warn')", "ms": 4000},
                         {"eval": f"[{LIST}.value, {LIST}.disabled, document.querySelector('.phone-server .warn')?.textContent.length > 0,"
                                  " document.querySelector('.phone-server .warn')?.getAttribute('role')]"},
-                        *LOOK, {"sleep": 150}, {"eval": "[document.querySelector('.phone-server .warn')?.getAttribute('role')]"})
-        self.assertEqual(got, [["s1", False, True, "alert"], [None]])   # read out once
+                        {"eval": "window.warn = document.querySelector('.phone-server .warn'), 0"},
+                        *LOOK, {"sleep": 150}, {"eval": "[warn.isConnected && warn === document.querySelector('.phone-server .warn')]"})
+        self.assertEqual([x for x in got if x], [["s1", False, True, "alert"], [True]])   # read out once: a look that brings nothing new leaves the very node
 
 
 def load_tests(loader, standard, pattern):

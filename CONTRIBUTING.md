@@ -106,6 +106,10 @@ saves a round of review.
   into a function or a module of its own, then `python3 tools/code_size.py --update` to lower the record. The record is
   never raised, so a growth is split, not written down; the test is red too when the record is left more than 20 lines
   above the code (lower it with `--update`).
+- **Colors.** A red `tests/test_page_colors.py` names a color the page's CSS or JS writes by value (`#e5484d`, `white`,
+  `light-dark(#fff, #111)`): read a token of `modules/web/static/css/tokens.css` instead, or add one there. The colors the
+  page has today are recorded in `tools/page_colors.json`; after you remove or move one, `python3 tools/page_colors.py
+  --update` rewrites the record.
 - **Tests that prove it.** A test fails on the old code because of the behavior, not because of a renamed function. Data
   shapes come from the real program or journal, not made up. Tests follow the portability rules below.
 - **Nothing personal.** No names, company, your projects, quotes or examples from your own work in code, comments, tests

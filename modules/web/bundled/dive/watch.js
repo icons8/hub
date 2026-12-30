@@ -83,12 +83,14 @@ export function createWatch({ sessions, messages = () => ({}), shown, open, land
     settle();
   }
   return {
-    // the words have gone to this session, under the page's number `key`: it is to come onto the screen, its feed at their message
-    passed(name, key = "") {
+    // the words have gone to this session, under the page's number `key`: it is to come onto the screen, its feed at their message.
+    // stay - the person has asked for another place since: it does not, and the plate tells of the answer
+    passed(name, key = "", stay = false) {
       const s = of(name);
       if (!s) return;
       waits.push({ name, key, msg: "", reply: s.owner_reply || 0, read: false, from: 0, unread: false });
       cards.set(name, new Set([...(cards.get(name) || []), ...asked(s).map((p) => p.request_id)]));
+      if (stay) { want = null; hand = now(); return; }
       want = { name, at: now() };
       settle();
     },

@@ -10,8 +10,8 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
+from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, calmlist, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
+                  keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
@@ -20,7 +20,7 @@ from core.guards import checker
 from core.machines import (CLOSING, COMMAND_CONFIRM_SECONDS, CONFIRM_SECONDS, DELEGATION, ENDED, FACTS, GAVE_UP,
                            HUB_MAX_DELAY, LIVE, MAX_ATTEMPTS, MAX_RESTARTS, MESSAGE, OWNER, SESSION, SLEEP, decide,
                            refusal, step)
-from core import cutturn, taskcarry
+from core import cutturn, startwaits, taskcarry, trouble
 from core.tools import Rejected
 
 ABS_PATH = re.compile(r"^(?:[/\\]|[A-Za-z]:[/\\])")
@@ -200,8 +200,7 @@ def reduce(state, event, known=None):
         actions += [{"do": "task_note", "session": None, **n} for n in new.pop("_notes", [])]
         # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
         actions += [{"session": None, **fact} for fact in new.pop("_facts", [])]
-        questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
-        errands.follow(new, event)   # what it means for the errands of the voice (core/errands.py)
+        followers.follow(new, event)   # cards that left their session, the errands of the voice, the matters of the first run
         pumped = sessionrows.pumped(new, PUMPED)   # one pass over the sessions on every event for both
         _closing_after_turn(new, event, actions, pumped)
         _pump(new, event, actions, pumped)
@@ -534,6 +533,15 @@ def _apply(st, ev, actions):
 
 
 APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's commands and its check (core/errands.py)
+APPLY.on(prefix="resume.")(resume.apply)   # "Continue where you left off" of the first run (core/resume.py)
+
+
+@APPLY.on("in_feed.dropped")
+def _in_feed_dropped(st, ev, kind, data, actions, ctx):
+    """The person takes back a task whose session has not come up yet (core/infeed.py)."""
+    if kind == "in_feed.dropped":
+        return infeed.dropped(st, ev, data, _session_event, actions)
+    return NEXT
 
 
 @APPLY.on("timer.fired", "session.interrupt_requested", "host.error", prefix="critic.")
@@ -983,8 +991,8 @@ def _cards(st, ev, kind, data, actions, ctx):
         return
     if kind == "ask.expired":
         return _ask_expired(st, ev, data)
-    if kind == "owner.invited":
-        return _owner_invited(st, ev, data)
+    if kind == "owner.invited":   # an earlier core's
+        return firstrun.invited(st, ev, data, _hub(st), new_message, first_word)
     if kind == "owner.came":
         return _owner_came(st, ev, data)
     if kind == "question.withdrawn":
@@ -1189,7 +1197,7 @@ def _decisions_and_deputies(st, ev, kind, data, actions, ctx):
 def _timers(st, ev, kind, data, actions, ctx):
     """The rest of the timers: a delegation's, the hub's, a network cut's, the turns hold's."""
     if kind == "timer.fired" and str(ev.get("entity", "")).startswith("d"):
-        return delegations.timeout(st, ev, ctx)
+        return infeed.timeout(st, ev, ctx)
     if kind == "timer.fired" and str(ev.get("entity", "")).startswith("h:"):
         return _handoff_timer(st, ev, ctx)
     if kind == "timer.fired" and str(ev.get("entity", "")).startswith(NET_TIMER):
@@ -1264,6 +1272,14 @@ def _delegations(st, ev, kind, data, actions, ctx):
         seen = st["owner"].setdefault("seen", {})
         seen[ev["entity"]] = max(seen.get(ev["entity"], 0), int(data.get("seq") or 0))
         return
+    return NEXT
+
+
+@APPLY.on("turn.result")
+def _account_refused(st, ev, kind, data, actions, ctx):
+    """Before _turn_result takes the task off the session."""
+    if kind == "turn.result":
+        trouble.on_result(st, st["sessions"].get(ev.get("entity")), ev)
     return NEXT
 
 
@@ -1494,7 +1510,7 @@ def _turn_result(st, ev, kind, data, actions, ctx):
             # a model's answer, not a command's, nor the session's housekeeping on the core's notes (lessons): those
             # leave its last real answer, as for owner_out. A turn on the away card counts: it names the card it left open
             _tail_named(st, sess, shown_text(data.get("text")), ev["ts"])
-        ownturns.over(sess)
+        firstrun.on_result(st, sess, ev)   # and ownturns.over
         if sess and sess["state"] in ("busy", "dialog"):
             _session_event(st, {**ev, "type": "_turn_ended"}, {}, actions)
         return
@@ -1811,10 +1827,9 @@ def _tools_browser_secrets(st, ev, kind, data, actions, ctx):
     return NEXT
 
 
-@APPLY.on("session.background", "session.background_output", "owner.notify", "owner.notify_resolved",
-          "core.claude_missing", "core.login_missing")
+@APPLY.on("session.background", "session.background_output", "owner.notify", "owner.notify_resolved")
 def _background_and_notices(st, ev, kind, data, actions, ctx):
-    """A session's background work; the owner's notices; Claude Code or its sign-in missing."""
+    """A session's background work; the owner's notices."""
     if kind == "session.background":
         # the host saw a background command or agent start: the session is free but waits for them (as in CC, 30.09)
         sess = st["sessions"].get(ev.get("entity"))
@@ -1891,23 +1906,14 @@ def _background_and_notices(st, ev, kind, data, actions, ctx):
     if kind == "owner.notify_resolved":   # the notice's cause is gone: a module, a schedule, the hub or the owner clears it
         owner.resolved(st, ev, data)
         return
-    if kind == "core.claude_missing":   # hubd: no Claude Code program — spawns wait for it (daemon.wait_claude); null — it is there
-        path = data.get("path")
-        if path is None:
-            st.pop("claude_missing", None)
-        elif isinstance(path, str) and path:
-            st["claude_missing"] = {"path": path[:500], "since": (st.get("claude_missing") or {}).get("since", ev["ts"])}
-        else:
-            raise Rejected(T("core.reducer.claude_missing_path", "path is a string or null"))
-        return
-    if kind == "core.login_missing":   # hubd: Claude Code has no sign-in — spawns wait for it (daemon.wait_login); false — it has
-        if not isinstance(data.get("missing"), bool):
-            raise Rejected(T("core.reducer.login_missing_flag", "missing is true or false"))
-        if data["missing"]:
-            st["login_missing"] = {"since": (st.get("login_missing") or {}).get("since", ev["ts"])}
-        else:
-            st.pop("login_missing", None)
-        return
+    return NEXT
+
+
+@APPLY.on("core.claude_missing", "core.login_missing", trouble.SIGNED_IN)
+def _start_waits(st, ev, kind, data, actions, ctx):
+    """Claude Code or its sign-in missing; a sign-in that went through."""
+    if kind in ("core.claude_missing", "core.login_missing", trouble.SIGNED_IN):
+        return startwaits.fold(st, ev, kind, data)
     return NEXT
 
 
@@ -2190,7 +2196,7 @@ def _accounts_and_engines(st, ev, kind, data, actions, ctx):
         return
     if kind in ("codex.host", "codex.login", "codex.logout", "codex.auth_lost", "codex.limit_reset", "codex.spent") \
             + CODEX_ACCOUNT_KINDS:
-        return _codex(st, ev, data, ctx)   # the hub's Codex sign-in and limit
+        return trouble.after(st, ev, _codex(st, ev, data, ctx))   # the hub's Codex sign-in and limit
     if kind == "account.token":   # a pool account's token fingerprint (daemon): a change means a new generation
         return _account_token(st, ev, data)
     if kind == "account.no_token":   # the active command account's command gave no token / a token came (daemon)
@@ -2273,6 +2279,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         st["started"], st["started_seq"] = ev["ts"], ev["seq"]   # uptime in "About" and core/restart.behind
         taskabout.started(st, data.get("task_about"))
         queuebatch.started(st, data)   # the hub's queue in batches
+        firstrun.started(st, data)     # a hub with nothing in it is new (before ui_lang_default below: nothing reads it here)
         if "ui_lang_default" not in st:
             # the interface language with no setting (core/i18n.py human): a hub whose history began before languages
             # stays Russian; a start without the i18n mark is a previous core, with the mark and no history a new hub
@@ -2294,7 +2301,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993); a command job's failure told
         # (core/schedran.py); a letter of another hub given to its reader before its files came is not given again at its
         # release (core/busfilesfold.py: the messages an earlier core made twice stay in its journal)
-        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK, spoken.WORD, errands.MARK):
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK, spoken.WORD, errands.MARK, resume.MARK):
             if data.get(mark):
                 st[mark] = True
             else:
@@ -2785,7 +2792,7 @@ def _model_set(st, ev, data, actions, name, kind, ts, sess, current):
         if level is not None:
             _effort_to(sess, str(level))
         _engine_follows(st, sess)
-        _engine_switched(st, ev, sess, was)
+        trouble.moved(st, ev, _engine_switched(st, ev, sess, was))
         _respawn(sess)
         _engine_back(st, sess, ev["ts"])   # asleep on an engine turned off, moved to one the hub has: comes up
         return
@@ -3235,8 +3242,8 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
                 sess.update(mode=raiser.get("mode"), project=raiser.get("project") or "all",
                             tools=[t for t in raiser.get("tools") or [] if t not in drop or t in named],
                             icon=raiser.get("icon"))
-                if raiser.get("own_icon"):   # its own icon is copied by value at birth: a later change on the raiser does not affect it
-                    sess["own_icon"] = raiser["own_icon"]
+                if firstrun.face(st, raiser, name):   # its raiser's own icon, by value at birth: a later change on the raiser does
+                    sess["own_icon"] = firstrun.face(st, raiser, name)   # not affect it; the hub's one on a new hub - a face of its own
                 if raiser.get("role") == "agent":
                     sess["profile"] = raiser.get("profile") or raiser["session_id"]
             run = (st.get("runs") or {}).pop(name, None) or {}
@@ -3414,7 +3421,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
         _reconnect_read(st, sess, data.get("marker"))   # before the line moves to delivered: its typing time is known
         parking.mcp_up(sess, reading=True)
         sess.pop("limit_cut", None)  # a new turn began: do not continue one cut by the limit
-        sess.pop("net_cut", None)    # nor one cut by the network
+        trouble.on_turn(sess)        # nor one cut by the network or refused to the account
         # the chain and task of a `hub task run` request apply only to a task set together with the launch; if there
         # was none (a refusal, an executor for a busy specialist), they do not stick to someone else's task later
         sess.pop("task_root", None)
@@ -3518,7 +3525,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
             # stays (13.10: a message from one session in the middle of another's turn, on the owner's words, took the
             # result away from the owner); something read after the turn's end is already a new turn with its own chain
             if root or fresh:
-                sess["turn_root"] = root
+                sess["turn_root"] = calmlist.on_turn(st, sess, root)
                 # and whether the chain passed through a schedule firing (limit economy: not the owner's live word),
                 # only with mini-hubs; without them there is no economy rule (core/budget.py)
                 if budget.active(st) and chain.of_turn_scheduled(st, data.get("marker"), data.get("also")):
@@ -3635,7 +3642,7 @@ def _session_questions(st, ev, data, actions, name, kind, ts, sess, todo):
                                             # the economy card: removed when the budget gate is switched off
                                             **({"budget_card": True} if budget.card_of(st, sess) else {}),
                                             # what its helpers handed it: the owner sees the work on the card itself
-                                            **_card_results(st, name, data)})
+                                            **_card_results(st, name, data), **askshow.field(st, sess, did)})
         questions.asked(st, ev, sess, sess["asks"][-1])   # its number in a text is its title with a link
         if liaison.is_liaison(st, name):   # its form on one incoming item: that item waits for the owner (no 30-min mark)
             busgate.liaison_asked(st, sess, data.get("request_id"), ts)   # + its texts, for the gate on its sends
@@ -3706,7 +3713,7 @@ def _session_move(st, ev, data, actions, name, kind, ts, sess, current, to, todo
         sess["pending"] = []
 
     if "respawn" in todo:
-        sess["restarts"] += 1
+        sess["restarts"] += firstrun.crash(st, sess, data)
         if sess["restarts"] > MAX_RESTARTS and sess["kind"] != "hub":
             to, todo = "failed", [a for a in todo if a == "kill"]   # do not raise, but kill a hung process
     if kind in ("session.started", "session.exited") or (current in chain.BUSY and to not in chain.BUSY):
@@ -3800,7 +3807,8 @@ def _first_task(st, ev, data, name, actions):
     Only with the mark of the command that sends it (deliver): an event written before, folded again (a replay, hubd
     after a crash, the history), makes no message after the fact."""
     text = str(data.get("task") or "").strip()
-    if not data.get("deliver") or not text:
+    ctx = {"new_message": new_message, "notify": lambda e, words, **kw: _notify_hub(st, e, words, **kw)}
+    if not data.get("deliver") or not text or infeed.task(st, ev, data, name, _hub(st), ctx):
         return
     who = {k: data[k] for k in ("channel", "owner", "sender", "schedule_job") if k in data}
     if who.get("schedule_job"):
@@ -5687,12 +5695,8 @@ def _received(st, ev, data, actions=None, queued=None):
                                         for a in owner.open_asks(tgt, ev["ts"])):
             raise Rejected(CARD_NOT_OPEN.format(card=data["card"], name=name, word=word["id"]))
     name, origin, about_fields = taskabout.route(st, data, name, origin)
-    if tools.from_owner(data) and name and name == _hub(st) and not (data.get("quote") or data.get("reply_to")) \
-            and first_word(st):  # a reply to an answer: the conversation is already going
-        # the owner's very first message to the hub is an introduction (owner decision 2026-10-02: onboard on the first greeting);
-        # the hub that greeted them first (_owner_invited) has done it: what is left of it is the address book
-        origin += FIRST_AFTER_INVITE if st["owner"].get("invited") else \
-            ", the first message: first introduce the owner to the hub following ONBOARDING.md"
+    if tools.from_owner(data) and name and name == _hub(st):   # what was answered in its feed since its last turn, and
+        origin += infeed.label(st, ev, name) + firstrun.introduction(st, data, first_word)   # an earlier core's order
     typed = _command(st, data, name, ev)
     if fyi and typed:
         raise Rejected(FYI_PLAIN)
@@ -5896,7 +5900,7 @@ def _remember_choice(st, sess, cmd, arg, ev=None):
         _engine_follows(st, sess)
         if _engine(st, sess) != was:   # a model of the other engine moves it as the menu does: the row, the note and
             if ev is not None:         # a process there (the running one would stay on the engine it left)
-                _engine_switched(st, ev, sess, was)
+                trouble.moved(st, ev, _engine_switched(st, ev, sess, was))
             _respawn(sess)
     # all effort values are known: Claude Code would not accept a typo, so the earlier choice stays
 
@@ -6196,45 +6200,15 @@ def _ask_hub_for_session(st, ev, data):
                 frm=forms.origin_from("session", who))
 
 
-INVITE = T("core.msg.invite",
-           "The hub has started for the first time and the owner has not written yet. Greet them first, now, without "
-           "waiting for their word: introduce yourself and the hub following ONBOARDING.md (next to your CLAUDE.md), "
-           "steps 1 to 4 only, the address book step waits for their first word. Your answer is that one greeting: short "
-           "blocks, no long dashes (never the character —, use a comma, a colon or a full stop), no remarks on what you "
-           "are doing. Write in {language}. If they write before you finish, answer them in the same turn.")
-
-
-FIRST_AFTER_INVITE = (", the first message, you have greeted them already: no second introduction, only the address book "
-                      "step of ONBOARDING.md (step 6), quietly, and answer their words")
-
-
 def _owner_came(st, ev, data):
     """The owner came for the first time (owner 2026-11-19: a fresh hub greeted a person with a Russian browser in the
     machine's English): their page opened and said its language. Kept once, and only while the hub has not met them
-    (first_word); the core greets them after it, in this language (core/system.invite_due)."""
+    (first_word): the core's labels are in this language (core/i18n.human)."""
     if not tools.from_owner(data):
         raise Rejected(T("core.reducer.came_who", "only the owner's page says they came"))
     if st["owner"].get("came") or st["owner"].get("invited") or not first_word(st):
         return   # met already: a hub in use, or a second page
     st["owner"]["came"] = {"ts": ev["ts"], "lang": i18n.known(data.get("lang")), "via": data.get("channel")}
-
-
-def invite_open(st):
-    """Nobody has greeted the owner and they have not written (first_word)."""
-    return not st["owner"].get("invited") and first_word(st)
-
-
-def _owner_invited(st, ev, data):
-    """The first start of the hub (core/system.invite_due): the hub session gets one message to greet the owner by
-    ONBOARDING.md, once for the whole journal. Their first word after that is no introduction again (FIRST_AFTER_INVITE)."""
-    if data.get("channel") != "core":
-        raise Rejected(T("core.reducer.invite_who", "the core invites the owner"))
-    hub = _hub(st)
-    if not hub or not invite_open(st):
-        return   # a fact with no consequences: the invitation was made, or the owner has already written
-    st["owner"]["invited"] = ev["ts"]
-    new_message(st, f"m{ev['seq']}", hub, INVITE.format(language=i18n.name(data.get("lang"))), ev["ts"],
-                origin=forms.ORIGIN_CORE)
 
 
 def _hub(st):
@@ -6990,9 +6964,10 @@ def _wake_up(st, sess, ts):
 LIMIT_TEXT = re.compile(r"hit your .{0,40}limit|usage limit reached|limit reached", re.I)
 # the result of a turn where the account login was refused: the token is revoked, expired or invalid ("Failed to
 # authenticate: OAuth token revoked...", "Invalid API key · Please run /login", "API Error: 401 ... authentication_error").
-# Not a tool's text ("HTTP 403 ... requires authentication" from WebFetch is not about the Claude login)
+# Not a tool's text ("HTTP 403 ... requires authentication" from WebFetch is not about the Claude login). A 403 comes with no
+# "Failed to authenticate" since Claude Code 2.1.355: "API Error: 403 <the API's words>"; the plan's end is trouble.PLAN
 AUTH_TEXT = re.compile(r"failed to authenticate|oauth token (has been )?(revoked|expired)|token (has been )?revoked|"
-                       r"invalid api key|authentication_error|api error: 401\b|please run /login", re.I)
+                       r"invalid api key|authentication_error|api error: 40[13]\b|please run /login", re.I)
 # the API refused a request from a network outside the organization's allowed ones (the VPN is off): a 403 "Request not
 # allowed" under the same "Failed to authenticate" prefix. The account and its token are fine: not a login refusal, the
 # turn waits for the network like a cut one (net_cut). Narrow: another 403 (permission_error, a suspension) is the account's
@@ -7024,10 +6999,10 @@ def _auth_refused(sess, data):
 
 
 def _login_refused(sess, data):
-    """A failed turn whose text is a login refusal, not a limit, in a session marked with a pool account."""
+    """A failed turn whose text is a login refusal (or the plan's end), not a limit, in a session marked with a pool account."""
     text = data.get("text") or ""
-    return bool(data.get("is_error") and sess.get("account") and AUTH_TEXT.search(text) and not LIMIT_TEXT.search(text)
-                and not NO_ROUTE_TEXT.search(text))
+    return bool(data.get("is_error") and sess.get("account") and (AUTH_TEXT.search(text) or trouble.no_plan(data))
+                and not LIMIT_TEXT.search(text) and not NO_ROUTE_TEXT.search(text))
 
 
 def _off_pool(sess, data):
@@ -7056,7 +7031,8 @@ def _account_cut(sess, data):
 def _refuse_login(st, sess, ev):
     """The session's account login was refused: the account is marked busy, like a limit refusal (accounts.limit_hit:
     a model suspension until the API's term, type suspended; a refusal of the token, type auth, for AUTH_HOLD, and for
-    AUTH_REVOKED when it comes again after that hold without a success in between): the core switches to another from the pool
+    AUTH_REVOKED when it comes again after that hold without a success in between; the plan's end, type auth with `plan`, for
+    trouble.HOLD, HOLD_AGAIN): the core switches to another from the pool
     (accounts.decide), and if all are busy the hub is told (account.exhausted). Otherwise a revoked token silently failed
     every turn of every session (19.10: 17 turns of 8 sessions in 75 minutes, not one account.*). A process on the
     previous token (the new one is already in the pool, account.token) is not about the current one. The pool of the
@@ -7075,16 +7051,13 @@ def _refuse_login(st, sess, ev):
     if acc is not st.get("account"):   # the Codex pool: its limits do not go through account.limits, nothing forgets
         acc.setdefault("seen", {})[name] = {"status": "rejected", "type": "auth", "windows": {}, "ts": ts}
         return
-    # the token itself: revoked only when refused again after the hold, with no success in between; a refusal within
-    # the hold is the same episode, of the same kind
     was = (acc.get("refused") or {}).get(name)
     if not isinstance(was, dict) or ts - (was.get("until") or 0) > AUTH_FORGET:
         was = None
-    revoked = bool(was) and (bool(was.get("revoked")) or ts >= (was.get("until") or 0))
-    until = max(ts + (AUTH_REVOKED if revoked else AUTH_HOLD), (was or {}).get("until") or 0)
-    acc.setdefault("refused", {})[name] = {"until": until, "revoked": revoked}
-    acc.setdefault("seen", {})[name] = {"status": "rejected", "type": "auth", "revoked": revoked,
-                                        "windows": {"auth": {"resets": until}}, "ts": ts}
+    held = trouble.held(was, ev["data"], ts, sess.get("account_gen") or 0)
+    acc.setdefault("refused", {})[name] = held
+    acc.setdefault("seen", {})[name] = {"status": "rejected", "type": "auth", "revoked": held["revoked"], **trouble.plan_mark(held),
+                                        "windows": {"auth": {"resets": held["until"]}}, "ts": ts}
 
 
 def _suspended_until(text):
@@ -7142,7 +7115,7 @@ LOGIN_CUT = T("core.msg.login_cut",
               nothing=NOTHING)
 FAILURES = ((LIMIT_TEXT, "core.failure.limit"),
             (NET_TEXT, "core.failure.network"),
-            (NO_ROUTE_TEXT, "core.failure.no_access"),
+            (NO_ROUTE_TEXT, "core.failure.no_access"), (trouble.PLAN, "core.failure.no_plan"),
             (re.compile(r"\b529\b|overloaded", re.I), "core.failure.overloaded"),
             (re.compile(r"\b429\b|rate.?limit|too many requests", re.I), "core.failure.rate_limit"),
             (re.compile(r"prompt is too long|context (window|length)", re.I), "core.failure.context"),
@@ -7166,7 +7139,7 @@ def failure(data):
     if not data.get("is_error") or not text:
         return None
     from core import i18n
-    key = next((key for pat, key in FAILURES if pat.search(text)), "core.failure.other")
+    key = next((key for pat, key in FAILURES if pat.search(trouble.said(data))), "core.failure.other")
     when = RESETS.search(text) if key == FAILURES[0][1] else None
     label = i18n.t(key)
     if data.get("engine") == "codex":   # a Codex turn — a Codex failure, not Claude's
@@ -7358,21 +7331,26 @@ def _engines_set(st, ev, data):
     st["engines"] = {"main": data["main"], "allowed": allowed, **({"codex_only_host": True}
                                                                    if data.get("codex_only_host") is True else {})}
     budget.rehome(st, home)   # each engine keeps its own saving mode record
-    for sess in st["sessions"].values():
+    for sess in firstrun.on_engine(st, data["main"], allowed):   # but those with no conversation yet: they are on main now
         if sess.get("state") == "removed":
             continue
         gone = sess.get("engine") in had and sess.get("engine") not in allowed
         if _system(st, sess) and (gone or data["main"] != was and sess.get("engine") == was and (
                 sess.get("liaison") or not engines.model_engine(sess.get("model"), tuple(allowed)))):
-            moved_from = _engine(st, sess)
-            sess["engine"] = data["main"]
-            if not sess.get("liaison") and sess.get("model"):   # the old engine's model: the new one runs its own
-                sess.pop("model")
-            _engine_switched(st, ev, sess, moved_from)
-            _respawn(sess)
+            _system_moves(st, ev, sess, data["main"])
         elif gone:
             _respawn(sess)   # its turn ends, the relaunch is held: asleep (_engine_off)
         _engine_back(st, sess, ev["ts"])
+    trouble.signed_in(st, ev)
+
+
+def _system_moves(st, ev, sess, main):
+    moved_from = _engine(st, sess)
+    sess["engine"] = main
+    if not sess.get("liaison") and sess.get("model"):   # the old engine's model: the new one runs its own
+        sess.pop("model")
+    _engine_switched(st, ev, sess, moved_from)
+    _respawn(sess)
 
 
 def _engine_back(st, sess, ts):
@@ -7873,7 +7851,7 @@ def _account(st, ev, data, ctx):
     elif not (data.get("refresh") and was == to):
         acc.pop("released", None)
     if data.get("force") and to:
-        blocked.pop(to, None)   # the earlier "busy" mark was by a threshold the owner cancelled
+        trouble.asked_anyway(acc, to, now)   # the earlier "busy" mark was by a threshold the owner cancelled
     acc.pop("waiting", None)
     # refreshed is the account token generation (processes and their limits are marked with it), refresh_at is when a
     # fresh one was taken on a limit (accounts.decide: no more often than REFRESH_EVERY, while all are busy than
@@ -8505,7 +8483,7 @@ def _notify_hub(st, ev, text, fyi=False, alone=False, **extra):
             return new_message(st, f"m{ev['seq']}", up, text, ev["ts"], origin=forms.ORIGIN_CORE, **extra)
         return None
     hub = _hub(st)
-    if hub:
+    if hub and not infeed.quiet(st, ev, d, text):   # its reply stands in the hub's feed: no turn of the hub on it
         return new_message(st, f"m{ev['seq']}", hub, text, ev["ts"], origin=forms.ORIGIN_CORE,
                            **({"fyi": True} if fyi else queuebatch.noted(st, extra, alone)), **extra)
     return None

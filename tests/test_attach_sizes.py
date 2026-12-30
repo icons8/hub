@@ -3,6 +3,7 @@ image before the file arrives, so a chat opened at its end is not pushed up by e
 import tests  # noqa: F401 — do not see the machine's settings, see tests/__init__.py
 import io
 import os
+import re
 import struct
 import tempfile
 import unittest
@@ -66,6 +67,15 @@ def movie(w, h, turned=False, early=True, big=False, tables=0, wide=()):
     return ftyp + (moov + data if early else data + moov)
 
 
+class Strict(io.BytesIO):
+    """A file in memory that takes a negative length for the error it is (an opened file: an error or "all the rest", by the
+    version of Python)."""
+
+    def read(self, n=-1):
+        assert n is not None and n >= 0, f"read({n})"
+        return super().read(n)
+
+
 class ImageSize(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="imgsize-")
@@ -74,6 +84,15 @@ class ImageSize(unittest.TestCase):
     @staticmethod
     def anything(paths):
         return {p: p for p in paths}
+
+    @staticmethod
+    def edges(data):
+        """The cuts at both ends of the file and around every name of a box, chunk or segment in it."""
+        names = rb"ftyp|moov|trak|tkhd|mdia|mdat|IHDR|IEND|GIF89a|WEBP|VP8.|Exif|\xff[\xc0\xd8\xdb\xe1]"
+        at = {0, 1, len(data) // 2, len(data) - 1}
+        for m in re.finditer(names, data, re.S):
+            at |= {m.start() + d for d in (-4, -1, 0, 1, 4, 5, 8, 12)}
+        return sorted(n for n in at if 0 <= n < len(data))
 
     def file(self, name, data):
         path = os.path.join(self.dir, name)
@@ -216,11 +235,23 @@ class ImageSize(unittest.TestCase):
         whole = (("a.png", png(864, 204)), ("a.gif", gif(120, 80)), ("a.jpg", jpeg(400, 300, 6, "II")), ("x.webp", webp("VP8X", 640, 480)),
                  ("l.webp", webp("VP8L", 33, 17)), ("v.webp", webp("VP8 ", 50, 60)), ("a.mp4", movie(1280, 720)),
                  ("late.mp4", movie(640, 480, early=False)), ("big.mov", movie(1920, 1080, big=True)))
+        # every cut in memory (a file for each of the ~16,000 took over 300 s on a loaded Windows); the inner reading is called
+        # itself: an error in it is seen here, image_size would turn it into "no size"
         for name, data in whole:
+            full, wrong = attach.image_size(self.file("full-" + name, data)), []
+            self.assertIsNotNone(full, name)
             for n in range(len(data)):
+                try:
+                    got = (attach._movie_size if name.endswith((".mp4", ".mov")) else attach._dimensions)(Strict(data[:n]))
+                except Exception as e:  # noqa: BLE001 — named with its cut below
+                    got = repr(e)
+                if got not in (None, full):
+                    wrong.append((n, got))
+            self.assertEqual(wrong[:5], [], f"{name}: {len(wrong)} cuts")
+            # and through real files around each name in the format, where a header or a body starts or ends
+            for n in self.edges(data):
                 with self.subTest(name=name, cut=n):
-                    got = attach.image_size(self.file("cut-" + name, data[:n]))
-                    self.assertIn(got, (None, attach.image_size(self.file("full-" + name, data))))
+                    self.assertIn(attach.image_size(self.file("cut-" + name, data[:n])), (None, full))
         tail = b"\0\0\0\x0cmoov" + b"tkhd"
         self.assertIsNone(attach.image_size(self.file("tail.mp4", tail)))
         self.assertIsNone(attach.image_size(self.file("short.webp", b"RIFF\0\0\0\0WEBPVP8L\0\0\0\0")))

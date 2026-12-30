@@ -23,6 +23,8 @@
 //   the system theme; 40-200ch, anything else is ignored)
 // It goes as the page background under a veil of the background color (veil is its density, 0.5-0.95: the feed text
 // stays readable); glass — translucent panels with blur. The server provides the image address (/api/themes/art).
+import { on } from "./parts.js";
+import { render } from "./state.js";
 import { el, kit } from "./dom.js";
 import { findPlugins } from "./plugins.js";
 import { themeOptions, optionValue, setOption, setChosenTheme } from "./ext.js";
@@ -301,12 +303,12 @@ export function textSizeScreen() {
   const list = el("div", "theme-list");
   list.setAttribute("role", "radiogroup");
   list.setAttribute("aria-label", t("web.themes.text_size"));
-  const draw = () => { for (const b of list.children) b.setAttribute("aria-checked", String(b.dataset.v === savedScale())); };
   for (const [v, label] of SCALES) {
     const b = el("button", "sp-row theme-row");
     b.type = "button";
     b.setAttribute("role", "radio");
     b.dataset.v = v;
+    b.setAttribute("aria-checked", String(v === savedScale()));
     const sample = el("span", "preview aa", "Aa");
     sample.style.setProperty("--aa", v);
     sample.setAttribute("aria-hidden", "true");
@@ -315,13 +317,8 @@ export function textSizeScreen() {
     const radio = el("span", "theme-radio");
     radio.setAttribute("aria-hidden", "true");
     b.append(sample, txt, radio);
-    b.addEventListener("click", () => {
-      setTextScale(v);
-      draw();
-    });
-    list.append(b);
+    list.append(on(b, "click", v, () => { setTextScale(v); render(); }));
   }
-  draw();
   const box = el("div", "text-size-screen");
   box.append(el("p", "hint sp-gsub", t("web.themes.text_size_row")), list);
   return box;

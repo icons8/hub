@@ -108,9 +108,9 @@ class Shots(D.Dive):
                         # one more file by hand goes too: what stands in the field is what is sent
                         {"eval": "(import('/static/js/attachments.js').then((m) => m.addFiles('billing', [new File(['x'], 'x.txt')])), 1)"},
                         {"until": f"{chips} === 2", "ms": 4000}, {"until": "!document.querySelector('#main .pchip.up, #main .pchip[data-up]')", "ms": 4000}, {"sleep": 700},
-                        said("send"), {"until": f"{SMALL}.querySelector('.dive').dataset.mode === 'sending'", "ms": 5000}, {"eval": LITTLE},
+                        said("send"), {"until": f"{SMALL}.querySelector('.dive').dataset.mode === 'sending'", "ms": 5000}, {"eval": f"[{SMALL}.querySelector('.dive-goes').textContent, document.querySelector('.dive-told').textContent]"},
                         {"until": f"{chips} === 0", "ms": 9000}, {"eval": f"[document.getElementById('msg').value, {LITTLE}]"})
-        self.assertEqual(got[-3]["eval"], "billing: The label is small [Image #1]|Pictures: 2")   # to whom and what goes; the remark's picture and the file added by hand
+        self.assertEqual(got[-3]["eval"], ["billing: The label is small [Image #1]", "Pictures: 2"])   # to whom and what goes; the remark's picture and the file added by hand
         self.assertEqual(got[-1]["eval"][0], "")
         (data,) = self.sent()
         self.assertEqual((data["to"], "The label is small [Image #1]" in data["text"], data["spoken"], len(data["attachments"])), ("billing", True, "sent", 2))
@@ -268,6 +268,18 @@ class Shots(D.Dive):
                                 {"eval": f"[document, {SMALL}].map((d) => d.defaultView.getComputedStyle(d.body)).map((c) => c.backgroundColor + c.color)"},
                                 {"eval": "(documentPictureInPicture.window.close(), sessionStorage.clear(), 1)"})
                 self.assertEqual(*got[-2]["eval"])
+
+    def test_what_is_about_to_leave_stands_in_the_small_window_with_the_same_keys_and_presses(self):
+        self.ev("core.started", None, i18n=1, spoken=1)
+        key = "%s.dispatchEvent(new (%s.defaultView.KeyboardEvent)('keydown', { key: '%%s', bubbles: true, cancelable: true }))" % (SMALL, SMALL)
+        press = SMALL + ".querySelector('%s').click()"
+        slow = json.loads(json.dumps(self.picked()).replace("window.leaves ?? 200", "20000"))   # nothing goes by its time here
+        for how, act, went in (("Tab", key % "Tab", 1), ("Esc", key % "Escape", 0), ("Send", press % ".dive-go", 1), ("Cancel", press % ".dive-cancel", 0)):
+            with self.subTest(how):
+                got = self.page(*slow, D.WIRE, said("Tell maps to count the north"), {"eval": "(line('pass maps | count the north'), 1)"}, {"until": f"!!{SMALL}.querySelector('.dive-go')", "ms": 5000}, {"sleep": 300},
+                                {"eval": f"[{SMALL}.querySelector('.dive-goes').textContent, sent.length]"}, js(act), {"sleep": 1200},
+                                {"eval": f"[sent.length, !!{SMALL}.querySelector('.dive-go'), !!document.querySelector('.dive-go')]"}, {"eval": "(documentPictureInPicture.window.close(), sessionStorage.clear(), 1)"})
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [["maps: count the north", 0], [went, False, False]])
 
     def test_a_picture_that_did_not_reach_the_hub_brings_the_list_back(self):
         got = self.page(*self.picked(), said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE),

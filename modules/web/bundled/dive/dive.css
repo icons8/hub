@@ -92,21 +92,60 @@ html.vt-pane .dive { view-transition-name: dive; }
 @media (min-width: 1360px) { html:not(:has(.app.with-side)) .dive { --dive-top: calc(env(safe-area-inset-top) + 14px); } }   /* in the header, between the name and the buttons; an open panel leaves it no room there */
 @media (prefers-reduced-motion: reduce) { .dive *, .dive-note[data-on] { transition: none; animation: none; } .dive .dive-note { transition: none; } }
 
-/* below 1360, and beside an open panel, the plate lies over the page: while the voice is on, a page keeps this much of its top
-   free, so that what stands there first can be reached. Once, when the voice is turned on, and never during a talk */
-html.dive-on { --dive-free: 52px; --dive-under: 116px; }   /* under the page's header; for a view that has its own header inside, "Files", and no other: under the plate */
-@media (min-width: 1360px) { html.dive-on:not(:has(.app.with-side)) { --dive-free: 0px; --dive-under: 0px; } }
-html.dive-on #main > .feed::before { content: ""; display: block; flex: none; height: var(--dive-free); }
-html.dive-on #main > .ext-view:not(.full) { box-sizing: border-box; border-top: var(--dive-free) solid transparent; }   /* not a row of its own: a view lays its rows out by their number */
-html.dive-on #main:not(:has(> .head)) > .ext-view:not(.full) { border-top-width: var(--dive-under); }
-@media (max-width: 1359px) { html.dive-on #setnav .setnav-title { margin-top: 60px; } }
+/* Before the voice listens (start.js): the model is downloaded, the microphone is allowed. One width for every step: neither
+   the numbers nor the change of a step moves an edge. No cross of its own: while the voice is off, the plate's cross closes both */
+.dive-note[data-small] { width: min(calc(280px * var(--ui-scale, 1)), 100vw - 32px); }
+.dive-note[data-small] .dive-shut { display: none; }
+.dive-note[data-small] .dive-first { margin-inline-end: 0; font-variant-numeric: tabular-nums; text-wrap: balance; }
+
+/* below 1360, and beside an open panel, the plate lies over the page: while the plate is up (from its first step, not from
+   the moment it listens), a page keeps this much of its top free, so that what stands there first can be reached. Once, when
+   the plate comes up, and never during a talk */
+html.dive-up { --dive-free: 52px; --dive-under: 116px; }   /* under the page's header; for a view that has its own header inside, "Files", and no other: under the plate */
+@media (min-width: 1360px) { html.dive-up:not(:has(.app.with-side)) { --dive-free: 0px; --dive-under: 0px; } }
+html.dive-up #main > .feed::before { content: ""; display: block; flex: none; height: var(--dive-free); }
+html.dive-up #main > .ext-view:not(.full) { box-sizing: border-box; border-top: var(--dive-free) solid transparent; }   /* not a row of its own: a view lays its rows out by their number */
+html.dive-up #main:not(:has(> .head)) > .ext-view:not(.full) { border-top-width: var(--dive-under); }
+@media (max-width: 1359px) { html.dive-up #setnav .setnav-title { margin-top: 60px; } }
 @media (max-width: 760px) {
-  html.dive-on { --dive-under: 112px; }
-  html.dive-on.in-app { --dive-under: 124px; }
-  html.dive-on:not(.th-clean) { --dive-free: 104px; --dive-under: 146px; }
-  html.dive-on.in-app:not(.th-clean) { --dive-under: 172px; }   /* its header has a second row at times, and the plate stands under both */
-  html.dive-on aside .search-row { margin-bottom: 52px; }
-  html.dive-on:not(.th-clean) aside .search-row { margin-bottom: 90px; }
-  html.dive-on .kit-head .kit-period { margin-top: 66px; }
-  html.dive-on .side > :nth-child(2) { margin-top: var(--dive-free); }   /* the panel over the whole phone: under its header */
+  html.dive-up { --dive-under: 112px; }
+  html.dive-up.in-app { --dive-under: 124px; }
+  html.dive-up:not(.th-clean) { --dive-free: 104px; --dive-under: 146px; }
+  html.dive-up.in-app:not(.th-clean) { --dive-under: 172px; }   /* its header has a second row at times, and the plate stands under both */
+  html.dive-up aside .search-row { margin-bottom: 52px; }
+  html.dive-up:not(.th-clean) aside .search-row { margin-bottom: 90px; }
+  html.dive-up .kit-head .kit-period { margin-top: 66px; }
+  html.dive-up .side > :nth-child(2) { margin-top: var(--dive-free); }   /* the panel over the whole phone: under its header */
 }
+
+/* Words that are about to leave (waitview.js, .dive-wait inside .dive-line): the model's answer, to whom and what, the two presses.
+   The code sets: --left (what is left of the time, 1 → 0) and --ms (ms to the end);
+   data-paused - it stands; data-asks - no time runs, a press is waited for; data-tab - Tab sends now.
+   No cross of its own here: it would not say whether it cancels or hides; the plate's cross turns the voice off */
+.dive-note:has(.dive-wait) { max-height: min(60dvh, calc(100dvh - var(--dive-top) - var(--dive-h) - var(--dive-gap) - 16px)); }
+.dive-note:has(.dive-wait) .dive-shut { display: none; }
+.dive-wait { display: flex; flex-direction: column; min-height: 0; font-size: var(--dive-note-text); line-height: 1.4375; }
+:where(.dive-wait) > * { flex: none; margin: 0; overflow-wrap: anywhere; }
+.dive-told { max-height: 4lh; overflow-y: auto; margin-bottom: var(--space-3); }
+.dive-told, .dive-goes { margin-inline-end: -8px; padding-inline-end: 8px; }   /* the scroll bar stands off the words */
+.dive-goes { flex: 0 1 auto; min-height: 1lh; overflow-y: auto; }      /* the only part that scrolls */
+.dive-lost { margin-top: 6px; font-size: calc(14px * var(--ui-scale, 1)); color: var(--muted-foreground); }
+.dive-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) 32px; margin-top: var(--space-2); }
+.dive-acts > .dive-press { position: relative; display: inline-flex; align-items: baseline; gap: 6px; }
+.dive-acts > .dive-press::after { content: ""; position: absolute; inset: -8px -8px -12px; }   /* 44 px under the finger, and 16 px between the two */
+.dive .dive-cancel { color: var(--muted-foreground); text-decoration: none; }
+.dive-cancel > span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }   /* the word alone, not its key */
+/* the line under "Send" is the time: it fills from the start of the word, and full it goes. Orange is the hub acting */
+.dive .dive-go { font-weight: 500; text-decoration: none; }
+.dive-go > span { --rail: color-mix(in oklab, var(--foreground) 22%, transparent); --full: calc((1 - var(--left, 1)) * 100%); padding-bottom: 3px;
+  background: linear-gradient(var(--dive-act), var(--dive-act)) 0 100% / var(--full) 2px no-repeat, linear-gradient(var(--rail), var(--rail)) 0 100% / 100% 2px no-repeat; }
+[dir="rtl"] .dive-go > span { background-position: 100% 100%, 0 100%; }
+.dive-wait:not([data-paused], [data-asks]) .dive-go > span { animation: dive-go calc(var(--ms, 5000) * 1ms) linear forwards; }
+.dive-wait[data-asks] .dive-go > span { --full: 0%; }
+@keyframes dive-go { from { background-size: var(--full) 2px, 100% 2px; } to { background-size: 100% 2px, 100% 2px; } }
+/* less motion: a second a step (the page cuts every animation to nothing there: base.css) */
+@media (prefers-reduced-motion: reduce) { .dive .dive-wait:not([data-paused], [data-asks]) .dive-go > span { animation: dive-go calc(var(--ms, 5000) * 1ms) steps(max(1, round(up, var(--ms, 5000) / 1000, 1))) forwards; animation-duration: calc(var(--ms, 5000) * 1ms) !important; } }
+/* the keys, as "Settings" shows its Esc; a phone has none. Tab that would not send now keeps its place, unseen */
+.dive-acts kbd { display: none; font: inherit; font-size: var(--text-xs); line-height: 1.4; font-weight: 400; color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+@media (hover: hover) and (pointer: fine) { .dive-acts kbd { display: inline-block; } }
+.dive-wait:not([data-tab]) .dive-go kbd { visibility: hidden; }

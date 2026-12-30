@@ -34,7 +34,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 JOB = os.path.join(HERE, "job.py")
 REQUIRED = ("claude", "login")
-APP_STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "doctor", "voice", "ffmpeg")   # an app hub: no GitHub, no team's modules (§4a.3)
+APP_STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "doctor", "voice", "ffmpeg", "voice_control")   # an app hub: no GitHub, no team's modules (§4a.3)
 CODEX_REQUIRED = ("codex", "codex_login")   # Codex (experimental): a hub entirely on Codex
 VERSION_TTL = 60
 LOGIN_TTL_OK = 300   # s: a sign-in that is there is asked about again this rarely (a program start each time)
@@ -42,7 +42,8 @@ LOGIN_TTL = 20       # s: no sign-in yet — sooner (the person may have signed 
 DOCTOR_FRESH = 600   # s: the page runs `hub doctor` itself when the last one is older
 PROGRESS_FRESH = 60  # s: the layer's download writes its progress twice a second; an older file is a process that died
 JOB_KEYS = ("step", "state", "started", "ts", "text", "why", "progress", "version", "path", "url", "local_url", "code_sent",
-            "account", "code", "verify", "login", "signed", "access", "invite", "kind", "rows", "modules", "model", "lang")
+            "account", "code", "verify", "login", "signed", "access", "invite", "kind", "rows", "modules", "model", "lang",
+            "phase", "need")
 CODE = re.compile(r"[\x21-\x7e]{1,2000}")   # a pasted authorization code: printable ASCII, one line
 
 
@@ -338,8 +339,8 @@ class Setup:
             return {"id": "login", "state": "ok", "via": "working", "job": j}
         st = self.auth()
         if st and st.get("loggedIn"):
-            return {"id": "login", "state": "ok", "via": "own",
-                    "account": {k: st[k] for k in ("email", "authMethod", "orgName") if k in st}, "job": j}
+            return {"id": "login", "state": self._own_login(j, working), "via": "own",
+                    "account": {k: st[k] for k in ("email", "authMethod", "orgName", "subscriptionType") if k in st}, "job": j}
         if running:
             return {"id": "login", "state": "running", "job": j}
         if working:
@@ -347,6 +348,12 @@ class Setup:
         if st is None:   # an older Claude Code or a crash: unknown — not red, sessions show their own sign-in trouble
             return {"id": "login", "state": "unknown", "job": j}
         return {"id": "login", "state": "failed" if (j or {}).get("state") == "failed" else "todo", "job": j}
+
+    @staticmethod
+    def _own_login(j, working):
+        """Signed in; working None - the service refuses that account (core/trouble.py): another sign-in is what is needed."""
+        state = "ok" if working is not None else (j or {}).get("state")
+        return state if state in ("ok", "running", "failed") else "todo"
 
     def item_ffmpeg(self, cfg=None):
         """ffmpeg a voice that is on needs and does not have (not on the checklist: modules/setup/auto.py starts its step
@@ -591,11 +598,12 @@ class Setup:
 
     def codex_sign_in(self):
         """The hub's Codex sign-in by a device code (core/codexcli.start_login, as «Settings → Codex»): its code and link
-        go to the band (codex_job). One at a time: a second call while one goes on is that one."""
-        from core import codexcli
+        go to the band (codex_job). One at a time: a second call while one goes on is that one. Nobody pressed here: the
+        sign-in of this computer's Codex is taken once, after the person chose ChatGPT for this hub (core/codexshared.ask)."""
+        from core import codexcli, codexshared
         with self.lock:
             self.cache.clear()
-        return codexcli.start_login(self.state_dir, wait=0)
+        return codexcli.start_login(self.state_dir, wait=0, other=not codexshared.asked(self.state_dir))
 
     def cancel(self, step):
         from modules.setup import job
@@ -666,16 +674,13 @@ def voice_cli(state, args):
             time.sleep(1)
         return s.job("voice") or {}
     if args == ["off"]:
-        install.mark_off(state)
-        if (s.job("voice") or {}).get("state") == "running":
-            s.cancel("voice")
-            wait(0)   # the step stops and removes what came
-        install.remove(state)
-        print(i18n.t("cli.setup.voice_off"))
-        return 0
+        return _voice_off(state, s, wait)
     cfg = catalog.config_or_last(state) or {}
     st = install.status(state, i18n.current(), cfg=cfg)
     want = args[1] if len(args) == 2 else None
+    if args == ["on"] and st.get("off"):   # turned off on the page with its files kept: back on, nothing to download
+        install.clear_off(state, whole=True)
+        st = install.status(state, i18n.current(), cfg=cfg)
     if args and st.get("why") and not st.get("on"):   # no ffmpeg, no engine build, no model for the language: say so
         print(voice_line(state))
         return 1
@@ -701,6 +706,18 @@ def voice_cli(state, args):
     print(voice_line(state))
     if not args and st.get("models"):
         print(voice_models(st))
+    return 0
+
+
+def _voice_off(state, s, wait):
+    """`hub setup voice off`: the voice off and its files removed; a running step stops and removes what came."""
+    from modules.voice import install
+    install.mark_off(state)
+    if (s.job("voice") or {}).get("state") == "running":
+        s.cancel("voice")
+        wait(0)
+    install.remove(state)
+    print(i18n.t("cli.setup.voice_off"))
     return 0
 
 

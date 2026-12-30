@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, views  # noqa: E402
+from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, pluginver, shown, spoken, spool, tools, trouble, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -34,9 +34,9 @@ from modules.scheduler.clock import read_status  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
-from modules.files import netpaths  # noqa: E402 — a path inside its folder
-from modules.web import apphello, errandweb, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
-from modules.web import diveweb, linkweb  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
+from modules.files import mediacsp, netpaths  # noqa: E402 — the policy of a served file; a path inside its folder
+from modules.web import apphello, errandweb, firstweb, modelentry, pagecache, plainget, preload, refusallog, resumeweb, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
+from modules.web import diveweb, draftweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import iconsearch, stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
@@ -655,9 +655,9 @@ class Web:
     WORKING = 7 * 86400   # s: a session result this fresh says the hub's sign-in works («Setup», the band)
 
     def working(self):
-        """Whether a session of this hub answered within WORKING (the snapshot's out_head_ts)."""
-        since = time.time() - self.WORKING
-        return any((s.get("out_head_ts") or 0) > since for s in self.tail.snapshot.get("sessions") or [])
+        """Whether a session of this hub answered within WORKING (the snapshot's out_head_ts); None — the sign-in is refused now."""
+        since, rows = time.time() - self.WORKING, self.tail.snapshot.get("sessions") or []
+        return None if trouble.refused(rows, self.hub_engines(self.config())[0], lambda: self.setup().auth()) else any((s.get("out_head_ts") or 0) > since for s in rows)
 
     def setup_act(self, what, body):
         """POST /api/setup/run {step} | /api/setup/input {step, text} | /api/setup/cancel {step}."""
@@ -671,54 +671,9 @@ class Web:
         return code, out if code < 300 else self.t("web.srv.setup_bad") if code == 400 else self.t("web.srv.setup_idle")
 
     def voice_local(self, body=None):
-        """GET/POST /api/voice/local: the built-in voice (modules/voice/install.py) for «Settings -> Modules -> Voice».
-        {on: true, model?} starts the setup step `voice` with that model of the hub language's rows (none — the
-        recommended one; its own process: the download outlives a page restart) — with voice on, a switch: the model in
-        use works until the new one passes its check; a step already running — 409 with its model. {cancel: true}
-        stops a running step (a switch keeps the model in use); {on: false} stops it and removes the files. -> {on,
-        model, name, lang, hears, size, models, why, cmd, job}."""
-        from modules.voice import install
-        started = False
-        if body is not None:
-            if body.get("on") is True:
-                model = body.get("model")
-                if model is not None and model not in [m["id"] for m in install.rows(self.lang_now(), self.state_dir)]:
-                    return 400, self.t("web.srv.setup_bad")
-                running = self.setup().job("voice") or {}
-                if running.get("state") == "running":
-                    return 409, {"error": self.t("web.voicehelp.busy"), "model": running.get("model")}
-                install.clear_off(self.state_dir)
-                code, _ = self.setup().run("voice", self.lang_now(), arg=model)
-                if code >= 300:
-                    return code, self.t("web.srv.setup_bad")
-                started = model or True
-            elif body.get("ffmpeg") is True:   # «Try again» of the card after the step ffmpeg failed: that step alone
-                self.setup().run("ffmpeg", self.lang_now())
-            elif body.get("cancel") is True:
-                install.mark_stop(self.state_dir)   # also a step spawned a moment ago that has not written its file yet
-                self.setup().cancel("voice")
-            elif body.get("on") is False:
-                running = (self.setup().job("voice") or {}).get("state") == "running"
-                install.mark_off(self.state_dir)   # also a step spawned a moment ago that has not written its file yet
-                self.setup().cancel("voice")
-                if not running:   # a running step stops and removes what came by itself (modules/setup/job.step_voice)
-                    install.remove(self.state_dir)
-            else:
-                return 400, self.t("web.srv.setup_bad")
-        cfg = self.config()
-        out = install.status(self.state_dir, self.lang_now(), cfg=cfg)
-        job = self.setup().job("voice")
-        if started and (job or {}).get("state") != "running":   # the step's process has not written its file yet
-            job = {"step": "voice", "state": "running", **({"model": started} if isinstance(started, str) else {})}
-        elif (job or {}).get("state") != "running" and out.get("on"):
-            # the hub's own bringing back of ffmpeg at its start (modules/setup/auto.py) failed: the card says why and
-            # offers «Try again» of that step ({ffmpeg: true}) — never «Turn off», which would remove the model
-            ff = self.setup().job("ffmpeg") or {}
-            if ff.get("state") == "failed" and (ff.get("ts") or 0) > ((job or {}).get("ts") or 0) \
-                    and not install.has_ffmpeg(cfg):
-                job = {**ff, "step": "ffmpeg"}
-        out.update(cmd=bool(voice.command(cfg)), job=job)
-        return 200, out
+        """GET/POST /api/voice/local: the hub's dictation for «Settings -> Modules -> Voice» (modules/web/voiceweb.py)."""
+        from modules.web import voiceweb
+        return voiceweb.act(self, body)
 
     def setup_host(self, body):
         """POST /api/setup/host {host: claude|codex} — the app's band (app spec §4a.1): the engine the hub's sessions run
@@ -730,16 +685,16 @@ class Web:
         host = body.get("host")
         if not getattr(self.setup(), "app", False) or host not in ("claude", "codex"):
             return 400, self.t("web.srv.setup_bad")
-        from core import engines
+        from core import codexshared, engines
         with catalog.edit_settings(catalog.config_path(self.state_dir)) as cfg:
             # the hub's one engine: "engines" (core/engines reads it first) and "host" in step, as hub engines writes
             if engines.enabled(cfg, env={}) == (host, (host,)):
                 return 200, {"ok": True, "host": host, "same": True}
             cfg["engines"] = {"default": host, "allowed": [host]}
+            cfg.pop("host", None)
             if host == "codex":
                 cfg["host"] = "codex"
-            else:
-                cfg.pop("host", None)
+                codexshared.ask(self.state_dir)
         with self.setup().lock:
             self.setup().cache.clear()
         if host == "codex" and job.hub_installs_codex(self.setup().item_codex()):
@@ -855,7 +810,7 @@ class Web:
         # Settings -> Hubs (busweb.py): a contact's quick actions, "Link with a hub" (a job with steps), the job's outcome;
         # a plugin by a GitHub link (linkweb.py): look, install and give
         route = {"/api/bus/act": self.bus.act, "/api/bus/start": self.bus.start, "/api/bus/job": self.bus.job_view,
-                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), "/api/errand": lambda b: errandweb.act(self, b)}.get(path)
+                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), **dict.fromkeys(draftweb.PATHS, lambda b: draftweb.act(self, b)), **dict.fromkeys(firstweb.PATHS, lambda b: firstweb.act(self, path, b)), "/api/errand": lambda b: errandweb.act(self, b), "/api/resume": lambda b: resumeweb.act(self, b)}.get(path)
         if route:
             return route(body)
         if path == "/api/push/register":  # phone client: the device token for notifications (modules/web/push.py)
@@ -893,7 +848,7 @@ class Web:
             from core import codexcli
             name = body.get("account")
             if name is None:
-                got = codexcli.start_login(self.state_dir)
+                got = codexcli.start_login(self.state_dir, other=body.get("other") is True)   # core/codexshared.py
             else:   # a row of the Codex account pool (core/codexslot.py): its folder, signed out first
                 row = codexcli.pool_rows(self.state_dir, self.tail.reader.state).get(str(name))
                 if row is None:
@@ -929,10 +884,10 @@ class Web:
                 return 400, self.t("web.srv.codex_off")
             from core import codexcli
             try:
-                codexcli.logout_home(self.state_dir)
+                more = codexcli.logout_home(self.state_dir)
             except (OSError, RuntimeError) as e:
                 return 502, str(e)
-            self.put("codex.logout", None, {})
+            self.put("codex.logout", None, more)
             return 202, {"ok": True}
         if path == "/api/accounts/use":  # Settings -> Accounts, clients: switch to an account now
             # {account|name, force?} -> 200 {ok, active} | 404 not in the pool | 409 paused or busy ({error, code, until, forceable, why}); without force
@@ -970,7 +925,7 @@ class Web:
                 return 400, self.t("web.srv.module_bad_name")
             return self.put_decided("module." + path.rsplit("/", 1)[1], name, {"module": name})
         if path == "/api/plugins/toggle":  # Settings -> Plugins: disable / enable without removing
-            return self.plugin_toggle(body.get("name"), bool(body.get("enabled")))
+            return diveweb.divemodel.toggled(self, body.get("name"), bool(body.get("enabled")))   # (voice control off: its model goes)
         if path == "/api/plugins/review":  # "Review and install": a clone at the commit and a task for Hub Developer
             from modules.market.market import repo_of
             return self.plugin_review(repo_of(body.get("repo")) or str(body.get("repo") or ""))
@@ -992,7 +947,7 @@ class Web:
         if path in ("/api/plugins/install", "/api/plugins/remove", "/api/plugins/update"):  # the owner from the page
             return self.plugin_market(path.rsplit("/", 1)[1], str(body.get("repo") or body.get("name") or ""), accept)
         if path == "/api/voice":  # the Voice module: a microphone recording -> text in the input field (the owner edits and sends it)
-            return self.transcribe(body)
+            return draftweb.exact(self, body)
         if path == "/api/feed/post":  # the owner writes to a plugin channel from the page (API 1.2)
             from core.reducer import POST_MAX
             data = {"plugin": str(body.get("plugin") or ""), "text": str(body.get("text") or "")}
@@ -1883,8 +1838,8 @@ class Web:
         fetches the feeds (timelines) itself (/api/timeline). since — when the stream connected (time.monotonic): a
         build older than that may not have seen settings and files that changed without a journal event, so the key of
         such a reply is marked, and the stream's next query (after STREAM_GAP, without waiting for an event) takes a fresh build.
-        rev — how many times the reader took the core's state in place of its own (Tail.rev): that changes the snapshot
-        with no new event, and a quiet hub's stream would not see it without this in the key."""
+        rev — which reader it is and how many times it took the core's state in place of its own (Tail.rev): both change the
+        snapshot with no new event, and a quiet hub's stream would not see it without this in the key."""
         # the builder was already not awaited — until it returns, do not wait for it on every event; if the lock is free
         # the mark is stale (set after its return), and the next shared build clears it
         if self.view_stalled and self.view_lock.locked():
@@ -1952,7 +1907,7 @@ class Web:
             snap = {**snap, "core_written": {n: {**r, "on": corewrite.on_now(cfg, n)}
                                              for n, r in snap["core_written"].items()}}
         voice_on = voice.enabled(cfg, state=self.state_dir)   # it can read the built-in model's record and the cloud choice
-        out = {**snap, "clock": read_status(self.state_dir), "voice": voice_on, "jira": jira.settings(cfg),
+        out = {**snap, "clock": read_status(self.state_dir), "voice": voice_on, **draftweb.field(self, cfg, voice_on), "jira": jira.settings(cfg),
                 # a second hub has its own "Files" port; reader — the page still reads the journal (core/tail.py)
                 "files_port": files_port(self.state_dir), "reader": self.tail.health(),
                 # the hub's name is in settings; another hub of this machine without one goes by its instance name
@@ -1990,7 +1945,7 @@ class Web:
                            "bus_max_bytes": attach.bus_max_bytes(cfg)},   # a file for another hub (spec bus-files)
                 # the threshold after which an idle conversation is compacted (core/parking): the page shows progress toward it
                 **parking.context_limits(cfg, snap.get("sessions") or ()),
-                "extensions": [{"name": e["name"], "main": e["main"], **({"css": e["css"]} if e["css"] else {})}
+                "extensions": [{"name": e["name"], "main": pluginver.stamped(e["dir"], e["main"]), **({"css": e["css"]} if e["css"] else {})}
                                for e in self.extensions() if e["main"]] + plugins,
                 "plugins": self.plugins(lang), "plugin_api": PLUGIN_API, **self.accounts(), **self.codex_view(cfg),
                 "settings": self.settings_view(cfg, lang),
@@ -2398,10 +2353,11 @@ class Web:
         """Codex (experimental): a hub with the Codex host — «Settings → Accounts» under Codex's row: the sign-in (email, plan, lost or
         not), a sign-in from the page if one is going on (the link, the code, the account), and the rows of the Codex
         account pool (core/codexslot.py): name, sign-in, whether its folder has one, the limits, busy, lost, active;
-        cut: true — the tree has no pool's code (the open flavor): no "Add". A hub without the Codex host — nothing."""
+        cut: true — the tree has no pool's code (the open flavor): no "Add"; shared: true — the sign-in is the one of this
+        computer's Codex (core/codexshared.py). A hub without the Codex host — nothing."""
         if not catalog.codex_host(cfg):
             return {}
-        from core import codexcli, codexslot
+        from core import codexcli, codexshared, codexslot
         known = self.tail.reader.state.get("codex") or {}
         page = codexcli.page_status(self.state_dir) or {}
         acc = known.get("account") or {}
@@ -2412,7 +2368,7 @@ class Web:
                                    "result": page.get("result")} if page else None,
                           "pool": {"on": bool((known.get("pool") or {}).get("on")), "rows": rows,
                                    "exhausted": (acc.get("exhausted") or {}).get("until"),
-                                   **({} if codexslot.present() else {"cut": True})}}}
+                                   **({} if codexslot.present() else {"cut": True})}, **codexshared.view(self.state_dir)}}
 
     def pooled(self, cfg=None):
         """The hub has a Claude account pool: the built-in one is in the tree or a login module handles session sign-in
@@ -3225,7 +3181,7 @@ class Web:
 
             def local_host(self):
                 # localhost (with DNS rebinding protection) or the owner from the tailnet — modules/tailnet/access.py
-                return access.allowed(web.state_dir, self.headers.get("Host"), self.client_address[0], headers=self.headers)
+                return signin.admitted(web, self, access.allowed(web.state_dir, self.headers.get("Host"), self.client_address[0], headers=self.headers))
 
             def signin_needed(self):
                 """Who came is known (this machine, the owner by a provider), only the page's password is missing
@@ -3390,7 +3346,7 @@ class Web:
                 header, on a 304 too — the width of the copy, 0 for the original (/api/file); None: no header."""
                 st = tag_of[0] if tag_of else os.stat(path)   # a copy of a file (thumbnail): the tag is of its source's stat
                 tag = f'"{st.st_ino:x}-{st.st_mtime_ns:x}-{st.st_size:x}' + (   # a file swapped in by rename is another inode
-                    (f"-{tag_of[2]}" if len(tag_of) > 2 and tag_of[2] else "") + f'-w{tag_of[1]}"' if tag_of else '"')
+                    (f"-{tag_of[2]}" if len(tag_of) > 2 and tag_of[2] else "") + f'-w{tag_of[1]}"' if tag_of else mediacsp.tag_end(ctype))
                 if tag_of:   # a copy made again (a week later, a newer sips) may differ in bytes: the same picture, not the same bytes
                     tag = "W/" + tag
                 if not self.headers.get("Range") and tag.removeprefix("W/") in \
@@ -3402,7 +3358,7 @@ class Web:
                     if thumb is not None:
                         self.send_header("X-Hub-Thumb", str(thumb))
                     return self.end_headers()
-                return self.send_file(path, ctype, cache, extra={**FILE_HEADERS, **(extra or {}), "ETag": tag,
+                return self.send_file(path, ctype, cache, extra={**mediacsp.headers(FILE_HEADERS, ctype), **(extra or {}), "ETag": tag,
                                                                 **({"X-Hub-Thumb": str(thumb)} if thumb is not None else {})}, tag=tag)
 
             def t(self, key, **params):
@@ -3652,7 +3608,7 @@ class Web:
                         # without a cursor — first what is older than what is loaded, in the core's live feed (it is longer than the page's window)
                         live = [] if cursor else list(web.tail.reader.timelines.get(name) or [])
                     needle = views.fold(text)
-                    near = [hit(it, s, needle) for it in live if it.get("seq", 0) < before and views.shown_line(it)
+                    near = [hit(it, s, needle) for it in live if it.get("seq", 0) < before and asiderows.searched(it, views.shown_line)
                             and (s := views.found(it, needle)) is not None]
                     got = web.history.search(known, text, before, cursor, tab=(q.get("tab") or [""])[0][:64] or None)
                     seen = {h["key"] for h in near}
@@ -3714,7 +3670,7 @@ class Web:
                 if urlparse(self.path).path == "/api/setup":   # Settings -> Setup: the checklist of a new hub
                     full = (parse_qs(urlparse(self.path).query).get("full") or ["1"])[0] != "0"
                     local = access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers)
-                    return self.send(200, json.dumps(web.setup().status(local=local, full=full, working=web.working()),
+                    return self.send(200, json.dumps(firstweb.setup(web, web.setup().status(local=local, full=full, working=web.working())),
                                                      ensure_ascii=False))
                 if self.path.split("?")[0] == "/api/about":  # Settings -> About the hub: version, uptime, where things live
                     # what the latest journal poll published, without its lock: "About the hub" (and a client's hub

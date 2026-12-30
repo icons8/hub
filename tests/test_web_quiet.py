@@ -275,7 +275,7 @@ class QuietPage(PageInChrome):
 
     def test_group_headings_stay_the_same_nodes_through_snapshots_in_clean(self):
         # a heading is kept while its markup is the same: the markup it was put in with, not the live one Clean has marked —
-        # a heading put in anew under the pointer drops the click (reconcile.js); the first snapshot after the load counts
+        # a heading put in anew under the pointer drops the click (parts.js); the first snapshot after the load counts
         for n in ("notes-bot", "web-design"):
             self.ev("session.requested", n, session_id="s-" + n, cwd="/w", channel="cli", owner=True, role="agent")
             self.ev("session.started", n, session_id="s-" + n)

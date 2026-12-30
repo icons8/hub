@@ -5,6 +5,10 @@
 import { dayTime, el } from "./dom.js";
 import { S, sessionName } from "./state.js";
 import { t } from "./i18n.js";
+import { keepOpen } from "./keepopen.js";
+import { drawParts, live, named, on } from "./parts.js";
+import { fact } from "./reads.js";
+import { frame } from "./screen.js";
 import { goBack } from "./swipeback.js";   // the phone app: "back" moves the screen away
 
 const PERIODS = [["7", "web.kit.days_7"], ["30", "web.kit.days_30"], ["all", "web.kit.days_all"]];
@@ -91,7 +95,7 @@ function row(name, sub, own, ex, d, tags = [], title = "") {
   const last = el("span", "kit-last", lastText(own, ex, d));
   if (!d.complete && !calls(own) && !calls(ex) && !(own?.last || ex?.last)) last.title = t("web.kit.reading", { when: dayTime(d.read_from || Date.now() / 1000) });
   li.append(what, n, last);
-  return li;
+  return named(li, name);
 }
 
 function skills(d) {
@@ -123,11 +127,13 @@ function skills(d) {
   box.append(el("h3", "day", t("web.kit.skills", { count: (kit.skills || []).length })), ul);
   if (builtin.children.length) {
     const fold = el("details", "kit-fold");
+    keepOpen(fold, "kit:builtin");
     fold.append(el("summary", null, t("web.kit.builtin", { count: builtin.children.length })), builtin);
     box.append(fold);
   }
   if (gone.children.length) {
     const fold = el("details", "kit-fold kit-gone");
+    keepOpen(fold, "kit:gone");
     fold.append(el("summary", null, t("web.kit.gone", { count: gone.children.length })), gone);
     box.append(fold);
   }
@@ -175,15 +181,11 @@ function servers(d, live) {
   return box;
 }
 
-export function kitView() {
-  const name = S.kitFor, s = (S.snap.sessions || []).find((x) => x.name === name);
-  if (s) load(name);
-  const wrap = el("div", "sched kit");
-  const h = el("div", "head kit-head");
+// the period and the way back
+function headParts(name) {
   const back = el("button", "btn quiet back", t("web.kit.back"));
   back.type = "button";
-  back.addEventListener("click", () => { const to = "#/s/" + encodeURIComponent(name); if (!goBack(to)) location.hash = to; });
-  h.append(back, el("h2", "page-title", t("web.kit.title", { name: sessionName(name) })));
+  on(back, "click", "back", () => { const to = "#/s/" + encodeURIComponent(name); if (!goBack(to)) location.hash = to; });
   const seg = el("div", "seg kit-period");
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", t("web.kit.period"));
@@ -191,42 +193,46 @@ export function kitView() {
     const b = el("button", null, t(label));
     b.type = "button";
     b.setAttribute("aria-pressed", String(period() === key));
-    b.addEventListener("click", () => { localStorage.setItem(DAYS, key); load(name); window.dispatchEvent(new Event("hub-kit")); });
-    seg.append(b);
+    seg.append(on(b, "click", "period:" + key, () => { localStorage.setItem(DAYS, key); load(name); window.dispatchEvent(new Event("hub-kit")); }));
   }
-  h.append(el("span", "spacer"), seg);
-  const f = el("div", "feed"), inner = el("div", "feed-inner kit-body");
-  const d = got && gotFor === `${name}|${period()}` ? got : null;
-  if (!s) inner.append(el("p", "hint", t("web.main.no_such", { name: sessionName(name) })));
-  else if (!d) inner.append(el("p", "hint", t("web.kit.loading")));
-  else if (d.failed != null) inner.append(el("p", "hint warn", d.failed === 404 ? t("web.kit.old_server") : t("web.kit.failed")));
-  else {
-    const kit = d.kit;
-    const notes = [];
-    if (kit) notes.push(t("web.kit.set_at", { when: dayTime(kit.at) })
-      + (kit.listed ? ", " + t("web.kit.listed", { count: kit.listed.in_prompt, total: kit.listed.total }) : "")
-      + (Number.isInteger(kit.listed?.tokens) ? ", " + t("web.kit.list_tokens", { count: kit.listed.tokens }) : ""));
-    else notes.push(t("web.kit.no_set"));
-    // the denominator of the counts below: how much happened in the period (an older server does not say it)
-    if (d.volume) notes.push(t("web.kit.volume", d.volume.own)
-      + (d.used.executors_count ? "; " + t("web.kit.volume_executors", d.volume.executors) : ""));
-    if (!d.complete) notes.push(t("web.kit.reading", { when: dayTime(d.read_from || Date.now() / 1000) }));
-    const since = period() === "all" ? 0 : Date.now() / 1000 - Number(period()) * 86400;
-    if (d.files_from && d.files_from > since) notes.push(t("web.kit.files_from", { when: dayTime(d.files_from) }));
-    if ((s.tools || []).length) notes.push(t("web.kit.granted", { list: s.tools.join(", ") }));
-    // one block: the theme spaces the view's children apart, the notes are read together
-    const head = el("div", "kit-notes");
-    head.append(...notes.map((n) => el("div", "hint kit-note", n)));
-    if (d.lead) {
-      const list = d.lead.missing.slice(0, 4).join(", "), more = d.lead.missing.length - Math.min(4, d.lead.missing.length);
-      head.append(el("div", "hint warn kit-note", t("web.kit.lead_missing", { name: sessionName(d.lead.name), list })
-        + (more ? " " + t("web.kit.and_more", { count: more }) : "")));
-    }
-    if (d.used.executors_count) head.append(el("div", "hint kit-cols", t("web.kit.columns", { count: d.used.executors_count })));
-    inner.append(head);
-    inner.append(skills(d), servers(d, !["asleep", "failed"].includes(s.status) && !s.parked));
+  return [back, el("h2", "page-title", t("web.kit.title", { name: fact(() => sessionName(name)) })), el("span", "spacer"), seg];
+}
+
+// what the numbers are of: one block, the theme spaces the view's children apart and the notes are read together
+function notesOf(d, tools) {
+  const kit = d.kit, notes = [];
+  if (kit) notes.push(t("web.kit.set_at", { when: dayTime(kit.at) })
+    + (kit.listed ? ", " + t("web.kit.listed", { count: kit.listed.in_prompt, total: kit.listed.total }) : "")
+    + (Number.isInteger(kit.listed?.tokens) ? ", " + t("web.kit.list_tokens", { count: kit.listed.tokens }) : ""));
+  else notes.push(t("web.kit.no_set"));
+  // the denominator of the counts below: how much happened in the period (an older server does not say it)
+  if (d.volume) notes.push(t("web.kit.volume", d.volume.own)
+    + (d.used.executors_count ? "; " + t("web.kit.volume_executors", d.volume.executors) : ""));
+  if (!d.complete) notes.push(t("web.kit.reading", { when: dayTime(d.read_from || Date.now() / 1000) }));
+  const since = period() === "all" ? 0 : Date.now() / 1000 - Number(period()) * 86400;
+  if (d.files_from && d.files_from > since) notes.push(t("web.kit.files_from", { when: dayTime(d.files_from) }));
+  if (tools) notes.push(t("web.kit.granted", { list: tools }));
+  const head = el("div", "kit-notes");
+  head.append(...notes.map((n) => el("div", "hint kit-note", n)));
+  if (d.lead) {
+    const list = d.lead.missing.slice(0, 4).join(", "), more = d.lead.missing.length - Math.min(4, d.lead.missing.length);
+    head.append(el("div", "hint warn kit-note", t("web.kit.lead_missing", { name: fact(() => sessionName(d.lead.name)), list })
+      + (more ? " " + t("web.kit.and_more", { count: more }) : "")));
   }
-  f.append(inner);
-  wrap.append(h, f);
-  return wrap;
+  if (d.used.executors_count) head.append(el("div", "hint kit-cols", t("web.kit.columns", { count: d.used.executors_count })));
+  return head;
+}
+
+// the screen: its header and its page, both kept (screen.js); what is in them changes in place
+export function kitView() {
+  const name = S.kitFor, s = (S.snap.sessions || []).find((x) => x.name === name), { head, feed, page } = frame("kit", { head: "head kit-head", page: "feed-inner kit-body" });
+  if (s) load(name);
+  drawParts(head, [live("head", () => headParts(name))]);
+  const d = got && gotFor === `${name}|${period()}` ? got : null, hint = (cls, text) => [live("hint", () => el("p", cls, text), [text])];
+  // of it: what it says of the session (a snapshot of others' news does not draw it)
+  const works = !!s && !["asleep", "failed"].includes(s.status) && !s.parked, tools = (s?.tools || []).join(", ");
+  drawParts(page, !s ? hint("hint", t("web.main.no_such", { name: sessionName(name) })) : !d ? hint("hint", t("web.kit.loading"))
+    : d.failed != null ? hint("hint warn", d.failed === 404 ? t("web.kit.old_server") : t("web.kit.failed"))
+    : [live("notes", () => notesOf(d, tools), [d, tools]), live("skills", () => skills(d), [d]), live("mcp", () => servers(d, works), [d, works])]);
+  return [head, feed];
 }

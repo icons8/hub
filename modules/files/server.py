@@ -32,7 +32,7 @@ from core.coretext import T  # noqa: E402
 from core.reducer import NAME  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from hosts import worktree  # noqa: E402
-from modules.files import corestate, imgthumb, lost, netpaths, paths  # noqa: E402
+from modules.files import corestate, imgthumb, lost, mediacsp, netpaths, paths, signin as filesignin  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1026,7 +1026,7 @@ class Files:
             def allowed(self):
                 """localhost is as for the hub page; from the tailnet, only the owner (modules/tailnet/access.py)."""
                 return access.allowed(files.state_dir, self.headers.get("Host"), self.client_address[0],
-                                      headers=self.headers)
+                                      headers=self.headers) or filesignin.carried(files.state_dir, self)
 
             def lang(self):
                 """Page language for this request (as for the hub page)."""
@@ -1197,7 +1197,7 @@ class Files:
                     url = url._replace(path=marked)
                 if not marked and not self.allowed():
                     if self.signin_needed():
-                        return self.send(401, {"error": say(self.lang, "files.signin"), "code": "signin"})
+                        return filesignin.ask(files, self)
                     if access.via_proxy(self.client_address[0], self.headers):
                         return self.send(403, {"error": say(self.lang, self.proxied())})
                     return self.send(403, {"error": say(self.lang, self.refused("files.no_access"))})
@@ -1296,8 +1296,8 @@ class Files:
                         if not real:
                             return self.send(415, {"error": say(self.lang, "files.heic_no_sips")})
                     # "Download" is attachment; without it, inline but with a name: "Save as" will not offer "raw".
-                    # In a sandbox, except pdf: Chrome's viewer does not open in it. A foreign site cannot read the file (CORP)
-                    csp = RAW_CSP + ("" if kind == "application/pdf" else "; sandbox")
+                    # In a sandbox, except pdf (Chrome's viewer does not open in it), a video and a sound (mediacsp). A foreign site cannot read the file (CORP)
+                    csp = RAW_CSP if kind == "application/pdf" else mediacsp.policy(RAW_CSP, kind)
                     return self.send_file(real, {"Content-Type": kind, "Content-Security-Policy": csp,
                                                  "Cross-Origin-Resource-Policy": "same-site",
                                                  "X-Content-Type-Options": "nosniff", "Content-Disposition":
@@ -1317,7 +1317,7 @@ class Files:
                     # preview (cards.js fileEl); a foreign site still may not
                     from modules.connect import web as connectweb
                     frame = " ".join([*access.page_origins(files.state_dir, web_port()), *connectweb.app_origins(self)])
-                    head = {"Content-Security-Policy": RENDER_CSP + (" " + frame if frame else ""),
+                    head = {"Content-Security-Policy": mediacsp.framed(RENDER_CSP, RAW_CSP, kind) + (" " + frame if frame else ""),
                             "X-Content-Type-Options": "nosniff",
                             "Referrer-Policy": "no-referrer"}   # sites the report links to do not see its address
                     if not kind.startswith("text/html"):  # css, images, video of the report in chunks, video with seeking
@@ -1330,9 +1330,9 @@ class Files:
 
             def do_POST(self):
                 let_in = self.allowed()
+                if filesignin.answered(files, self, let_in):
+                    return
                 if not let_in or self.headers.get("X-Hub") != "1" or access.cross_site(self):
-                    if not let_in and self.signin_needed():
-                        return self.send(401, {"error": say(self.lang, "files.signin"), "code": "signin"})
                     if access.via_proxy(self.client_address[0], self.headers) and not let_in:
                         return self.send(403, {"error": say(self.lang, self.proxied())})
                     return self.send(403, {"error": say(self.lang, self.refused("files.not_from_page") if not let_in

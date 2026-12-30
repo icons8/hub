@@ -5,6 +5,7 @@ bound to what was shown — the catalog commit, the code commit and the hash of 
 rewritten script the screen did not show is a change too); the grant is the owner's, checked by the core with the
 fingerprint the look gave. A page plugin of the hub and a module never go this way."""
 import tests  # noqa: F401 — do not see the machine's settings
+import http.client
 import json
 import os
 import threading
@@ -408,6 +409,17 @@ class Served(test_web.WebTest):
         return self.req("POST", "/api/tools/add", {"link": "https://github.com/alice/seo", "entry": row["name"],
                                                    "at": got["at"], "code": row["code"], "rights": row["rights"],
                                                    "fp": row["fp"], **more})
+
+    def test_a_slow_look_is_waited_for(self):
+        # the look runs git several times: over 5 s on a loaded Windows (winstand), and the test failed on its own patience
+        waits, real = [], http.client.HTTPConnection
+
+        def connection(*a, **k):
+            waits.append(k["timeout"])
+            return real(*a, **k)
+        with mock.patch.object(http.client, "HTTPConnection", connection):
+            self.look()
+        self.assertGreaterEqual(min(waits), 30)
 
     def test_the_look_names_what_runs_and_who_has_it(self):
         got = self.look(session="a")

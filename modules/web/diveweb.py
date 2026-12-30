@@ -1,12 +1,16 @@
 """Voice control of the page (specs d4041261, d4704025; the bundled plugin "dive"): the page's way to the hub's own
-recognition of speech, the one its dictation has (modules/voice/transcribe.py), and to the model that runs the hub by the
+recognition of speech on this machine - one model of voice control's own on every hub (modules/voice/control.py,
+modules/web/divemodel.py), whatever the dictation hears with; in a language that model does not know, what the dictation
+has (modules/voice/transcribe.py) - and to the model that runs the hub by the
 person's words (modules/voice/talk.py). The page finds by itself when somebody speaks and records the phrase; nothing
 listens to the microphone but the page. While the plugin is off, as it is by default, nothing starts or goes on: why
-"disabled"; with no recognition set up in Settings - why "no_voice".
+"disabled".
 
 - GET /api/dive - can it start on this machine: {ok, v, head} or {ok: false, why: code}; head - which model it is now;
 - POST /api/dive/start {v, said} -> {run, v, wait}, 409 {why: code} when it cannot. v - CONTRACT: a page of another release
-  is told "old" and starts nothing. wait - s a phrase may take to be made out here: the page waits for its text that long and
+  is told "old" and starts nothing. why "model" - nothing hears on this machine yet: the plate offers to download the
+  model and shows how it goes (GET and POST /api/dive/model, modules/web/divemodel.py; GET /api/dive says the same under
+  `model`, after every reason a download would not mend). wait - s a phrase may take to be made out here: the page waits for its text that long and
   a little more, never less. The model's conversation begins here, with the hub in words (modules/voice/feeds.py);
 - POST /api/dive/sound {run, pieces: [{n, adpcm, size, speaking, still}]} - the next pieces of the microphone's sound, all the
   time it is on (adpcm - base64 of the sound squeezed four times, size - its samples; or pcm - base64 of PCM, 16 kHz, 16 bits,
@@ -37,8 +41,6 @@ Nothing here writes to the journal, sends a message or answers a card: the page 
 recording of a phrase is kept nowhere: it lives for the time it is being made out.
 
 ChatGPT as the model holds its conversation in a process of the build's embed (the slot "listen": hold, talk, stop)."""
-import base64
-import binascii
 import io
 import json
 import os
@@ -51,12 +53,11 @@ from urllib.parse import parse_qs, urlsplit
 from core import cutout, spoken
 from modules.voice import decide, feeds, head_claude, heard, people, sound, stream, talk, trace
 from modules.voice import transcribe as voice
-from modules.web import diveread, spokenweb
+from modules.web import divemodel, diveread, micweb, spokenweb
 
-PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace", "/api/dive/read")
+PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace", "/api/dive/read", "/api/dive/model")
 CONTRACT = 6   # what the page and this server say to each other
 TEXT_MAX = 2000
-PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
 AHEAD = 20            # pieces (two seconds of them) that came before the one awaited: it is taken for lost
 PIECES = 64           # ... in one request at most
 HOLE_MOST = 4         # s of sound that never came and has silence put in its place (longer - the sound goes on from where it is)
@@ -68,8 +69,8 @@ MAKE_OUT = 30         # s a phrase may take to be made out
 # how a phrase ended, as the plate showed it (modules/web/bundled/dive/main.js)
 HOW = {"answer", "done", "passed", "kept", "stopped", "nothing", "not_mine", "more", "lost", "exact", "remarks", "off"}
 # what the model's lines were (modules/web/bundled/dive/decide.js), the first three of them
-KINDS = {"say", "open", "back", "press", "find", "scroll", "pass", "send", "undo", "off", "ok", "none", "more", "note", "read"}
-OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "no_voice", "disabled"}
+KINDS = {"say", "open", "back", "close", "press", "fold", "choose", "type", "enter", "menu", "act", "look", "find", "scroll", "pass", "send", "undo", "off", "ok", "none", "more", "note", "read"}
+OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "mic_system", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "no_voice", "model", "disabled"}
 
 
 def carried(slot):
@@ -124,6 +125,7 @@ _airs = {}    # ... -> what its page is told
 _traces = {}  # ... -> the owner's trace of it, where they have turned it on (modules/voice/trace.py)
 _streams = {} # ... -> its sound as one stream, and the text of it (modules/voice/stream.py)
 _files = {}   # ... -> a file the model asked to read, until the phrase it goes with: {name, text, cut}
+_langs = {}   # ... -> the hub's language it began in: what hears is chosen by it to the talk's end (divemodel.lang)
 
 
 def _quiet(run=None, why="other_tab"):
@@ -132,6 +134,7 @@ def _quiet(run=None, why="other_tab"):
         _talks.pop(r).end()
         _traces.pop(r, None)
         _files.pop(r, None)
+        _langs.pop(r, None)
         flow = _streams.pop(r, None)
         if flow:
             flow.end()
@@ -148,13 +151,14 @@ def status(web, handler=None):
         return {"ok": False, "why": "no_ears"}
     if _off(web):
         return {"ok": False, "why": "disabled"}
-    if not voice.enabled(web.config(), state=web.state_dir):   # the hub's dictation is what hears: nothing is chosen there
-        return {"ok": False, "why": "no_voice"}
     who = _who(web)
     if who not in head_claude.MODELS:   # ChatGPT holds the conversation in the embed's process: can it start here
         can = _ears().status(web.state_dir)
         if not can.get("ok"):
             return can
+    # last, after all that a download would not mend: nothing hears here yet - the plate offers the model (divemodel)
+    if not divemodel.hears(web):
+        return {"ok": False, "why": "model", "model": divemodel.status(web)}
     return {"ok": True, "v": CONTRACT, "head": who}
 
 
@@ -234,20 +238,21 @@ def _start(web, body):
                                          lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT, dull=_dull())
     flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
     flow.heard = None   # the sample of the stream the next piece is to begin at; None - the sound has not begun, or had stopped
+    _langs[run] = divemodel.lang(web)
     return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}
 
 
 def _make_out(web, run, pcm, cancel, until):
-    """The sound -> its text, by the hub's own recognition (the one its dictation has), by the moment `until` at the latest;
-    "" - no words in it. The dictation
-    was turned off in the middle of the talk: nothing hears any more, and the talk is over with that reason - not a voice
+    """The sound -> its text, by the hub's own recognition (modules/web/divemodel.py), by the moment `until` at the latest;
+    "" - no words in it. What hears is gone in the middle of the talk (the model's files, or what the dictation has removed
+    where it is the one that hears): nothing hears any more, and the talk is over with that reason - not a voice
     that stays on and makes nothing out."""
-    if not voice.enabled(web.config(), state=web.state_dir):
-        _quiet(run, "no_voice")
+    if not divemodel.hears(web, _langs.get(run)):
+        _quiet(run, "model")
         raise stream.Cancelled()
     kept = _traces.get(run)   # the owner keeps the talks: the sound of the request as it went, and the whole of its answer
     try:
-        text = _recognise(web, pcm, cancel, until)
+        text = _recognise(web, pcm, cancel, until, _langs.get(run))
     except stream.Cancelled:
         raise
     except Exception as e:
@@ -259,12 +264,12 @@ def _make_out(web, run, pcm, cancel, until):
     return text
 
 
-def _recognise(web, pcm, cancel, until):
+def _recognise(web, pcm, cancel, until, said=None):
     out = io.BytesIO()
     with wave.open(out, "wb") as f:
         f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(pcm)
     try:
-        return voice.transcribe(out.getvalue(), web.config(), suffix=".wav", state=web.state_dir, cancel=cancel, deadline=until)
+        return divemodel.make_out(web, out.getvalue(), cancel, until, said)
     except voice.Empty:
         return ""
     except voice.Stopped as e:
@@ -358,53 +363,29 @@ def _pieces(pieces):
     got = []
     for x in pieces:
         n, piece = (x.get("n"), _piece(x)) if isinstance(x, dict) else (None, None)
-        if piece is None or _count(n) != n or isinstance(n, bool):
+        if piece is None or micweb.count(n) != n or isinstance(n, bool):
             return None
         got.append((n, piece, x.get("last") is True))
     return got
-
-
-def _count(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
 
 
 def _piece(body):
     """-> (the sound, a voice sounds, ms since its last loud moment, the sounds the page has found so far, the sample it
     begins at, the same moment untouched), or None - no sound in it. The sound comes squeezed (adpcm and size, its samples:
     modules/voice/sound.py spread), or as it is (pcm)."""
-    raw = _sound_of(body)
+    raw = micweb.sound_of(body)
     if raw is None:
         return None
     at = body.get("at")   # the sample of the stream it begins at; a page that does not say goes without
     # (a page that does not count its sounds: a sound is each time the voice begins)
-    return (raw[:len(raw) // 2 * 2], body.get("speaking") is True, _count(body.get("still")), _count(body["begun"]) if "begun" in body else None,
-            at if _count(at) == at and not isinstance(at, bool) else None, _bare(body))
-
-
-def _sound_of(body):
-    packed, size = "adpcm" in body, body.get("size")
-    text = body.get("adpcm" if packed else "pcm")
-    if not isinstance(text, str) or len(text) > PCM_MAX:
-        return None
-    try:
-        raw = base64.b64decode(text, validate=True)
-    except (binascii.Error, ValueError):
-        return None
-    if not packed:
-        return raw
-    return sound.spread(raw, size) if _count(size) == size and not isinstance(size, bool) else None
+    return (raw[:len(raw) // 2 * 2], body.get("speaking") is True, micweb.count(body.get("still")), micweb.count(body["begun"]) if "begun" in body else None,
+            at if micweb.count(at) == at and not isinstance(at, bool) else None, _bare(body))
 
 
 def _bare(body):
     """The same moment of the microphone with nothing done to it by the browser, for the owner's trace alone (a page sends it
     only where the trace is kept): b"" - none."""
-    bare = body.get("bare")
-    if not isinstance(bare, str) or len(bare) > PCM_MAX:
-        return b""
-    try:
-        return base64.b64decode(bare, validate=True)
-    except (binascii.Error, ValueError):
-        return b""
+    return micweb.decoded(body.get("bare")) or b""
 
 
 def _fed(run, flow):
@@ -508,6 +489,8 @@ def act(web, path, body):
         return 409, {"error": "disabled", "why": "disabled"}
     if path == "/api/dive/start":
         return _start(web, body)
+    if path == "/api/dive/model":
+        return divemodel.act(web, body)
     if path == "/api/dive/sound":
         return _sound(run, body)
     if path == "/api/dive/read":

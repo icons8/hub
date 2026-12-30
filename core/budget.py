@@ -347,7 +347,7 @@ def decide(st, names, switch_at, now, economy_at=None, renewable=(), until_limit
             continue
         used, window = fill(seen, now)
         free.append((used, name, window, seen))
-    lowest = min(free, key=lambda x: x[0]) if free else None
+    lowest = min(free := _known(free, acc), key=lambda x: x[0]) if free else None
     if lowest is None or lowest[0] >= s:
         # when at least one frees up: a busy one - by its deadline, the others - by the reset of windows above the switch threshold
         when = [max(b, _free_at(seen, s, now) or 0) for _, seen, b in rows]
@@ -379,6 +379,12 @@ def decide(st, names, switch_at, now, economy_at=None, renewable=(), until_limit
         not _read(acc, name, now) and not any(u < level for u, n, _, _ in free if n != name)
     return {"mode": "normal", "why": why, "until": None, "window": window, "account": name, "used": used,
             "resets": _resets(seen, window), **({"released": True} if released else {})}
+
+
+def _known(free, acc):
+    """The free accounts without those whose plan had ended when last asked (core/trouble.py): past its hold such an account may be
+    tried, but it is no reserve. With no other, it is tried by what waits: nothing else would learn that it is paid for."""
+    return [x for x in free if not ((acc.get("seen") or {}).get(x[1]) or {}).get("plan")] or free
 
 
 def _read(acc, name, now):

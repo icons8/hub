@@ -10,9 +10,11 @@ import { bare, isolate, locale, t } from "./i18n.js";
 import { navList } from "./navlist.js";
 import { modelTitle } from "./modelpicker.js";
 import { hubsDue, hubsGroup } from "./hubs.js";
-import { clearSessionQuery, ordered, searchHeld, sessionQuery, slotNodes, subgroups, syncSearch, viewQuery }
+import { clearSessionQuery, hasSlot, ordered, searchHeld, sessionQuery, slotNodes, subgroups, syncSearch, viewQuery }
   from "./ext.js";
-import { claim, mergeInto, placeOf, putBack, stand } from "./reconcile.js";
+import { placeOf, putBack } from "./listplace.js";
+import { box, drawParts, given, live, on, part, stay } from "./parts.js";
+import { fact, unseen } from "./reads.js";
 import { starCard } from "./starcard.js";
 import { onWaits, waitsShown } from "./tabs.js";
 import { skipped } from "./unseen.js";
@@ -28,6 +30,8 @@ import { notifyWaiting, waitingItems } from "./notify.js";
 import { fitCounts, stateCounts } from "./countsfit.js";
 import { already, setAttr } from "./still.js";
 import { attentionPill } from "./waitpill.js";
+import { autoLine, autoSaid } from "./autonote.js";
+import { calm, plainFind, staysPut, tucked } from "./calmlist.js";
 
 const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "", failed: "✕", closed: "", absent: "" };
 // the row icon follows the core status (a terminal window without a form — working, a sleeping session with a question —
@@ -46,7 +50,7 @@ const waitsOwner = (s) => s.status === "waiting";
 const isAgent = (s) => s.role === "agent";
 // a direction is an executor with a backlog (the backlog is the executor's tool); older ones come from the directions list
 const isDirection = (s) => !isAgent(s) && (!!s.backlog || (S.snap.directions || []).includes(s.name));
-const hubName = () => (S.snap.sessions.find((x) => x.kind === "hub") || {}).name;
+const hubName = () => fact(() => (S.snap.sessions.find((x) => x.kind === "hub") || {}).name);
 export const avatar = (s) => (s.kind === "hub" ? s.icon || "🧠" : isAgent(s) ? s.icon || "🤖" : isDirection(s) ? s.icon || "🧭" : s.icon || "");   // icon may also be the session's own (own_icon)
 // the group by session kind — where it lands until it is dragged elsewhere (new sessions land here too)
 // (by roles the hub opens the Team shelf: an agent among agents)
@@ -61,7 +65,7 @@ const home = (s, L) => {
   // row of its own above the shelves, as without roles
   if (rolesOn()) return hasGroup(natural(s), L) ? natural(s) : NONE.id;
   if (s.kind === "hub" && !resting(s)) return NONE.id;   // the hub is an ordinary row: outside groups at the top, can be put in a group
-  if (!isAgent(s) && resting(s)) return "rest";
+  if (!isAgent(s) && resting(s) && !staysPut(s)) return "rest";
   return hasGroup(natural(s), L) ? natural(s) : NONE.id;
 };
 // plugins can change the order inside a group (hub.addOrder, 1.10): for example, pinned directions go on top;
@@ -172,67 +176,71 @@ const litParents = () => new Set(S.snap.sessions.filter((k) => hot(k) || near(k)
 const awake = (f) => hot(f) || near(f) || f.state === "held" || crewOf(f).length > 0;   // manual mode, own executors
 const active = (s, lit) => s.kind === "hub" || near(s) || hot(s) || lit.has(s.name);
 
+// The list is drawn by parts (parts.js): a group is a part with its heading and its rows in it, a row is a part of its own, built
+// again only when its session or an executor under it has changed
 function group(g, rows, forks = [], total = rows.length) {
-  const title = groupTitle(g), box = el("section", "sgroup");
-  box.dataset.g = g.id;
+  const title = groupTitle(g);
   // a group collapses as a whole; when collapsed it shows a dot if anyone in it (executors included) waits for you or
   // sent something new; the state is remembered between visits
-  const all = rows.concat(kidsOfAll(rows, forks));
   const bare = g.id === NONE.id;   // outside groups — rows on top, with no heading
   const shut = !bare && (searchMatches ? searchShut.has("g:" + g.id) : !isOpen(g.id));   // folded ones — by id (fold.js), shared with plugins (1.31)
+  const inside = [];
+  if (!bare) inside.push(part("head", { id: g.id, title, shut, total, editing: renaming === g.id, dot: shut ? foldDot(rows.concat(kidsOfAll(rows, forks))) : "" }, groupHead));
+  if (!shut) inside.push(box("rows", "ul", "", groupRows(g, rows, forks, bare)));
+  return box("g:" + g.id, "section", "sgroup" + (bare ? " bare" : ""), inside, { g: g.id });
+}
+function groupHead({ id, title, shut, total, editing, dot }) {
+  const g = () => layout().groups.find((x) => x.id === id) || { id };
   const hw = el("div", "sgroup-hw");
   const h = el("button", "sgroup-h");
   h.type = "button";
   h.setAttribute("aria-expanded", String(!shut));
   const gt = el("span", "gt", title);
-  if (renaming === g.id) gt.replaceChildren(renameField(g));   // rename in place — the same field (groups.js)
-  else gt.addEventListener("dblclick", (e) => { if (g.id !== NONE.id) { e.preventDefault(); startRenaming(g.id); } });
-  h.append(chevron(!shut), gt, countBadge(total));   // the number counts everyone in the group, in "Now" too
-  if (shut) foldDot(h, all);
-  h.addEventListener("click", () => { foldClick("g:" + g.id, g.id, shut); renderList(); });
-  hw.append(h);
-  if (g.id !== NONE.id) {
-    const more = el("button", "gmore");
-    more.append(el("span", "gdots"));   // three dots drawn by CSS: the "⋯" glyph sits off the button's center in most fonts
-    more.type = "button";
-    more.title = t("web.groups.menu_title");
-    more.setAttribute("aria-label", t("web.groups.menu_aria", { title }));
-    more.addEventListener("click", (e) => { e.stopPropagation(); groupMenu(more.getBoundingClientRect(), g); });
-    hw.append(more);
-  }
-  if (bare) box.classList.add("bare"); else box.append(hw);
-  if (shut) return box;
-  const ul = el("ul");
-  if (!rows.length && !bare) ul.append(el("li", "g-empty", t("web.groups.empty")));
+  if (editing) gt.replaceChildren(stay(renameField(g())));   // rename in place — the same field (groups.js)
+  else on(gt, "dblclick", "rename", (n, e) => { e.preventDefault(); startRenaming(id); });
+  h.append(chevron(!shut), gt, countBadge(total), ...dotNode(dot));   // the number counts everyone in the group, in "Now" too
+  on(h, "click", "fold", () => { foldClick("g:" + id, id, shut); renderList(); });
+  const more = el("button", "gmore");
+  more.append(el("span", "gdots"));   // three dots drawn by CSS: the "⋯" glyph sits off the button's center in most fonts
+  more.type = "button";
+  more.title = t("web.groups.menu_title");
+  more.setAttribute("aria-label", t("web.groups.menu_aria", { title }));
+  on(more, "click", "menu", (n, e) => { e.stopPropagation(); groupMenu(n.getBoundingClientRect(), g()); });
+  hw.append(h, more);
+  return hw;
+}
+function groupRows(g, rows, forks, bare) {
+  if (!rows.length && !bare) return [part("empty", null, () => el("li", "g-empty", t("web.groups.empty")))];
   // plugin subgroups (hub.addSubgroups, 1.31) — headers in the same list: rows are dragged and dropped as without them
   const subs = bare ? null : subgroups(g.id, rows);
-  if (!subs) rowsInto(ul, rows, forks, "s");   // top level of groups: such rows can be dragged and dropped onto
-  else for (const sg of subs) {
+  if (!subs) return rowParts(rows, forks, "s");   // top level of groups: such rows can be dragged and dropped onto
+  return subs.flatMap((sg) => {
     const id = `${g.id}/${sg.id}`;
     foldDefault(id, sg.open);
     const open = searchMatches ? !searchShut.has("g:" + id) : isOpen(id);
-    const li = el("li", "ssub"), sh = el("button", "sgroup-h ssub-h");
-    li.dataset.sub = sg.id;
-    sh.type = "button";
-    sh.setAttribute("aria-expanded", String(open));
-    sh.append(chevron(open), el("span", "gt", sg.title), countBadge(sg.rows.length));
-    if (!open) foldDot(sh, sg.rows.concat(kidsOfAll(sg.rows, forks)));
-    sh.addEventListener("click", () => { foldClick("g:" + id, id, !open); renderList(); });
-    li.append(sh);
-    ul.append(li);
-    if (open) rowsInto(ul, sg.rows, forks, "s");
-  }
-  box.append(ul);
-  return box;
+    return [part("sub:" + sg.id, { id, sub: sg.id, title: sg.title, n: sg.rows.length, open, dot: open ? "" : foldDot(sg.rows.concat(kidsOfAll(sg.rows, forks))) }, subHead),
+      ...(open ? rowParts(sg.rows, forks, "s") : [])];
+  });
+}
+function subHead({ id, sub, title, n, open, dot }) {
+  const li = el("li", "ssub"), sh = el("button", "sgroup-h ssub-h");
+  li.dataset.sub = sub;
+  sh.type = "button";
+  sh.setAttribute("aria-expanded", String(open));
+  sh.append(chevron(open), el("span", "gt", title), countBadge(n), ...dotNode(dot));
+  li.append(on(sh, "click", "fold", () => { foldClick("g:" + id, id, !open); renderList(); }));
+  return li;
 }
 
 // a folded header gets a dot if anyone under it waits for you or sent something new
-function foldDot(h, all) {
-  const wants = all.some((x) => waitsOwner(x) || (x.attention && !x.unread));
-  if (!wants && !all.some((x) => x.unread)) return;
-  const d = el("span", wants ? "fdot wants" : "fdot");
-  d.title = wants ? t("web.sidebar.group_wants") : t("web.sidebar.group_fresh");
-  h.append(d);
+function foldDot(all) {
+  return all.some((x) => waitsOwner(x) || (x.attention && !x.unread)) ? "wants" : all.some((x) => x.unread) ? "fresh" : "";
+}
+function dotNode(dot) {
+  if (!dot) return [];
+  const d = el("span", dot === "wants" ? "fdot wants" : "fdot");
+  d.title = dot === "wants" ? t("web.sidebar.group_wants") : t("web.sidebar.group_fresh");
+  return [d];
 }
 
 // by roles: handed-in tasks under an agent past the freshest DONE_SHOWN fold behind one row; allDone — the agents whose
@@ -250,54 +258,52 @@ function doneFold(s, sorted) {
   return { shown: sorted.filter((f) => !hide.has(f.name)), extra };
 }
 // the row under the shown tasks: "12 more done" opens them all, "Hide done" folds them back; a button with a key of its
-// own (reconcile.js keeps it across snapshots), Tab reaches it
-function doneToggle(s, extra) {
-  const open = allDone.has(s.name), li = el("li", "tasks-more"), b = el("button", "srow more-done");
-  li.dataset.more = s.name;
+// own, Tab reaches it
+function doneToggle({ name, open, extra }) {
+  const li = el("li", "tasks-more"), b = el("button", "srow more-done");
+  li.dataset.more = name;
   b.type = "button";
   b.setAttribute("aria-expanded", String(open));
   b.append(el("span", "glyph", ""), el("span", "txt", open ? t("web.roles.less_done") : t("web.roles.more_done", { count: extra })));
-  b.addEventListener("click", () => { if (allDone.has(s.name)) allDone.delete(s.name); else allDone.add(s.name); renderList(); });
-  li.append(b);
+  li.append(on(b, "click", "more", () => { if (!allDone.delete(name)) allDone.add(name); renderList(); }));
   return li;
 }
 
 // top-level rows with their executors below; mark is "s" (drag and drop, groups) or "m" (row menu only)
-function rowsInto(ul, rows, forks, mark) {
-  for (const s of rows) {
-    const all = kidsOf(s, forks);
-    // in "Now" the rows under a parent are all the busy ones, exactly those in the counter (selected by awake, once in
-    // buildList): expanding only those that need you while keeping the working ones in the counter gave a counter of
-    // "3" with one visible row, and the number of rows changed with every "read / opened / waiting"
-    const inQueue = queuedFor(s.name);   // queued requests of its executors — rows under it
-    const li = sessionRow(s, all, null, inQueue);
-    li.dataset[mark] = s.name;
-    ul.append(li);
-    if ((all.length || inQueue.length) && forksOpen(s, all)) {
-      const sub = el("li", "forks");
-      const inner = el("ul");
-      // working ones above sleeping ones, queued ones last; the name is shown without the parent's name in front;
-      // in "Now" those that need you come first: eight working ones don't push "waiting for you" down;
-      // while searching, a better name match goes first among the rows of this parent (like top-level rows, buildList)
-      // within one rank the freshest is on top (since — when it took its current state, for a sleeping one when it fell
-      // asleep); without it the order was the creation order and the newest sleeping one sank to the bottom
-      const rank = (f) => 3 * (searchMatches?.get(f.name) ?? NO_MATCH) + (smart() && needsYou(f) ? 0 : 1 + resting(f));   // the match is the senior part (the state is 0..2)
-      const fresh = (a, b) => (b.since || 0) - (a.since || 0);
-      // nested rows get a key of their own (reconcile.js): data-s / data-m enable drag and the menu of a top-level row
-      const own = (li, key, name) => { li.dataset[key] = name; return li; };
-      const sorted = [...all].sort((a, b) => rank(a) - rank(b) || fresh(a, b));
-      // by roles an agent may have hundreds of handed-in tasks: the live ones (working, waiting, stopped, error, free)
-      // stay, of the handed-in only the freshest DONE_SHOWN and the open one; the rest behind "N more done" (not while
-      // searching: a match is never hidden). The counter on the agent's row still counts them all
-      const { shown, extra } = doneFold(s, sorted);
-      inner.append(...shown.map((f) => own(sessionRow(f, [], s.name), "f", f.name)),
-        ...inQueue.map((q) => own(queueRow(q, s), "q", q.name)));
-      if (extra) inner.append(doneToggle(s, extra));
-      sub.append(inner);
-      ul.append(sub);
-    }
-  }
-}
+const rowParts = (rows, forks, mark) => rows.flatMap((s) => {
+  const all = kidsOf(s, forks);
+  // in "Now" the rows under a parent are all the busy ones, exactly those in the counter (selected by awake, once in
+  // buildList): expanding only those that need you while keeping the working ones in the counter gave a counter of
+  // "3" with one visible row, and the number of rows changed with every "read / opened / waiting"
+  const inQueue = queuedFor(s.name);   // queued requests of its executors — rows under it
+  const top = rowPart(s, mark, all, null, inQueue);
+  if (!((all.length || inQueue.length) && forksOpen(s, all))) return [top];
+  // working ones above sleeping ones, queued ones last; the name is shown without the parent's name in front;
+  // in "Now" those that need you come first: eight working ones don't push "waiting for you" down;
+  // while searching, a better name match goes first among the rows of this parent (like top-level rows, buildList)
+  // within one rank the freshest is on top (since — when it took its current state, for a sleeping one when it fell
+  // asleep); without it the order was the creation order and the newest sleeping one sank to the bottom
+  const rank = (f) => 3 * (searchMatches?.get(f.name) ?? NO_MATCH) + (smart() && needsYou(f) ? 0 : 1 + resting(f));   // the match is the senior part (the state is 0..2)
+  const fresh = (a, b) => (b.since || 0) - (a.since || 0);
+  const sorted = [...all].sort((a, b) => rank(a) - rank(b) || fresh(a, b));
+  // by roles an agent may have hundreds of handed-in tasks: the live ones (working, waiting, stopped, error, free)
+  // stay, of the handed-in only the freshest DONE_SHOWN and the open one; the rest behind "N more done" (not while
+  // searching: a match is never hidden). The counter on the agent's row still counts them all
+  const { shown, extra } = doneFold(s, sorted);
+  // nested rows have a mark of their own: data-s / data-m enable drag and the menu of a top-level row
+  return [top, box("forks:" + s.name, "li", "forks", [box("rows", "ul", "", [...shown.map((f) => rowPart(f, "f", [], s.name)),
+    ...inQueue.map((q) => live("q:" + q.name, () => queueRow(q, s), [q, s])),
+    ...(extra ? [part("more", { name: s.name, open: allDone.has(s.name), extra }, doneToggle)] : [])])])];
+});
+// a row: what it is made of besides what its build reads of the snapshot — the records of its session and of the executors under
+// it, and what this page itself knows of it (opened, just viewed, found by the search)
+const rowPart = (s, mark, forks, under, queue = []) => {
+  if (hasSlot("sidebar.session")) unseen(() => slotNodes("sidebar.session", { session: s }));   // a plugin's badge is drawn on every snapshot, as it was promised
+  return live(`${mark === "f" ? "f" : "row"}:${s.name}`, () => { const li = sessionRow(s, forks, under, queue); li.dataset[mark] = s.name; return li; },
+    [s, mark, under, smart(), !!S.cur && S.cur.name === s.name, !!searchMatches?.has(s.name), forks.length || queue.length ? forksOpen(s, forks) : null,
+      // what this page itself changes in a record (seen, dismissed)
+      wasNew.get(s.name), marked(s), [s, ...forks].map((x) => `${!!x.unread}${!!x.attention}`).join(), ...forks, ...queue]);
+};
 
 // "Now" by state: sections by what is needed from you, top to bottom; a session goes into the first one that fits, a
 // parent goes into the section of its most urgent executor. Core facts only, no model: "Waiting for you" is the core
@@ -342,12 +348,7 @@ function sections(top, forks) {
   }
   const nodes = [];
   const idle = top.filter((s) => !at.get(s.name)).sort((a, b) => pinned(b) - pinned(a));
-  if (idle.length) {
-    const box = el("section", "sgroup bare"), ul = el("ul");
-    rowsInto(ul, idle, forks, "m");
-    box.append(ul);
-    nodes.push(box);
-  }
+  if (idle.length) nodes.push(box("idle", "section", "sgroup bare", [box("rows", "ul", "", rowParts(idle, forks, "m"))]));
   for (const [k, title] of SECTIONS) {
     const rows = top.filter((s) => at.get(s.name) === k).map((s) => [s, ORDER[k](s)])
       .sort((x, y) => (x[1] === y[1] ? 0 : x[1] < y[1] ? -1 : 1)).map((x) => x[0]);
@@ -358,27 +359,25 @@ function sections(top, forks) {
 
 // a section is like a group (collapsible, remembers it), but without a menu or drag and drop: a row's place is decided by its state
 function section(k, title, rows, forks) {
-  const id = "a:" + k, box = el("section", "sgroup asec");
-  box.dataset.sec = k;   // not data-g: rows can't be dropped there (groups.js)
-  const shut = !isOpen(id);
+  const id = "a:" + k, shut = !isOpen(id);
+  sectionRows.set(k, [rows, forks]);
+  return box("sec:" + k, "section", "sgroup asec", [part("head", { k, title, shut, n: rows.length }, sectionHead),
+    ...(shut ? [] : [box("rows", "ul", "", rowParts(rows, forks, "m"))])], { sec: k });   // not data-g: rows can't be dropped there (groups.js)
+}
+const sectionRows = new Map();   // section → what stands in it now ("Mark all read")
+function sectionHead({ k, title, shut, n }) {
   const h = el("button", "sgroup-h" + (k === "wait" ? " alarm" : ""));
   h.type = "button";
   h.setAttribute("aria-expanded", String(!shut));
-  h.append(chevron(!shut), el("span", "gt", title), countBadge(rows.length));
-  h.addEventListener("click", () => { setOpen(id, shut); renderList(); });
-  if (k === "own") {   // "Mark all read": the sessions of the section and their executors with something new — at once
-    const hw = el("div", "sgroup-hw"), all = el("button", "read-all", t("web.sidebar.read_all"));
-    all.type = "button";
-    all.title = t("web.sidebar.read_all_title");
-    all.addEventListener("click", () => readAll(rows, forks));
-    hw.append(h, all);
-    box.append(hw);
-  } else box.append(h);
-  if (shut) return box;
-  const ul = el("ul");
-  rowsInto(ul, rows, forks, "m");
-  box.append(ul);
-  return box;
+  h.append(chevron(!shut), el("span", "gt", title), countBadge(n));
+  on(h, "click", "fold", () => { setOpen("a:" + k, shut); renderList(); });
+  if (k !== "own") return h;
+  // "Mark all read": the sessions of the section and their executors with something new — at once
+  const hw = el("div", "sgroup-hw"), all = el("button", "read-all", t("web.sidebar.read_all"));
+  all.type = "button";
+  all.title = t("web.sidebar.read_all_title");
+  hw.append(h, on(all, "click", "read", () => readAll(...sectionRows.get(k))));
+  return hw;
 }
 
 // "Mark all read" in "Sent on their own": the core's "read" for each session there and for its executors with something
@@ -454,12 +453,11 @@ function forkToggle(s, mine, queued = []) {
     + ". " + (open ? t("web.sidebar.collapse") : t("web.sidebar.expand"));
   tog.append(el("span", "n", String(n)), chevron(open));   // the number alone, by roles too; the tooltip says what it counts
   if (!open && (wants || fresh)) tog.append(el("span", wants ? "fdot wants" : "fdot", ""));
-  tog.addEventListener("click", (e) => {
+  return on(tog, "click", "forks", (n, e) => {
     e.stopPropagation();
     if (searchMatches) searchShut[open ? "add" : "delete"](s.name); else openForks[s.name] = !open;
     renderList();
   });
-  return tog;
 }
 
 // the executor queue of a mini hub (core: queue in the snapshot), three kinds of rows: a new request is a pale row under
@@ -514,7 +512,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   const bgWork = s.state === "idle" && (s.background || []).length;   // caption: what runs in the background
   // manual mode and not yet started — by state: "idle" (a green dot) would be untrue for a session that isn't running
   // an idle session whose executors are working (a mini hub delegated and ended its turn) gets the same icon as a working one
-  const crew = crewOf(s).length;
+  const crew = fact(() => crewOf(s).length);
   // by roles a task row (an executor under whoever raised it) shows its task's status; an agent never shows "asleep"
   const asTask = under && rolesOn() && isRunner(s) ? taskStatus(s, crew) : null;
   const look = asTask ? TASK_LOOK[asTask] : s.state === "held" ? "held" : s.state === "absent" ? "absent" : crew ? "busy"
@@ -527,7 +525,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   // the session name as is (not the task text); the task goes into the tooltip, and for a sleeping executor — whose
   // task it was
   const task = isRunner(s) && s.about;
-  const nm = el("span", "nm", s.kind === "hub" || s.system ? sessionLabel(s) : shortName(s.name, under));
+  const nm = el("span", "nm", s.kind === "hub" || s.system ? fact(() => sessionLabel(s)) : shortName(s.name, under));
   nm.title = (s.role === "agent" || task) && s.about ? `${s.name} — ${s.about}` : s.name;
   const av = asTask ? "" : avatar(s);   // a task row has a status, not its agent's face
   if (av) {
@@ -541,7 +539,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
     : t("web.sidebar.bg_many", { count: cmds.length, title: first.title || first.id });
   const label = bgWork ? [helpers, cmdLabel].filter(Boolean).join(", ") : labelOf(s);
   // the hub's helpers take the place of "main session": the row is narrow, and the model must not be cut off
-  const lb = el("span", "lb", s.kind === "hub" && !(bgWork && helpers) ? t("web.sidebar.main_session", { label })
+  const lb = el("span", "lb", s.kind === "hub" && !(bgWork && helpers) ? (calm() ? label : t("web.sidebar.main_session", { label }))
     : s.role === "agent" && s.about ? `${label}, ${s.about}` : label);
   const base = lb.textContent;   // nothing on top (recap, result) — then "waited" is allowed
   // what it is working on now — the watchdog's recap (like the recap in Claude Code) instead of the agent description
@@ -625,7 +623,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   // stopped at once (the owner's "Stop executor", hub session stop): not "asleep" after handing in — as in its header
   if (isRunner(s) && s.stopped && s.state === "asleep") {
     lb.textContent = s.stopped.by === "owner" ? t("web.main.stopped_you", { at: dayTime(s.stopped.ts) })
-      : t("web.main.stopped_by", { name: sessionName(s.stopped.by), at: dayTime(s.stopped.ts) });
+      : t("web.main.stopped_by", { name: fact(() => sessionName(s.stopped.by)), at: dayTime(s.stopped.ts) });
     lb.title = s.about ? `${lb.textContent}: ${s.about}` : lb.textContent;
   }
   // by roles: a task row says its status in one word (the details — the core's caption and the task — in the tooltip); an
@@ -702,30 +700,28 @@ function sessionRow(s, forks = [], under = null, queued = []) {
     tag.setAttribute("role", "button");
     tag.tabIndex = 0;
     tag.title = t("web.sidebar.tag_guess_title");
-    // the row stays the same node while its markup is unchanged (reconcile.js): take the session from the snapshot at click time
-    const off = (e) => {
+    const off = (n, e) => {
       e.stopPropagation(); e.preventDefault();
       const cur = S.snap.sessions.find((x) => x.name === s.name);
       if (cur) cur.attention = null;
       renderList(); post("/api/dismiss", { session: s.name });
     };
-    tag.addEventListener("click", off);
-    tag.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") off(e); });
+    on(tag, "click", "dismiss", off);
+    on(tag, "keydown", "dismiss", (n, e) => { if (e.key === "Enter" || e.key === " ") off(n, e); });
     b.append(tag); b.dataset.mark = "soft";
   }
   else if (fresh) { const d = el("span", "dot"); d.title = t("web.sidebar.dot_title"); b.append(d); b.dataset.mark = "dot"; }
-  b.append(...slotNodes("sidebar.session", { session: s }).map(stand));   // plugin badges on the session row: a node already in the page stays there (reconcile.js)
+  b.append(...unseen(() => slotNodes("sidebar.session", { session: s })).map(stay));   // plugin badges on the session row: a node already in the page stays there (parts.js)
   // everything right of the name is for the caption; a parent of executors also has a twin column of the counter (::after)
   if (smart()) b.style.setProperty("--lb-span", `span ${b.children.length - 1 + (li.classList.contains("has-forks") ? 1 : 0)}`);
   if (searchMatches?.has(s.name)) b.dataset.searchMatch = "true";   // Enter opens the first of them from the top of the list
-  b.addEventListener("click", () => { endSearch(); go(s.name); });
+  on(b, "click", "open", () => { endSearch(); go(s.name); });
   li.append(b);
   if (s.engine_off) {
-    const m = moreMenu("engoff:" + s.name, offActions(s), t("web.engines.off_mark", { engine: engineLabel(s.engine_off) }));
-    m.classList.add("eng-off");
-    m.querySelector(".menu-btn").className = "menu-btn eng-off-btn";
+    const m = moreMenu("engoff:" + s.name, offActions(s), t("web.engines.off_mark", { engine: engineLabel(s.engine_off) }),
+      { cls: "eng-off", button: { cls: "menu-btn eng-off-btn" } });
     li.classList.add("has-eng-off");
-    li.append(m);
+    li.append(stay(m));   // the one on the page stays in its row (parts.js)
   }
   if (forks.length || queued.length) {
     const t = forkToggle(s, forks, queued);
@@ -779,23 +775,6 @@ function tabSignal() {
 
 // a task for the hub via the "Auto" button: the hub layout commands do everything, there is no new core code for it
 const AUTO_TASK = t("web.groups.auto_task");
-// what "Auto" got — a line right under the buttons for 10 s, on any width: the answer grows from where it was pressed (the
-// banner was far from it on a desktop and hidden on a phone's session list). The line is always there, empty when there is
-// nothing to say: its text is set on the live node, so the built markup of the buttons does not change (reconcile.js keeps
-// the row and the focus on "Auto") and a screen reader hears the change of an existing status line; kept here, as the list
-// is drawn anew on every snapshot
-let autoNote = null;
-const autoLine = () => {
-  const n = document.querySelector("#list .g-tools .g-auto-note");
-  if (n && n.textContent !== (autoNote?.text || "")) n.textContent = autoNote?.text || "";
-};
-function autoSaid(text) {
-  const until = Date.now() + 10000;
-  autoNote = { text, until };
-  autoLine();
-  setTimeout(() => { if (autoNote?.until === until) { autoNote = null; autoLine(); } }, 10000);
-}
-
 export function renderList() {
   // we don't rebuild the list in the middle of a drag (the row under the pointer would vanish); it is rebuilt on drop.
   // The group title field survives a rebuild: the same node moves into the new heading (groups.js keepingEditor)
@@ -868,6 +847,34 @@ function placeEnd() {
   if (end && bar && end.parentElement !== bar) bar.append(end);
 }
 
+function removeAll(names) {
+  const b = el("button", "btn quiet danger rest-all");
+  b.type = "button";
+  b.append(icon("close"), document.createTextNode(t("web.sidebar.remove_all")));
+  return on(b, "click", "remove", () => askRemove(names));
+}
+function groupTools({ custom, hub }) {
+  const tools = el("div", "g-tools");
+  const button = (cls, label, title, key, act) => {
+    const b = el("button", "btn quiet" + cls, label);
+    b.type = "button";
+    if (title) b.title = title;
+    tools.append(on(b, "click", key, act));
+  };
+  button(" add-group", t("web.groups.add"), "", "add", () => addGroup());
+  if (custom) button("", t("web.groups.reset"), t("web.groups.reset_title"), "reset", resetLayout);
+  if (!hub) return tools;
+  button(" auto", t("web.groups.auto"), t("web.groups.auto_title"), "auto", () => confirmDlg(t("web.groups.auto_dlg_title"),
+    t("web.groups.auto_dlg_text"), t("web.groups.auto_send"), async () => {
+      const r = await post("/api/send", { session: hubName(), text: AUTO_TASK, action: true });   // like the hub form: an ordinary user message
+      autoSaid(r.error || t("web.groups.auto_sent"));
+    }, "primary"));
+  const note = el("p", "hint g-auto-note");
+  note.setAttribute("role", "status");
+  tools.append(note);
+  return tools;
+}
+
 function buildList() {
   listReady();   // the loading plates of index.html: the first snapshot has come
   document.documentElement.classList.toggle("hub-roles", rolesOn());   // themes style task rows by it
@@ -880,6 +887,7 @@ function buildList() {
   // nodes stay in place — a focused button doesn't lose focus on a new snapshot
   placeNodes($("slot-sidebar-tiles"), slotNodes("sidebar.tiles"));
   syncSearch();   // an open view may hold the field (1.39): the list is then whole
+  plainFind();
   const q = sessionQuery().trim().toLowerCase();
   // the search covers names only, by the rule of the native clients (names.js): the start of the name, then of a word,
   // then inside a word; separators, case, diacritics and the other keyboard layout do not matter
@@ -907,17 +915,17 @@ function buildList() {
   // first, then from the start of a word, equal ones keep their order; the order of groups and the manual layout stay as
   // they are, so the list doesn't jump from letter to letter while typing
   const rank = (rows) => q ? [...rows].sort((a, b) => (best.get(a.name) ?? NO_MATCH) - (best.get(b.name) ?? NO_MATCH)) : rows;
-  const all = S.snap.sessions.filter((s) => !searchMatches || included.has(s.name));
+  const all = S.snap.sessions.filter((s) => (searchMatches ? included.has(s.name) : !tucked(s)));
   const lay = layout();
   const forks = all.filter((s) => parentOf(s));  // under whoever started them, not in the common groups
   const every = all.filter((s) => !parentOf(s));
   noteLeaving();
-  now = { smart: onlyActive && !q,
+  now = { smart: onlyActive && !q && !calm(),
     hot: new Set(S.snap.sessions.filter((s) => needsYou(s) || s.status === "working" || queued(s) || waits(s)).map((s) => s.name)) };
   const lit = litParents();
   const top = smart() ? every.filter((s) => active(s, lit)) : every;
   // the toggle numbers cover the whole fleet, not what the search found
-  const fleet = q ? S.snap.sessions.filter((s) => !parentOf(s)) : every;
+  const fleet = q ? S.snap.sessions.filter((s) => !parentOf(s) && !tucked(s)) : every;
   activeBar(fleet.length, smart() ? top.length : fleet.filter((s) => active(s, lit)).length);
   const place = new Map(every.map((s) => [s.name, home(s, lay)]));
   const total = {};   // total in the group — for its number
@@ -927,13 +935,10 @@ function buildList() {
   const rested = by.rest || [];
   const restKids = kidsOfAll(rested, forks);
   const list = $("list");
+  const spot = placeOf(list);   // before anything in it changes
   const wasOpen = restOpen(!!list.querySelector("details")?.open, q ? "?" + q : rested.concat(restKids).some((s) => s.name === S.selected) ? S.selected : null);
   // the hub goes first among rows outside groups, until it is moved
   const free = (by[NONE.id] || []).sort((a, b) => (b.kind === "hub") - (a.kind === "hub"));
-  // the list is built whole, not in parts: built in parts, it briefly consisted of the hub alone, and any layout read
-  // in the middle (a plugin in a row, getBoundingClientRect) cut the scroll to zero — "the list jumps to the top". It
-  // is installed with a single replaceChildren only on rename; normally it is merged into the previous one (mergeInto)
-  // — the guarantee there is different: merging doesn't read layout, and the build happens in detached nodes
   const nodes = smart() ? sections(top, forks.filter(awake)) : [group(NONE, rank(arrange(NONE.id, free, lay)), forks)];
   remember();   // after sections: it marks "was in New"
   for (const g of smart() ? [] : lay.groups) {
@@ -942,66 +947,27 @@ function buildList() {
     nodes.push(group(g, rank(arrange(g.id, rows, lay)), forks, total[g.id] || 0));
   }
   if (rested.length && !smart()) {
-    nodes.push(restGroup([el("span", "gt", t("web.sidebar.group_resting")), countBadge(rested.length)], wasOpen, () => {
-      // sleeping rows aren't draggable, but they have a row menu; their executors are under them, as in groups (a
-      // sleeping hub executor brings its own here), and "Remove all" also takes the sleeping ones among them (first) —
-      // otherwise they would surface as rows after the parent is removed
-      const ul2 = el("ul");
-      rowsInto(ul2, rank(rested), forks, "m");
-      // the names are in the markup and read at the press: the button stays the same node across snapshots (reconcile.js)
-      const all2 = el("button", "btn quiet danger rest-all");
-      all2.type = "button";
-      all2.dataset.names = JSON.stringify(restKids.filter(resting).concat(rested).map((s) => s.name));
-      all2.append(icon("close"), document.createTextNode(t("web.sidebar.remove_all")));
-      all2.addEventListener("click", () => askRemove(JSON.parse(all2.dataset.names)));
-      return [ul2, all2];
-    }, renderList));
+    // sleeping rows aren't draggable, but they have a row menu; their executors are under them, as in groups (a
+    // sleeping hub executor brings its own here), and "Remove all" also takes the sleeping ones among them (first) —
+    // otherwise they would surface as rows after the parent is removed
+    const names = restKids.filter(resting).concat(rested).map((s) => s.name);
+    nodes.push(restGroup(rested.length, wasOpen, () => [box("rows", "ul", "", rowParts(rank(rested), forks, "m")), part("remove", names, removeAll)], renderList));
   }
   // the linked hubs (the hub bus): once there is one (hubs.js); folds like a group, the choice is remembered (fold.js)
-  const hubs = q ? null : hubsGroup(isOpen("a:hubs"), (open) => { setOpen("a:hubs", open); renderList(); },
+  const hubs = q ? [] : hubsGroup(isOpen("a:hubs"), (open) => { setOpen("a:hubs", open); renderList(); },
     smart() ? (c) => near({ name: ":hub:" + c.name }) : null);   // "Now": the open hub and the just viewed stay
-  if (hubs) nodes.push(hubs);
-  if (!all.length && q) nodes.push(el("p", "hint", t("web.sidebar.nothing_found")));
-  const tools = el("div", "g-tools");
-  const add = el("button", "btn quiet add-group", t("web.groups.add"));
-  add.type = "button";
-  add.addEventListener("click", () => addGroup());
-  tools.append(add);
-  if (lay.custom) {
-    const reset = el("button", "btn quiet", t("web.groups.reset"));
-    reset.type = "button";
-    reset.title = t("web.groups.reset_title");
-    reset.addEventListener("click", resetLayout);
-    tools.append(reset);
-  }
-  const hub = S.snap.sessions.find((x) => x.kind === "hub");
-  if (hub) {
-    const auto = el("button", "btn quiet auto", t("web.groups.auto"));
-    auto.type = "button";
-    auto.title = t("web.groups.auto_title");
-    auto.addEventListener("click", () => confirmDlg(t("web.groups.auto_dlg_title"),
-      t("web.groups.auto_dlg_text"), t("web.groups.auto_send"), async () => {
-        const to = S.snap.sessions.find((x) => x.kind === "hub") || hub;   // the button lives across snapshots (reconcile.js)
-        const r = await post("/api/send", { session: to.name, text: AUTO_TASK, action: true });   // like the hub form: an ordinary user message
-        autoSaid(r.error || t("web.groups.auto_sent"));
-      }, "primary"));
-    tools.append(auto);
-    const note = el("p", "hint g-auto-note");
-    note.setAttribute("role", "status");
-    tools.append(note);
-  }
+  nodes.push(...hubs);
+  if (!all.length && q) nodes.push(part("none", null, () => el("p", "hint", t("web.sidebar.nothing_found"))));
+  const tools = part("tools", { custom: !!lay.custom, hub: S.snap.sessions.some((x) => x.kind === "hub") }, groupTools);
   // groups are in "All"; in "Now" a row's place is decided by its state. While searching the list is a filter, not the groups:
   // the buttons give way to a line saying so
   // (nothing found — that line alone is the whole answer)
   // Clean shows them right under the groups, before the sleeping ones (clean.js groupTools): put there at once, or every redraw
   // would move them to the end and back
-  const sleeping = document.documentElement.classList.contains("th-clean") && !q ? nodes.findIndex((n) => n.matches("details.resting")) : -1;
-  if (!smart() && (!q || all.length)) nodes.splice(sleeping < 0 ? nodes.length : sleeping, 0, q ? el("p", "hint g-tools-note", t("web.groups.search_off")) : tools);
-  const spot = placeOf(list);
-  // the group title field moves into the new heading (groups.js) — while a rename is in progress, the list is replaced
-  // whole; otherwise rows whose markup didn't change stay the same nodes (reconcile.js: a click isn't lost on a redraw)
-  if (renaming) { list.replaceChildren(...nodes); claim(list); } else mergeInto(list, nodes);
-  putBack(list, spot);
+  const sleeping = document.documentElement.classList.contains("th-clean") && !q ? nodes.findIndex((n) => n.key === "resting") : -1;
+  if (!smart() && (!q || all.length) && !calm()) nodes.splice(sleeping < 0 ? nodes.length : sleeping, 0, q ? part("tools note", null, () => el("p", "hint g-tools-note", t("web.groups.search_off"))) : tools);
+  const news = drawParts(list, nodes);
+  if (news) putBack(list, spot);   // it measures the rows: the same list is where it was
   autoLine();   // a line put in anew (another look, a rename) gets its text back
   attentionPill(S.snap.sessions.filter(waitsOwner));
   awayStrip();
@@ -1012,7 +978,7 @@ function buildList() {
   placeNodes($("aside-foot"), [...slotNodes("sidebar.footer"), counts]);   // plugin nodes stay in place: a field in the footer keeps focus
   if (!counts.__fit) fitCounts(counts);
   footEmpty();
-  putBack(list, spot);   // once more after the footer plugins: they may reorder the rows
+  if (news) putBack(list, spot);   // once more after the footer plugins: they may reorder the rows
 }
 
 // "Settings" and the sections (Schedule, Flow, plugin views, the sidebar.nav slot) sit behind the ☰ button in the search
@@ -1185,6 +1151,9 @@ function activeBar(n, a) {
   }
   setAttr(all, "aria-pressed", String(!onlyActive));
   setAttr(act, "aria-pressed", String(onlyActive));
+  // a new hub with one row has nothing to choose from; in the phone app the row also holds the search and the limits
+  all.hidden = act.hidden = calm();
+  bar.hidden = calm() && !document.documentElement.classList.contains("hub-row");
 }
 
 // the tooltip of the "away" mark (the strip, and the chip in a session's header on a phone)

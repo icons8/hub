@@ -20,7 +20,7 @@ export function attach(dive, hub) {
   const reader = createReader((k) => d(`say_${k}`)), book = createBook();
   let track = null, asking = false, lost = false, failed = false, lastPicture = null, frames = [], back = 0, moving = 0, reloaded = false, awake = false;
 
-  const little = createLittle({ el, t, onStop: () => dive.stop(), onOff: () => dive.turn(!dive.on), onName: (name) => dive.pick(name),
+  const little = createLittle({ el, t, onStop: () => dive.halt(), onGo: () => dive.go(), onKeep: () => dive.keepBack(), onKeys: (e) => { if (dive.on) dive.keys(e); }, onOff: () => dive.turn(!dive.on), onName: (name) => dive.pick(name),
     onSeen: () => dive.on && dive.seen(), onClose: () => release(true) });
 
   // ---- the chosen window
@@ -243,9 +243,7 @@ export function attach(dive, hub) {
       if (reloaded) { reloaded = false; dive.say({ line: d("reloaded"), more: supported() ? d("pick") : "", press: supported() ? pick : null, stay: true }); return; }
     }
     if (!little.open) return;
-    const n = view.mode === "sending" && dive.draft?.files?.length;
-    if (n) view = { ...view, more: d("sending", { n }) };
-    else if (view.mode === "acting" && view.more) view = { ...view, more: d("how") };   // Esc and a click on another program do not get here
+    if (view.mode === "acting" && view.more) view = { ...view, more: d("how") };   // Esc and a click on another program do not get here
     else if (!view.line && !view.act && !view.more) view = { ...view, ...tale() };
     else if (view.mode === "answer" && !view.stay) {   // the line here never goes empty: after an answer, where the list stands
       view = { ...view, stay: true };

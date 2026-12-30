@@ -38,6 +38,7 @@ SCRIPTS = (("ru", ((0x400, 0x4FF),)),
            ("ko", ((0x1100, 0x11FF), (0x3130, 0x318F), (0xAC00, 0xD7AF))),
            ("ja", ((0x3040, 0x30FF),)),
            ("zh-CN", ((0x3400, 0x4DBF), (0x4E00, 0x9FFF))))
+SCRIPT_LANGS = {"uk", *(code for code, _ in SCRIPTS)}   # the languages letters tell from Latin
 WIDE = {"ko": 2, "ja": 2, "zh-CN": 2}   # a character of these scripts is a syllable or a word, not a letter
 # the letters are language data (core/langdata.py, `letters`)
 UK = set(langdata.get("uk", "letters", "own", ""))          # letters used only in Ukrainian

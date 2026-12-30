@@ -2,7 +2,7 @@
 """One step of «Setup» (installer spec §6.1, §8, §9) in its own process, so a page restart does not cut it off:
 
     job.py <state folder> <step>      step: claude | claude_upgrade | codex | login | chrome | github | access | doctor |
-                                            voice
+                                            voice | ffmpeg | voice_control
 
 The step's state is `<state>/setup/<step>.json` (0600, written whole): running | done | failed | cancelled, the last
 words for a person, the progress and what the step found (a link, a device code, a version). The page reads it through
@@ -23,7 +23,8 @@ if REPO not in sys.path:
 import platforms  # noqa: E402
 from core import catalog, i18n, redact  # noqa: E402
 
-STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "github", "access", "doctor", "voice", "ffmpeg")
+STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "github", "access", "doctor", "voice", "ffmpeg",
+         "voice_control")
 LOGIN_LIFE = 600     # s: a Claude sign-in waits this long for the person (the link and its local port live with it)
 GITHUB_LIFE = 900    # s: GitHub's device code lives 15 minutes
 INVITE_LIFE = 900    # s: after the sign-in, access is looked for this long (the invitation accepted on github.com)
@@ -250,7 +251,7 @@ def step_claude(job, installer=None):
     try:
         path = ownclaude.fetch(job.state, ver, installer=inst)
     except claudeinstall.Failed as e:
-        return job.finish("failed", why=e.why, text=str(e)[-800:])
+        return job.finish("failed", why=e.why, text=str(e)[-800:], need=getattr(e, "need", None))
     job.finish("done", version=ver, path=path, text=i18n.t("cli.claude_setup.done", version=ver, path=path))
 
 
@@ -358,6 +359,16 @@ def step_login(job, claude=None, life=LOGIN_LIFE, sleep=time.sleep, check=None):
     job.finish("failed", why=why, text=tail(said))
 
 
+def tell_signed_in(job):
+    """The core's fact that a sign-in went through: a session the previous account refused gets its message again
+    (core/trouble.py)."""
+    from core import spool
+    try:
+        spool.put(os.path.join(job.state, "spool"), "claude.signed_in", None, {"channel": "cli", "owner": True}, src="setup")
+    except OSError as e:   # the sign-in itself went through, whatever the spool said
+        job.log(f"signed in, not told: {e}")
+
+
 RECHECK_WAIT = 10   # s: how long a sign-in that went through waits for the check it started to say «running»
 
 
@@ -366,7 +377,8 @@ def recheck(job, sleep=time.sleep, spawn=None):
     2026-11-19: a check made when the first sign-in timed out stayed a red «not signed in» band after the code went
     in, until «Retry» and a reload): the page then reads the check as running — no old red, and it looks every few
     seconds until the new one is in. In this step's language (HUB_LANG of whoever started it). A check that already
-    runs keeps going (its lock): this one ends at once."""
+    runs keeps going (its lock): this one ends at once. The core is told of the sign-in too (tell_signed_in)."""
+    tell_signed_in(job)
     begun = job.clock()
     try:
         p = (spawn or _spawn_step)(job.state, "doctor")
@@ -438,22 +450,24 @@ class Cancelled(Exception):
 def step_voice(job, run=subprocess.run):
     """The built-in voice (modules/voice/install.py): the model `job.arg` of the hub language's rows (none — the
     recommended one), the engine when it is not in place, pinned by sha256, checked before the record names it. «Turn
-    off» (install.mark_off) stops it between blocks or at the end and removes everything: off is off, whenever it was
-    pressed. «Cancel» (.cancel) of a switch keeps the model in use and removes what came for the new one; of a first
-    turn-on — removes what came, as «Turn off»."""
+    off and remove» (install.mark_off) stops it between blocks or at the end and removes everything: off is off,
+    whenever it was pressed. «Cancel» (.cancel) of a switch keeps the model in use and removes what came for the new
+    one; of a first turn-on — removes what came. The row's switch (an off that keeps the files) stops it as «Cancel»
+    does, and a voice that was off so is on again only when the step came whole (install.settle)."""
     from core import fetch
-    from modules.voice import install, local
+    from modules.voice import install
     if job.arg == install.CLOUD:
-        return step_voice_cloud(job)
-    had = local.installed(job.state) is not None
+        done = step_voice_cloud(job) is True
+        return install.settle(job.state, done and not install.stop_marked(job.state))
+    had = install.in_use(job.state)   # what the voice hears with now: a cancelled switch keeps it
     if job.arg:
         job.set(model=job.arg)
 
-    def off():   # .cancel, or «Turn off» / «Cancel» pressed before this process started (install.mark_off, mark_stop)
-        return job.cancelled() or install.off_marked(job.state) or install.stop_marked(job.state)
+    def off():   # .cancel, or «Turn off and remove» / «Cancel» pressed before this process started (mark_off, mark_stop)
+        return job.cancelled() or install.remove_asked(job.state) or install.stop_marked(job.state)
 
     def undo():
-        if install.off_marked(job.state) or not had:
+        if install.remove_asked(job.state) or not had:
             install.remove(job.state)
         else:
             install.prune(job.state)
@@ -462,25 +476,32 @@ def step_voice(job, run=subprocess.run):
         if off():
             raise Cancelled()
         job.progress(done, total)
+
+    def end(how, **kw):
+        # a voice turned off with its files kept is on again only by a step that came whole and was not stopped: the
+        # switch pressed while it ran (its mark of «Cancel») leaves the voice off (install.settle)
+        install.settle(job.state, how == "done" and not install.stop_marked(job.state))
+        return job.finish(how, **kw)
     try:
         rec = install.install(job.state, i18n.current(), say=job.say, progress=progress, log=job.log, run=run,
-                              cancelled=off, cfg=catalog.config_or_last(job.state) or {}, model=job.arg)
-        if install.off_marked(job.state) or (off() and not had):   # pressed after the last check: the voice stays off
+                              cancelled=off, cfg=catalog.config_or_last(job.state) or {}, model=job.arg,
+                              stage=lambda name: job.set(phase=name))
+        if install.remove_asked(job.state) or (off() and not had):   # pressed after the last check: the voice stays off
             raise Cancelled()
     except Cancelled:
         undo()
-        return job.finish("cancelled")
+        return end("cancelled")
     except (fetch.Failed, install.Refused, OSError, ValueError) as e:
         why = getattr(e, "why", None)
         if why == "cancelled":
             undo()
-            return job.finish("cancelled")
+            return end("cancelled")
         if why == "check" and had:   # the new model does not load: its file goes, the model in use stays
             install.prune(job.state)   # (a check stopped by a busy lock, a time-out or a kill — the files stay for «Again»)
-        return job.finish("failed", why=why or "unpack", text=str(e)[-800:])
+        return end("failed", why=why or "unpack", text=str(e)[-800:], need=getattr(e, "need", None))
     if not rec:
-        return job.finish("failed", why="check", text="")
-    job.finish("done", version=rec["engine"], kind=rec["model"])
+        return end("failed", why="check", text="")
+    end("done", version=rec["engine"], kind=rec["model"])
 
 
 # the cloud row's refusal (modules/voice/chatgpt.CODES) -> the reason the page shows, as for a recording
@@ -509,15 +530,23 @@ def step_voice_cloud(job):
     os.environ.update(transcribe.cloud_proxy(catalog.config_or_last(job.state)))   # this process is the step's own
     job.say(i18n.t("cli.setup.voice_checking"))
     why = chatgpt.check(job.state, install.base(i18n.current()))
-    if job.cancelled() or install.off_marked(job.state) or install.stop_marked(job.state):
+    if job.cancelled() or install.remove_asked(job.state) or install.stop_marked(job.state):
         return job.finish("cancelled")
     if why:
         return job.finish("failed", why=why, text=i18n.t(CLOUD_WHY.get(why, "web.srv.voice_why_cloud_failed")))
     chatgpt.choose(job.state)
-    if install.off_marked(job.state):   # «Turn off» pressed during the check: the voice stays off
+    install.cloud_answered(job.state)   # it answers now: a refusal of before is no longer what the row says
+    if install.remove_asked(job.state):   # «Turn off and remove» pressed during the check: the voice stays off
         install.remove(job.state)
         return job.finish("cancelled")
     job.finish("done", kind=install.CLOUD)
+    return True   # the cloud row is the one chosen now
+
+
+def step_voice_control(job):
+    """The model voice control hears with, when the hub has none yet (modules/voice/control.py)."""
+    from modules.voice import control
+    return control.step(job)
 
 
 def step_github(job, gh=None, access=None, ensure=None, life=GITHUB_LIFE, sleep=time.sleep):
@@ -618,7 +647,8 @@ def step_doctor(job, run=subprocess.run):
 
 RUN = {"claude": step_claude, "claude_upgrade": step_claude_upgrade, "codex": step_codex, "login": step_login,
        "chrome": step_chrome, "ffmpeg": step_ffmpeg,
-       "github": step_github, "access": step_access, "doctor": step_doctor, "voice": step_voice}
+       "github": step_github, "access": step_access, "doctor": step_doctor, "voice": step_voice,
+       "voice_control": step_voice_control}
 
 
 def main(argv):

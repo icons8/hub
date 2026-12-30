@@ -35,7 +35,9 @@ class ModulesTab(unittest.TestCase):
         for mid in ("telegram", "tailnet", "watch", "browsers", "voice", "jira", "files", "scheduler", "update",
                     "directions", "contacts", "agents", "coach", "plugins", "stats", "surrender", "promise"):
             self.assertIn(mid, mods)
-            self.assertGreater(len(mods[mid]["gives"]), 40, mid)          # a detailed description of what it gives
+            # a detailed description of what it gives. The voice's row is of its own kind (the row's design of 2026-12-29):
+            # one short line, with where the sound goes added by the page, and the models with their words folded inside
+            self.assertGreater(len(mods[mid]["gives"]), 20 if mid == "voice" else 40, mid)
             self.assertIn(mods[mid]["state"], ("on", "off", "part"))
         self.assertEqual(mods["tailnet"]["state"], "on")
         self.assertIn("100.1.2.3", mods["tailnet"]["detail"])

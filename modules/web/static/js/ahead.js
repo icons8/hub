@@ -3,6 +3,7 @@
 // itself then takes the ready rows (row) and only puts them in. Rows built ahead are good for that one redraw: an action of
 // the owner draws everything anew (drop). What came from the hub in the meantime gets a redraw of its own right after
 import { begin, steady } from "./keptturns.js";
+import { alsoKnown, tracked } from "./parts.js";
 import { msgOf } from "./state.js";
 
 const SLICE_MS = 12;
@@ -22,17 +23,15 @@ export function collect(make) {
   collecting = true;
   try { return make(); } finally { collecting = false; }
 }
-// a turn that keeps its rows (keptturns.js) has made none in this build, but a later redraw may need them all: its entries stay
-// among those to build ahead. made() — how many were made so far; madeSince(n) — which; keptOf(list) — a kept turn's
-export const made = () => drawn.length;
-export const madeSince = (n) => drawn.slice(n);
+// a row that stands (keptturns.js) is not made in this build, but a later redraw may need them all: its entry stays
+// among those to build ahead
 export const keptOf = (list) => { drawn.push(...list); };
 // the row of an entry: the one built ahead, if there is one, or a new one. A row inside another row (a group's) is its part
 export function row(it, make) {
   if (inside) return make(it);
   if (collecting) drawn.push(it);
   const had = using && collecting ? rows?.get(it) : null;
-  if (had && had.resolved === it._resolved && had.msg === msgOf(it.id)) { rows.delete(it); return had.node; }
+  if (had && had.resolved === it._resolved && had.msg === msgOf(it.id)) { rows.delete(it); alsoKnown(had.known); return had.node; }
   inside = true;
   try { return make(it); } finally { inside = false; }
 }
@@ -53,7 +52,7 @@ export function ahead(make, within, done) {
     within(() => {
       do {
         const it = list[i++], resolved = it._resolved, msg = msgOf(it.id);
-        try { mine.set(it, { node: make(it), resolved, msg }); } catch { /* not ready: the redraw builds this row itself, and says what is wrong */ }
+        try { const [node, known] = tracked(() => make(it)); mine.set(it, { node, known, resolved, msg }); } catch { /* not ready: the redraw builds this row itself, and says what is wrong */ }
       } while (i < list.length && performance.now() < until);
     }, first);
     nextTask(step);
@@ -65,4 +64,3 @@ export function withRows(fn) {
   using = true;
   try { return fn(); } finally { using = false; rows = null; }
 }
-export const hasRows = () => using && !!rows?.size;

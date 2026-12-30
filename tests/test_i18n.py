@@ -123,9 +123,14 @@ class Catalogs(unittest.TestCase):
             self.assertIn(want, got)
         self.assertNotIn("de: a.ok", got)
         self.assertEqual(tool.status("ru", root=root), [("a.bye", "Goodbye"), ("a.ok", "OK")])
-        # stale keys of an optional language are dropped: it shows English until they are translated
+        # stale keys of an optional language are dropped: it shows English until they are translated; the rest keep their
+        # places (a rewrite that sorts moves every line of a catalog a merge left out of order)
+        cats["de"] = {"a.ok": "OK", **cats["de"]}
+        write(root, "de", cats["de"])
+        tool.stamp("de", keys=["a.ok"], root=root)
         tool.drop_stale(root=root, langs=("de",))
-        self.assertNotIn("a.bye", json.load(open(os.path.join(root, "de.json"), encoding="utf-8")))
+        with open(os.path.join(root, "de.json"), encoding="utf-8") as f:
+            self.assertEqual(list(json.load(f)), ["a.ok", "a.hello"])
         self.assertNotIn("de:", "\n".join(tool.problems(root, langs=("en", "ru", "de"))))
 
     def test_a_release_needs_every_ready_language_whole(self):
@@ -192,11 +197,13 @@ class Catalogs(unittest.TestCase):
 
     def test_a_short_page_text_does_not_end_with_a_full_stop(self):
         # labels, hints, statuses and short messages of the page (one or two short sentences, up to 140 characters) go
+        # (web.first.*, web.resume.*: what the hub and its helpers say themselves in the feed of the first run, as a message)
         # without the closing full stop; long texts, push and Telegram texts and the texts for sessions keep theirs
         stops = sorted(
             k for k, v in i18n.catalog("en").items()
             if k.startswith(i18n.PAGE) and isinstance(v, str) and len(v) <= 140 and v.endswith(".") and not v.endswith("..")
-            and k not in self.STOP_KEPT and not k.startswith("web.push.") and not k.endswith("_prompt"))
+            # web.trouble, web.first, web.resume: what the hub itself says in the chat, whole sentences one after another
+            and k not in self.STOP_KEPT and not k.startswith(("web.push.", "web.trouble.", "web.first.", "web.resume.")) and not k.endswith("_prompt"))
         self.assertEqual(stops, [])
 
     def test_human_text_files_do_not_gain_russian_literals(self):

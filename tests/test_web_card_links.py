@@ -192,7 +192,9 @@ class CardLinks(PageInChrome):
                   {"until": "document.querySelectorAll('.ask-card').length === 0", "ms": 3000},
                   {"eval": f"import('/static/js/dialogs.js').then((m) => m.goCard('a', '{self.live}')); 1"},
                   {"until": f"document.activeElement?.closest?.('.ask-card')?.dataset.ask === 'r2' && ({self.SEEN})({json.dumps(sel)})",
-                   "ms": 5000})
+                   "ms": 5000},
+                  # and it stays there: the feed, longer by the cards that came back, does not go on to its end past the card
+                  {"sleep": 400}, {"until": self.seen(sel), "ms": 100})
 
     def test_an_address_with_a_card_nobody_knows_is_just_the_session(self):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a/q99999"}, {"wait": f"Step {self.STEPS - 1}"},

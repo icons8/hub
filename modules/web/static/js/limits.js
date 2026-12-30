@@ -4,6 +4,7 @@ import { el, time } from "./dom.js";
 import { clock } from "./clock.js";
 import { S } from "./state.js";
 import { locale, t } from "./i18n.js";
+import { on } from "./parts.js";
 import { countsDown, pctNum, pctText } from "./limitpct.js";
 import { limitEngines, shortEngine } from "./engines.js";
 
@@ -59,8 +60,8 @@ export function limitsLine() {
     line.tabIndex = 0;
     line.title = t("web.limits.all_accounts");
     const open = () => { location.hash = "#/settings/accounts"; };   // the section's address: a phone opens it, not the list
-    line.addEventListener("click", open);
-    line.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+    on(line, "click", "accounts", open);
+    on(line, "keydown", "accounts", (n, e) => { if (e.key === "Enter") open(); });
   }
   for (const [name, w] of wins) line.append(windowSeg(name, w, now, down, left));
   if (lim.status === "rejected") line.append(el("span", "limseg limstop", t("web.limits.exhausted")));
@@ -102,8 +103,8 @@ function enginesLine(engines) {
     line.setAttribute("role", "link");
     line.tabIndex = 0;
     const open = () => { location.hash = "#/settings/accounts"; };
-    line.addEventListener("click", open);
-    line.addEventListener("keydown", (ev) => { if (ev.key === "Enter") open(); });
+    on(line, "click", "accounts", open);
+    on(line, "keydown", "accounts", (n, ev) => { if (ev.key === "Enter") open(); });
     line.append(el("span", "limseg limengname", shortEngine(e.id)));
     const wins = windowsOf(e.limits);
     for (const [name, w] of wins) line.append(windowSeg(name, w, now, false, ""));
