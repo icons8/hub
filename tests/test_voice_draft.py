@@ -329,6 +329,28 @@ class Draft(unittest.TestCase):
             d._told(event)
         self.assertEqual(d.text(), "One two. three four")
 
+    def test_a_script_written_without_spaces_grows_by_its_characters(self):
+        # one sentence was one word: nothing was seen until two passes gave the same, and nothing was put to it after that
+        said = "".join(map(chr, (0x4eca, 0x65e5, 0x306f, 0x6674, 0x308c, 0x3066, 0x3044, 0x307e, 0x3059)))
+        seen = draft.Steady()
+        shown = []
+        for n in (4, 6, 8):
+            seen.words(said[:n])
+            shown.append(seen.text())
+        self.assertEqual(shown, ["", said[:5], said[:7]])
+        seen.end(said + chr(0x3002))
+        self.assertEqual(seen.text(), said + chr(0x3002))
+        seen.words("Maps are ready")
+        seen.words("Maps are ready now")
+        self.assertEqual(seen.text(), said + chr(0x3002) + "Maps are ready")
+        # a name or a number after a comma has no space there that the recognition did not give; words of two passes have theirs
+        for text in (said[:3] + chr(0x3001) + "API" + said[3:], said[:3] + chr(0x3001) + "100" + said[3], "One, two and 3."):
+            seen = draft.Steady()
+            seen.end(text)
+            self.assertEqual(seen.text(), text)
+        seen.end("Four.")
+        self.assertEqual(seen.text(), "One, two and 3. Four.")
+
     def test_a_page_that_went_without_a_word_ends_the_process(self):
         d = self.begin()
         d._fed -= draft.SILENT + 1

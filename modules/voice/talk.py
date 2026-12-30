@@ -12,6 +12,7 @@ mask of keys first, as the phrase itself has.
 A backend is whatever holds such a conversation: open(prompt) -> an object with send(text, part, done), alive() and end()
 (modules/voice/head_claude.py; the slot "listen" of a build's embed for ChatGPT). A conversation that has failed, or that
 nobody needs any more, is always ended: its process does not outlive it."""
+import sys
 import threading
 import time
 
@@ -50,28 +51,36 @@ class Talk:
         """The page is there."""
         self.seen = time.monotonic()
 
-    # --- a conversation: {conv, feeds, sent, ready, dead, pending: {no: (since, said)}, screen, stamp, told, held}
+    # --- a conversation: {conv - once it has been told of the hub, opened - from its first moment, feeds, sent, ready, dead, pending: {no: (since, said)}, screen, stamp, told, held}
     def _begin(self):
-        c = {"conv": None, "feeds": self._feeds(), "sent": 0, "ready": False, "pending": {}, "screen": None, "stamp": self._stamp(),
+        c = {"conv": None, "opened": None, "feeds": self._feeds(), "sent": 0, "ready": False, "pending": {}, "screen": None, "stamp": self._stamp(),
              "dead": False, "told": 0, "held": []}
         with self._lock:
             if self._now is None:
                 self._now = c
-            else:
+            elif self._next is None:
                 self._next = c
+            else:
+                return   # two phrases close together both found it due: one is begun
         threading.Thread(target=self._start, args=(c,), daemon=True).start()
 
     def _start(self, c):
+        whole = ""
         try:
-            conv = self._open(decide.prompt())
-        except OSError:
-            conv = None
-        whole = c["feeds"].whole() if conv else ""
+            c["opened"] = self._open(decide.prompt())
+            whole = c["feeds"].whole()
+        except Exception as e:   # noqa: BLE001 - whatever it was, a phrase that waits for this conversation is told so
+            if not isinstance(e, OSError):
+                print(f"voice control: the conversation did not begin: {type(e).__name__}", file=sys.stderr, flush=True)
         with self._lock:
             told, c["told"] = _retold(self._last[-KEPT:]), self._serial
-            c["conv"] = conv
-            first = f"{whole}\n\n" + (f"THE TALK SO FAR, begun before this\n{told}\n\n" if told else "") + FIRST
-            if self.over or c["dead"] or not conv or not conv.send(first, None, lambda said, why: self._ready(c, why)):
+            dead = self.over or c["dead"] or not whole
+        first = f"{whole}\n\n" + (f"THE TALK SO FAR, begun before this\n{told}\n\n" if told else "") + FIRST
+        # not under the lock: a process that hangs at its start does not read its input, and nothing could end it
+        sent = not dead and c["opened"].send(first, None, lambda said, why: self._ready(c, why))
+        with self._lock:
+            c["conv"] = c["opened"]
+            if self.over or not sent:
                 self._kill(c)
             waiting, c["held"] = c["held"], []
         for no, body in waiting:   # phrases said before it had started
@@ -81,9 +90,9 @@ class Talk:
         """It answers nobody any more, and its process goes. From a thread of its own: a backend ends under its own lock, and
         tells of the answers it will never give."""
         c["dead"] = True
-        if c["conv"] and not c.get("ended"):
+        if c["opened"] and not c.get("ended"):
             c["ended"] = True
-            threading.Thread(target=c["conv"].end, daemon=True).start()
+            threading.Thread(target=c["opened"].end, daemon=True).start()
 
     def _ready(self, c, why):
         with self._lock:

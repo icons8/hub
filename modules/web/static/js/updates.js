@@ -614,6 +614,7 @@ function appMoveLine() {
     }
     redraw();
   }, { off: moveSent, act: "app-undo" });
+  if (moveAsk) go.dataset.sure = "1";
   // a row of "Rollback": the clone by its name, when it can still be done and where the edits are kept; the clone's path and
   // the day of the move are its tooltip
   const hint = el("span", "sp-h upd-actions");

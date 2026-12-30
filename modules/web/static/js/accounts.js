@@ -222,6 +222,7 @@ function gatewayRow(g) {
   sw.type = "checkbox";
   sw.checked = !!g.enabled;
   sw.disabled = !!gw?.sent;
+  if (gw?.kind === "sure") sw.dataset.sure = "1";
   const note = el("small", "ac-gw-note", gw?.text || "");
   if (gw?.kind) note.dataset.kind = gw.kind;   // a hook for themes: what the note says
   const state = el("p", "sp-h ac-gw-state", g.text || "");

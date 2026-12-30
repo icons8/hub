@@ -73,7 +73,7 @@ def native(text, language):
     letters = [c for c in text if c.isalpha()]
     own = _SCRIPTS.get((language or "").split("-")[0].lower())
     if not own or not letters:
-        return bool(letters)
+        return bool(letters) or any(c.isdigit() for c in text)   # ("2" is the number of an option in any language)
     return sum(bool(re.match(f"[{own}]", c)) for c in letters) * 2 > len(letters)
 
 

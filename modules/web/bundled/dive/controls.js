@@ -11,13 +11,13 @@ const FIELD = 'textarea, [contenteditable=""], [contenteditable="true"], input:n
 const NOT = '.dive, [aria-hidden="true"], [inert], #list .avatar, #list .gmore';
 const ROW = "#list li > .srow:not(.more-done)";
 // what the line "act" does (asks.js) has no other way: its buttons are not named
-const ASKED = () => new Set(["web.main.stop", "web.main.stop_turn", "web.main.sleep", "web.dialogs.sleep_ok", "web.strip.remove"].map((k) => low(t(k))));
-export const askedBy = (c, names = ASKED()) => names.has(low(c.names[0])) && (!!c.item || !!c.node.closest(".head, .dock, .gpop, .menu, #list, dialog, .strip-row"));
-// the person's own press: a card's answers (they have a line of their own, reply.js), the field's send, what is marked as
-// dangerous, a message that waits in the queue, the secrets
-const THEIRS = '.ask-card, form.composer .send, .danger, .strip-row[data-k="queue"], .sec-dlg, [data-secret]';
-// a field that is not written in: the message goes by its own lines (pass, send), a secret is not said aloud
-const CLOSED = 'form.composer textarea, .ask-card *, [data-secret], [data-secret] *, [autocomplete="one-time-code"], [autocomplete*="password"]';
+const ASKED = () => new Set(["web.main.stop", "web.main.stop_turn", "web.main.sleep", "web.dialogs.sleep_ok"].map((k) => low(t(k))));
+export const askedBy = (c, names = ASKED()) => (names.has(low(c.names[0])) && (!!c.item || !!c.node.closest(".head, .dock, .gpop, .menu, #list, dialog"))) || (!!c.node?.closest(".strip-row") && low(c.names[0]) === low(t("web.strip.remove")));
+// what has a line of its own: a card's answers (reply.js), the field's send
+const THEIRS = ".ask-card, form.composer .send";
+// a field that is not written in: the message goes by its own lines (pass, send); a password, a PIN and the value of a secret are
+// typed by hand - said aloud, they would be heard by the room and by the model
+const CLOSED = 'form.composer textarea, .ask-card *, .sec-fields *, [data-secret], [data-secret] *, [autocomplete="one-time-code"], [autocomplete*="password"]';
 export const secrets = () => /^#\/settings\/secrets\b/.test(location.hash) || !!document.querySelector('.sec-dlg[open], [data-settings-tab="secrets"][aria-selected="true"]');
 
 const short = (s) => (s || "").replace(/\s+/g, " ").trim();
@@ -62,12 +62,19 @@ export const over = () => [...document.querySelectorAll("dialog[open]")].at(-1) 
 
 // a row of a list of things: its buttons say what they do and not to what ("Choose"), alone on the screen too
 const ROWS = ".sp-row, article, .inst-row, .cx-row, .bus-hub, .bus-inv, .sec-card, .tools-card-row, .tl-item, .plugin-give";
-const inRow = (n) => n.matches("button, a, select") && !!n.closest(ROWS);
-// what a control with a caption others have too belongs to: the first words of the row or the block it stands in
-function belongs(node, name) {
-  for (let up = node.parentElement, i = 0; up && i < 7 && !up.matches("main, body, #list, dialog"); up = up.parentElement, i += 1) {
-    const text = first(up, 'option, .sr, a, select, label:has(input), button:not([aria-expanded]):not(.srow)');
-    if (text && low(text) !== low(name)) return text.slice(0, 60);
+export const inRow = (n) => n.matches("button, a") && !!n.closest(ROWS);
+const HEADS = "h1, h2, h3, h4, h5, legend";
+// what a control with a caption others have too belongs to: the name of its row, else the first words of the block it stands in;
+// past its row - the heading over it, not what the first row of the group says. past - names several of them share: they tell
+// nothing apart
+export function belongs(node, name, past = new Set()) {
+  const row = node.closest(ROWS), other = (text) => text && low(text) !== low(name) && !past.has(text.slice(0, 60));
+  const own = first(row?.querySelector(".sp-lb, h4, .bus-name, .sec-name") || document.createElement("i"));
+  if (other(own)) return own.slice(0, 60);
+  for (let up = node.parentElement, i = 0; up && i < 9 && !up.matches("main, body, #list, dialog"); up = up.parentElement, i += 1) {
+    const over_ = row && up !== row && up.contains(row) ? [...up.querySelectorAll(HEADS)].filter((h) => !h.closest(ROWS) && shows(h) && (h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)).map((h) => first(h)).filter(other).at(-1) : "";
+    const text = over_ || (i < 7 ? first(up, 'option, .sr, a, select, label:has(input), button:not([aria-expanded]):not(.srow), .plugin-icon') : "");
+    if (other(text)) return text.slice(0, 60);
   }
   return "";
 }
@@ -80,7 +87,14 @@ function apart(all) {
   for (const same of by.values()) {
     const loose = same.filter((c) => c.node.closest(".feed .row")), rest = same.filter((c) => !loose.includes(c));
     if (loose.length) out.push({ ...(loose.findLast((c) => inView(c.node)) || loose.at(-1)), one: loose.length === 1, loose: true });
-    for (const c of rest) out.push({ ...c, of: same.length > 1 || inRow(c.node) || c.node.matches(".fork-toggle") || crossed(c.node) ? belongs(c.node, c.names[0]) : "", one: true });
+    const named_ = rest.map((c) => ({ ...c, of: same.length > 1 || inRow(c.node) || c.node.matches(".fork-toggle") || crossed(c.node) ? belongs(c.node, c.names[0]) : "", one: true }));
+    // two rows of one name ("Model" of each engine): what stands over them tells, where it is not the same for them all (two phones of
+    // one name under one heading keep their name, and are numbered)
+    for (const of of new Set(named_.map((c) => c.of).filter(Boolean))) {
+      const twins = named_.filter((c) => c.of === of), over_ = twins.length > 1 ? twins.map((c) => belongs(c.node, c.names[0], new Set([of]))) : [];
+      if (new Set(over_).size === twins.length && over_.every(Boolean)) twins.forEach((c, i) => { c.of = over_[i]; });
+    }
+    out.push(...named_);
   }
   return out;
 }
@@ -108,7 +122,7 @@ export function closed() {
   const all = [...document.querySelectorAll('.menu-btn[data-key][aria-expanded="false"]')].filter((n) => shows(n) && !n.closest(`${NOT}, .ask-card`));
   return all.map((node) => ({ node, key: node.dataset.key, title: namesOf(node)[0] || "" }));
 }
-const item = (menu, danger) => itemsOf(menu.key).filter(([, it]) => !!it.danger === danger).map(([name, it]) => ({ id: numberOf(`${menu.key} ${low(name)}`), title: name, names: [name], node: menu.node, item: it, one: true }));
+const item = (menu) => itemsOf(menu.key).map(([name, it]) => ({ id: numberOf(`${menu.key} ${low(name)}`), title: name, names: [name], node: menu.node, item: it, one: true }));
 
 // -> [{ id, title, names, node, item?, of?, one }]; node - what is pressed; item - an item of a closed menu, whose button node is.
 // What folds is apart from what is pressed: a row that unfolds and its switch have one caption
@@ -119,13 +133,15 @@ export function controls() {
     const names = namesOf(node);
     if (names.length) got.push({ names, node });
   }
-  return [...numbered(got.filter((c) => !folds(c))), ...numbered(got.filter(folds), "fold "), ...closed().flatMap((m) => item(m, false))].filter((c) => !askedBy(c));
+  return [...numbered(got.filter((c) => !folds(c))), ...numbered(got.filter(folds), "fold "), ...closed().flatMap(item)].filter((c) => !askedBy(c));
 }
-// what the page has and the voice does not press: shown to the person, for their own press
+// what a press by voice does not do: shown to the person, for their own
 export function theirs() {
   const got = [...(over() || document).querySelectorAll(PRESS)].filter((n) => n.closest(THEIRS) && !n.closest(NOT) && shows(n)).map((node) => ({ names: namesOf(node), node }));
-  return [...numbered(got.filter((c) => c.names.length), "own "), ...closed().flatMap((m) => item(m, true))].filter((c) => !askedBy(c) && !c.node.matches(".card-x"));
+  return numbered(got.filter((c) => c.names.length), "own ").filter((c) => !askedBy(c) && !c.node.matches(".card-x"));
 }
+// it leads to another site: only the person's own hand opens one
+export const outside = (c) => !c.item && c.node.matches("a[href]") && (c.node.target === "_blank" || new URL(c.node.href, location.href).origin !== location.origin);
 // the lists to choose from: [{ id, title, node, options: [words] }]
 export function choices() {
   const all = [...(over() || document).querySelectorAll("select")].filter((n) => usable(n) && !n.closest(THEIRS)).map((node) => ({ names: namesOf(node), node })).filter((c) => c.names.length);
@@ -133,7 +149,6 @@ export function choices() {
 }
 // the fields: [{ id, title, node }]
 export function fields() {
-  if (secrets()) return [];
   const all = [...(over() || document).querySelectorAll(FIELD)].filter((n) => usable(n) && !n.readOnly && !n.matches(CLOSED)).map((node) => ({ names: namesOf(node), node })).filter((c) => c.names.length);
   return numbered(all, "field ");
 }

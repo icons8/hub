@@ -59,7 +59,7 @@ function named(all, words, ways = [...WHOLE, ...PART]) {
   return null;
 }
 const steps = (got, make) => (got?.c ? { steps: [make(got.c)] } : got);
-const say = () => t("web.dive.press_only");
+const say = () => t("web.dive.stopped");   // what the page is told of a write that was kept back
 // a button by its words, as the screen in words gave them; want - the state a switch is wanted in
 export function pressing(words, want = null) {
   const all = controls().filter((c) => want === null || stateOf(c) !== null), own = theirs();
@@ -74,11 +74,23 @@ export function pressing(words, want = null) {
   return null;
 }
 const folding = (words, open) => steps(named(controls().filter(folds), words), (c) => press(c, open, say()));
+const SOLID = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+// the block the control stands in is headed by a word of these
+function under(node, words) {
+  // (a script with no spaces between the words has them in two characters)
+  const whole = plain(words), said = whole.split(" ").filter((w) => w.length > 2 || SOLID.test(w));
+  for (let up = node.parentElement; up && !up.matches("main, body, dialog"); up = up.parentElement) {
+    const head = up.matches("details") ? up.querySelector("summary .sp-lb") || up.querySelector("summary") : up.querySelector(":scope > h2, :scope > h3, :scope > h4, :scope > .sp-gh");
+    if (head) { const text = ` ${plain(head.textContent)} `; if (text.trim() === whole || said.some((w) => text.includes(SOLID.test(w) ? w : ` ${w} `))) return true; }
+  }
+  return false;
+}
 function choosing(list, option) {
   const got = named(choices(), list);
-  if (!got) {   // a menu is a list to choose from too, and so are rows with a "Choose" in each
-    const menu = named(closed(), list), rows = controls().filter((c) => (menu?.c ? c.item && c.node === menu.c.node : c.of));
-    return steps(named(rows, option), (c) => press(c, null, say()));
+  if (!got) {   // a menu is a list to choose from too, and so are the rows under one heading with a button in each ("Select")
+    const menu = named(closed(), list), all = controls(), said = plain(option);
+    if (menu?.c) return steps(named(all.filter((c) => c.item && c.node === menu.c.node), option), (c) => press(c, null, say()));
+    return steps(named(all.filter((c) => plain(c.of || "") === said && under(c.node, list) && !c.node.matches(".danger")), option), (c) => press(c, null, say()));
   }
   if (!got.c) return got;
   const said = plain(option), at = [(o) => o === said, (o) => o.startsWith(said), (o) => o.includes(said)].map((fits) => got.c.options.findIndex((o) => fits(plain(o)))).find((i) => i >= 0);

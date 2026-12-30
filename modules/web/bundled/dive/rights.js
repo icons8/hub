@@ -1,8 +1,9 @@
-// What a press by voice may write to the hub at once, and what stands on the plate first (spec d4704025; the owner's word,
-// 2026-12-30: whatever can be pressed can be said). The voice is the person's: nothing is refused for what it does. But the hub
+// What a press by voice may write to the hub at once, and what stands on the plate first (spec d4704025:
+// whatever can be pressed can be said). The voice is the person's: nothing is refused for what it does. But the hub
 // does not tell voices apart, so what the same control cannot take back, what stops work, lets another's code in or gives rights
-// waits five seconds on the plate, where it can be kept back (hold.js, held.js). A press is looked at by what it writes, so a new
-// button is the voice's from its first day.
+// waits five seconds on the plate, where it can be kept back (hold.js, held.js); so does whatever the page itself asks about first
+// (guard.js). A switch is a setting, one of the hub's own modules and an engine too; a module of another hand is another's code, and its
+// switch waits as an install does. A press is looked at by what it writes, so a new button is the voice's from its first day.
 //
 // Every path of the core is known to tests/test_dive_rights.py as one or the other: a new one makes that test ask which.
 const WAITS = new Set([
@@ -23,7 +24,8 @@ const when = (waits) => (b) => (waits(b) ? "wait" : "");
 const TOLD = {
   "/api/spec": when((b) => b.action !== "peek"), "/api/away": when((b) => !!b.deputies),   // (the deputies answer for the person)
   "/api/plugins/install": when((b) => b.preview !== true), "/api/voice/local": when((b) => b.remove === true),   // (a model's files)
-  "/api/engines": when((b) => b.do === "main" || b.move === true),   // the hub starts anew; the conversations go over to another engine
+  "/api/modules/enable": when((b) => b.enabled !== false),   // a module from outside runs once it is on
+  "/api/engines": when((b) => ["main", "deny"].includes(b.do)),   // the hub starts anew; the sessions of an engine turned off fall asleep, or go over to another
   "/api/mcp/login": when((b) => b.confirmed === true),   // it runs a command of a repo's: the page asks about it too
   "/api/instances": when((b) => b.op !== "clear"),
   "/api/bus/act": when((b) => (b.op === "mode" ? b.mode === "remote" : !["people", "view", "preview", "history", "link_text", "cancel", "rename", "name", "person", "files"].includes(b.op))),
@@ -42,7 +44,7 @@ const VERB = /(?:^|[/_.:-])(?:remove|delete|del|drop|erase|clear|purge|wipe|forg
 // a sign-in's beginning (the rest of it is on another site, by hand)
 const NOW = new Set(["first/task", "first/drop", "first/sign", "seen", "hold", "paths", "dismiss", "layout", "react", "errand", "backlog", "upload", "upload/raw", "voice", "voice/draft", "voice/raw", "voice/failed", "send/receipt", "owner/back", "inject", "fyi/send",
   "dive", "dive/start", "dive/sound", "dive/ask", "dive/tool", "dive/drop", "dive/stop", "dive/log", "dive/trace", "dive/read", "dive/model", "bus/job", "mcp/dismiss", "mcp/link", "mcp/callback", "tools/link", "tools/suggest", "accounts/probe",
-  "session/icon", "session/model", "session/effort", "session/parallel", "session/solo", "session/spec", "session/resume", "session/kit", "schedule/retarget", "settings/title", "settings/set", "modules/toggle", "modules/enable", "modules/model", "modules/reset",
+  "session/icon", "session/model", "session/effort", "session/parallel", "session/solo", "session/spec", "session/resume", "session/kit", "schedule/retarget", "settings/title", "settings/set", "modules/toggle", "modules/model", "modules/reset",
   "plugins/toggle", "update/check", "feed/post", "app/hello", "module-model", "stats", "push/register", "setup/run", "setup/cancel", "setup/input", "connect", "connect/use", "connect/direct", "connect/switch",
   "codex/login", "codex/add", "signin"].map((x) => `/api/${x}`));
 

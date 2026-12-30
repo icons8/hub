@@ -62,10 +62,16 @@ attaches to each session's next message only what it has not seen yet; the page 
   too. It does what "Send now" of each line does: the session reads the messages together, in their order, in the turn it
   is in. A task, a schedule job and a command wait for a turn of their own and stay. The button is there while two messages
   or more can go; what did not go is said next to it. Reload the page
-- Voice control changes any setting: every switch, choice and field of Settings, the model of the speech recognition among
-  them, where it used to answer that only your own press could do it. "Take ChatGPT" presses the button in the row of
-  ChatGPT, not another one with the same caption, and asks which when it cannot tell. Asked which model hears you, it names
-  the one that made out that very phrase. After `hub restart web`; reload the page
+- Voice control presses anything the page has: every switch, choice and field of Settings, the model of the speech
+  recognition among them, where it used to answer that only your own press could do it. What the same button does not take
+  back - a deletion, a restart, another account, a plugin's install or an update, a third-party module turned on, an
+  engine turned off, a tool or a permission for a session, a spec's "Accept", a link with another hub, whatever the page
+  itself asks about first - stands on the plate for five seconds first, with what will be done and to what; "no" or
+  "Cancel" keeps it back, and the page's own "Are you sure?" is not asked besides. The hub does not tell voices apart:
+  whoever the microphone hears is taken for you. Passwords, PINs and the values of secrets are typed by hand, and another
+  site is opened by your own press. "Take ChatGPT" presses the button in the row of ChatGPT, not another one with the same
+  caption, and asks which when it cannot tell. Asked which model hears you, it names the one that made out that very
+  phrase. After `hub restart web`; reload the page
 - "For your information" reaches a session that is free while its background command still runs and new tools wait for
   that command to end. With "goes to a free session by itself" on, such a session got nothing until the command ended,
   and "Send now" restarted the session and cut the command. Now the note goes to the running session, the command keeps
@@ -97,6 +103,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   open for good, and after `--purge` it made its folder again in the deleted hub's place. Your own Chrome and those of
   other hubs stay open. On Windows, `hub uninstall --purge` no longer ends with "The system cannot find the path
   specified" after it has deleted everything. Nothing to set
+- Words said to voice control are not lost in the places where they still were: the last word or two of a very long phrase, a
+  number said alone ("two" for the second option), the beginning of a sentence said in two pieces, and what waited to be
+  sent when the page was reloaded. Voice control no longer stands still after a step that did not work out, and the row
+  Voice in Settings goes on counting a download after the hub's page server restarts. "Show words while dictating" with
+  ChatGPT chosen shows them in Japanese and Chinese too. Works after `hub restart web`; reload the page
+- Security: update
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

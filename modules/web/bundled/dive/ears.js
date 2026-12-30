@@ -123,7 +123,8 @@ export function createEars(on) {
       // a sound that does not run is not silence: nothing has been looked through, so nothing is sent (send.js). The hub is
       // told once that the voice is over, lest it wait for the end of what was being said
       const off = sound.state !== "running" || !c.stream.getAudioTracks()[0]?.enabled || c.taking || byHand();
-      if (off && !c.idle && c.run) { c.idle = true; c.gate.end(); piece(c, new Float32Array(0)); }
+      if (byHand() && !c.idle && c.run) hand(c);   // (before the next message of the tap: the words begun are the dictation's here too)
+      else if (off && !c.idle && c.run) { c.idle = true; c.gate.end(); piece(c, new Float32Array(0)); }
       if (!off) c.idle = false;
     }, TICK);
     said(c);
@@ -177,6 +178,9 @@ export function createEars(on) {
       if (old.getAudioTracks()[0]?.readyState !== "live") on.over("mic_none");
       return;
     }
+    // heard only while the page is seen (hear): the new microphone is as deaf as the one before it is now
+    const track = next.getAudioTracks()[0], was = old.getAudioTracks()[0];
+    if (track && was) track.enabled = was.enabled;
     c.from.disconnect();
     c.stream = next; c.from = c.sound.createMediaStreamSource(next); c.from.connect(c.tap);
     for (const track of old.getTracks()) track.stop();   // (its "ended" is not told of a track stopped here)
