@@ -33,6 +33,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   answers you, and for dictation: on a busy machine the words come into the field while you speak and not many seconds
   later, and so does the exact text after you stop. Nothing to set up; where the system gives no such priority it all works
   as before. After `hub restart web`; for voice messages in Telegram - after `hub restart`
+- One model hears both your dictation and voice control: the one selected in Settings → Modules → Voice. Pick another and
+  voice control hears with it from your next phrase, in a talk that is going on too - no restart, no turning the
+  microphone off and on. Between a model that is on the hub already and ChatGPT (where the build has it and the hub is
+  signed in) the press takes effect at once: worth trying when the hub's machine is busy, for ChatGPT does not depend on
+  its load; the sound then goes to OpenAI. When ChatGPT refuses or stays silent, the model on the hub makes out that same
+  phrase, and the plate says who is listening for now. Voice control was tried with Parakeet Ultra and ChatGPT; the row of
+  any other model says that it was not. The hub's log names what each phrase was heard by. Works after `hub restart web`;
+  reload the page
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
@@ -52,19 +60,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   again in other words does not come up as "Not sent" later. With the built-in
   Parakeet model too: it cut the sound at your pauses and heard a short word apart from what you said before it, so
   "the file" or "logs" came back in English; for voice control it now hears the talk as one, and your dictation is
-  heard as before. And voice control hears with that one model on every hub, on your computer, whatever your dictation
-  is set to - a recognition command, ChatGPT or another model have no say in it, and a hub with no dictation at all has
-  voice control too. There is nothing to set up: the first time you turn the voice on, the plate offers to download
-  Parakeet Ultra (about 750 MB with the recognition engine, more where the machine has no ffmpeg) and your press
-  starts it: the plate says how many megabytes have come, lets you cancel, tells a failure in words, and when the
-  model is there asks for the microphone by one more press. Its cross closes the plate, the download goes on. On a
-  hub whose dictation was never set up the same download turns the dictation on too; a hub whose dictation already
-  has this model downloads nothing. A microphone the browser does not give is told with the place to allow it in.
-  The model is kept next to your dictation's: switching the dictation to another model or turning it off does not
-  remove it while voice control is on, and one model for both is one file.
-  In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi,
-  Japanese, Korean, Chinese), and on a machine it has no build for, voice control hears with your dictation's
-  model, as before - also while the dictation itself is switched off. Works after `hub restart web`; reload the page
+  heard as before. A hub with no recognition model needs nothing set up: the first time you turn the voice on, the plate
+  offers to download Parakeet Ultra (about 750 MB with the recognition engine, more where the machine has no ffmpeg; in
+  a language it does not know, the model recommended there) and your press starts it: the plate says how many megabytes
+  have come, lets you cancel, tells a failure in words, and when the model is there asks for the microphone by one more
+  press. Its cross closes the plate, the download goes on. The same download turns the dictation on too. A microphone the
+  browser does not give is told with the place to allow it in. Voice control hears also while the dictation itself is
+  switched off, by the model it keeps. Works after `hub restart web`; reload the page
 - Dictation: Parakeet Ultra is the recommended model for Russian too, as for the other languages it knows - the one
   "Turn on voice" downloads. GigaAM v3 stays in the list, and a hub that has chosen it, ChatGPT or a recognition
   command keeps its choice. Works after `hub restart web`
