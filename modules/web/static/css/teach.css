@@ -43,7 +43,7 @@ main .feed-inner.how-page { max-width: none; }
 
 /* the characters stand on their bodies (firstface.js: the body is .76 of the face's place, its foot .1 above the bottom) */
 .how .teach-head { --first-face: calc(var(--teach-body) / .76); flex: none; }
-.how .teach-head.side { --teach-body: 112px; }
+.how .teach-head.big { --teach-body: 112px; }
 .how .teach-head.mid { --teach-body: 74px; }
 .how .teach-head.small { --teach-body: 58px; }
 /* beside: on the lower edge of the plate */
@@ -70,7 +70,7 @@ main .feed-inner.how-page { max-width: none; }
   .how .pic.over { margin-top: 12px; padding: 0 12px 12px; }
   .how .top-row { height: 56px; padding-inline-start: var(--space-150); }
   .how .pic.right .top-row { padding-inline-end: var(--space-150); }
-  .how .teach-head.side { --teach-body: 92px; }
+  .how .teach-head.big { --teach-body: 92px; }
   .how .pic.beside, .how .pic.beside.left { grid-template-columns: minmax(0, 1fr); gap: 0; padding: var(--space-500) 12px 12px; margin-top: 0; }
   .how .pic.beside > .teach-head { grid-row: 1; justify-self: end; position: relative; top: 11px; }
   .how .pic.beside.left > .teach-head { justify-self: start; }

@@ -124,15 +124,15 @@ const go = (id, act) => button(T(`${id}_go`), "btn", id, act);
 function thoughts() {
   const asks = waitingItems().length > 0;
   return [
-    thought("task", go("task", () => chat(type)), pic("beside", "photos", bit(mine("pic_task_me"), from("photos", "pic_task_reply"), when("pic_task_left")), head("photos", "side"))),
+    thought("task", go("task", () => chat(type)), pic("beside", "photos", bit(mine("pic_task_me"), from("photos", "pic_task_reply"), when("pic_task_left")), head("photos", "big"))),
     thought("ask", asks ? go("ask", firstQuestion) : el("p", "calm", T("ask_none")), pic("over right", "asks", top(head("asks", "mid")), card())),
     thought("direction", go("direction", () => chat(type, T("direction_say"))), pic("over", "site",
       top(head("site", "small"), el("span", "did", T("pic_dir_a")), head("photos", "small"), el("span", "did", T("pic_dir_b"))),
       bit(when("pic_dir_day1"), mine("pic_dir_me1"), when("pic_dir_day2"), mine("pic_dir_me2"), direction()))),
-    thought("specialist", go("specialist", () => chat(type, T("specialist_say"))), pic("beside left", "reviews", head("reviews", "side"),
+    thought("specialist", go("specialist", () => chat(type, T("specialist_say"))), pic("beside left", "reviews", head("reviews", "big"),
       bit(mine("pic_spec_me1"), from("reviews", "pic_spec_reply1", "pic_spec_day1"), mine("pic_spec_me2"), from("reviews", "pic_spec_reply2", "pic_spec_day2")))),
     ...(S.snap?.voice ? [thought("voice", go("voice", () => chat(speak)), pic("beside", "stock",
-      bit(when("pic_voice_day1"), mine("pic_voice_me", "mic"), when("pic_voice_day2"), from("stock", "pic_voice_reply")), head("stock", "side")), phone ? T("voice_phone") : "")] : []),
+      bit(when("pic_voice_day1"), mine("pic_voice_me", "mic"), when("pic_voice_day2"), from("stock", "pic_voice_reply")), head("stock", "big")), phone ? T("voice_phone") : "")] : []),
   ];
 }
 

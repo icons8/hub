@@ -40,7 +40,7 @@ class Teach(PageInChrome):
         for cmd in (("init", "-q"), ("-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-q", "--allow-empty", "-m", "first")):
             subprocess.run(["git", "-C", self.shop, *cmd], check=True)
 
-    def put(self, kind, entity=None, **data):
+    def put(self, kind, entity=None, /, **data):
         self.now += 1
         ev = self.j.event(kind, entity, data)
         ev["ts"] = self.now
@@ -56,6 +56,34 @@ class Teach(PageInChrome):
         at = self.put("turn.result", name, text=said)
         self.put("turn.stopped", name)
         return at
+
+    def folded(self):
+        """The page's own state once it has read all that was put."""
+        end = time.time() + 8
+        while self.web.tail.reader.state["seq"] < self.j.seq and time.time() < end:
+            time.sleep(0.05)
+        return self.web.tail.reader.state
+
+    def turn(self, name, said, *does):
+        """A turn on what waits for this session, with the facts it puts itself -> the seq of its row of words."""
+        took = [m["id"] for m in self.folded()["messages"].values() if m["session"] == name and m["state"] in ("queued", "typing")]
+        self.put("turn.started", name, marker=took[0])
+        for kind, entity, data in does:
+            self.put(kind, entity, **data)
+        at = self.put("session.said", name, text=said)
+        self.put("turn.result", name, text=said)
+        self.put("turn.stopped", name)
+        return at
+
+    def through_the_hub(self, name, asks, takes, brought, tells):
+        """They ask the hub, it hands the work to an executor and tells what came of it -> the row of its words."""
+        self.put("message.received", None, to="hub", text=asks, **OWNER)
+        self.turn("hub", takes, ("task.run_requested", name, {"task": asks, "repo": self.shop, "channel": "session", "sender": "hub", "owner": False}))
+        self.put("session.requested", name, session_id=f"s-{name}", cwd=self.shop, executor=True, raised_by="hub", icon="\U0001f52c", **CORE)
+        self.put("session.started", name, session_id=f"s-{name}", source="startup")
+        self.put("delegation.created", None, session=name, for_session="hub", context=asks, **CORE)
+        self.turn(name, brought)
+        return self.turn("hub", tells)
 
     def offer(self, kind="direction", session="shop-site", folder=None):
         self.id = self.put("teach.offered", session, kind=kind, session=session, folder=folder or self.shop, at=self.at, **CORE)
@@ -102,8 +130,9 @@ class Line(Teach):
         self.assertEqual(got[6]["eval"], [1, True, 1, True])
         rest = got[7 + len(self.shot("offer")):]
         self.assertEqual((rest[1]["until"], rest[2]["eval"]), (True, "true"))
-        self.assertEqual(self.fact("teach.shown")["data"]["id"], self.id)
-        yes = self.fact("task.backlog")["data"]
+        sent = {e["type"]: e["data"] for e in self.spooled_until(lambda ev: {"teach.shown", "task.backlog"} <= {e["type"] for e in ev})}
+        self.assertEqual(sent["teach.shown"]["id"], self.id)
+        yes = sent["task.backlog"]
         self.assertEqual({k: yes[k] for k in ("slug", "session", "name", "teach", "owner")},
                          {"slug": "shop-site", "session": "shop-site", "name": "shop-site", "teach": self.id, "owner": True})
         self.put("task.backlog", None, **{k: v for k, v in yes.items() if k != "req"})
@@ -111,6 +140,16 @@ class Line(Teach):
         got = self.page(self.says("shop-site is now in Directions"), {"eval": f"document.querySelector({LINE!r}).__same"}, *self.shot("made"),
                         {"sleep": 500}, {"mclick": LINE + " .btn"}, self.until("location.hash === '#/s/shop-site'"))
         self.assertEqual((got[0]["until"], got[1]["eval"], got[-1]["until"]), (True, 1, True))
+
+    def test_under_the_hubs_own_words_the_helper_is_named(self):
+        self.through_the_hub("catalog", "Finish the catalog", "On it", "The catalog is there", "The catalog is ready")
+        self.now += DAY
+        self.at = self.through_the_hub("delivery", "Make the delivery page", "On it", "The page is there", "The delivery page is ready.")
+        self.offer(session="delivery")
+        got = self.open(self.says("Keep going with shop-site?"), self.text(), {"eval": f"document.querySelector({LINE!r}).previousElementSibling.innerText.includes('The delivery page is ready.')"})
+        self.assertTrue(got[4]["until"])
+        self.assertIn("The helper will remember", got[5]["eval"])
+        self.assertTrue(got[6]["eval"])
 
     def test_not_needed_and_undo(self):
         self.back()
@@ -159,11 +198,14 @@ class Line(Teach):
 
     def test_a_specialist_and_another_name(self):
         reviews = os.path.join(self.state, "work", "reviews")
-        for name in ("reviews", "reviews-2", "reviews-3"):
+        def matter(name):
             self.at = self.matter(name, "\U0001f9ed", "Replies to 5 reviews are ready: polite and with no discounts, as you asked.", cwd=reviews, words="Answer the new reviews")
+        matter("reviews")
+        matter("reviews-2")
         # the direction is settled there: a refusal in its time is the fold's matter (tests/test_teach.py)
-        got = self.open(self.until("!!document.querySelector('.row.out')"))
+        self.open(self.until("document.querySelectorAll('.row.out').length > 1"))
         self.web.tail.reader.state["teach"]["folders"][reviews]["no"] = ["direction"]
+        matter("reviews-3")
         self.offer("specialist", "reviews-3", reviews)
         got = self.page(self.says("Third job in reviews this week."), self.text(), *self.shot("specialist"))
         self.assertTrue(got[0]["until"])
@@ -176,6 +218,19 @@ class Line(Teach):
                         {"eval": f"[...document.querySelectorAll({LINE!r} + ' .btn')].map((b) => Math.round(b.getBoundingClientRect().height))"}, *self.shot("offer-390"),
                         size=(390, 844))
         self.assertEqual((got[6]["eval"], got[7]["eval"]), ("", [44, 44]))
+
+    def test_at_the_bottom_of_a_long_feed_it_comes_into_view(self):
+        for i in range(4):
+            self.matter(f"job-{i}", "\U0001f58c", "Done.\n\n" + "One more line of the answer.\n\n" * 6, words="One more job")
+        self.back()
+        self.put("feed.read", "hub", seq=self.at, **OWNER)
+        self.open(self.until("!!document.querySelector('main .row.out')"), {"sleep": 500},
+                  {"eval": "const f = document.querySelector('main .feed'); f.scrollTop = f.scrollHeight; 1"}, {"sleep": 300}, size=(390, 844))
+        self.offer()
+        got = self.page(self.says("Keep going"), {"sleep": 700},
+                        {"eval": f"document.querySelector({LINE!r}).getBoundingClientRect().bottom <= (document.querySelector('main .dock') || document.querySelector('#msg')).getBoundingClientRect().top + 1"})
+        self.assertEqual((got[0]["until"], got[2]["eval"]), (True, True))
+        self.fact("teach.shown")
 
     def test_in_classic(self):
         self.back()
@@ -233,6 +288,10 @@ class How(Teach):
         got = self.open(self.until("!!document.querySelector('.first-start .how-link')"), *self.shot("first"), {"mclick": ".first-start .how-link"},
                         self.until("location.hash === '#/how'"))
         self.assertEqual((got[4]["until"], got[-1]["until"]), (True, True))
+
+
+def load_tests(loader, standard, pattern):
+    return unittest.TestSuite(c(n) for c in (Line, How) for n in c.__dict__ if n.startswith("test_"))
 
 
 if __name__ == "__main__":
