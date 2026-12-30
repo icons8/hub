@@ -329,6 +329,13 @@ class Hands(D.Dive):
         got = self.waits(put, *said("turn it on", "switch Second engine | on"), {"until": "wrote.length", "ms": 4000}, {"sleep": 600}, *said("undo", "undo"), {"until": "!!document.querySelector('.dive-goes')", "ms": 3000}, {"eval": self.ASK}, js("phrase('no')"), {"sleep": 1800}, {"eval": f"[wrote.length, {NOTE}]"})
         self.assertEqual(got, [["Second engine: Disable", "Disable", 1], [1, "Stopped|"]])
 
+    def test_a_module_of_another_hand_waits_to_be_turned_on_and_is_turned_off_at_once(self):
+        put = js("""(document.querySelector('#main').insertAdjacentHTML('afterbegin', '<label><input type="checkbox" id="mo">tile-server</label>'),
+          document.getElementById('mo').onchange = (e) => fetch('/api/modules/enable', { method: 'POST', body: JSON.stringify({ name: 'tile-server', enabled: e.target.checked }) }))""")
+        got = self.waits(put, *said("turn the tile server on", "switch tile-server | on"), {"until": "!!document.querySelector('.dive-goes')", "ms": 4000}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 5000}, {"sleep": 500},
+                         *said("and off", "switch tile-server | off"), {"until": "wrote.length > 1", "ms": 1200}, {"eval": "[wrote.map((w) => w[1].enabled), !!document.querySelector('.dive-goes')]"})
+        self.assertEqual(got, [["tile-server: Enable", "Enable", 0], [[True, False], False]])
+
     def test_what_waits_does_not_go_when_the_voice_is_turned_off_or_told_to_stop(self):
         put = js("""(window.told = [], document.querySelector('#main').insertAdjacentHTML('afterbegin', '<button id="b">Start anew</button>'),
           document.getElementById('b').onclick = async () => { const r = await fetch('/api/restart', { method: 'POST', body: '{"parts": []}' }); told.push(r.status); })""")

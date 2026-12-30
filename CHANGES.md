@@ -61,14 +61,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   or more can go; what did not go is said next to it. Reload the page
 - Voice control presses anything the page has: every switch, choice and field of Settings, the model of the speech
   recognition among them, where it used to answer that only your own press could do it. What the same button does not take
-  back - a deletion, a restart, another account, a plugin's install or an update, an engine turned off, a tool or a
-  permission for a session, a spec's "Accept", a link with another hub, whatever the page itself asks about first - stands
-  on the plate for five seconds first, with what will be done and to what; "no" or "Cancel" keeps it back, and the page's
-  own "Are you sure?" is not asked besides. The hub does not tell voices apart: whoever the microphone hears is taken for
-  you. Passwords, PINs and the values of secrets are typed by hand, and another site is opened by your own press. "Take
-  ChatGPT" presses the button in the row of ChatGPT, not another one with the same caption, and asks which when it cannot
-  tell. Asked which model hears you, it names the one that made out that very phrase. After `hub restart web`; reload the
-  page
+  back - a deletion, a restart, another account, a plugin's install or an update, a third-party module turned on, an
+  engine turned off, a tool or a permission for a session, a spec's "Accept", a link with another hub, whatever the page
+  itself asks about first - stands on the plate for five seconds first, with what will be done and to what; "no" or
+  "Cancel" keeps it back, and the page's own "Are you sure?" is not asked besides. The hub does not tell voices apart:
+  whoever the microphone hears is taken for you. Passwords, PINs and the values of secrets are typed by hand, and another
+  site is opened by your own press. "Take ChatGPT" presses the button in the row of ChatGPT, not another one with the same
+  caption, and asks which when it cannot tell. Asked which model hears you, it names the one that made out that very
+  phrase. After `hub restart web`; reload the page
 - "For your information" reaches a session that is free while its background command still runs and new tools wait for
   that command to end. With "goes to a free session by itself" on, such a session got nothing until the command ended,
   and "Send now" restarted the session and cut the command. Now the note goes to the running session, the command keeps

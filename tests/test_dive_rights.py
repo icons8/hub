@@ -19,12 +19,12 @@ NODE = (chrome.node() or (None,))[0]
 WAITS = """session/remove session/fire schedule/remove plugins/remove modules/forget queue/cancel question/dismiss codex/logout signout
 interrupt session/close session/stop session/reload session/compact restart accounts/use setup/host
 tools tools/grant tools/revoke permission session/role session/train resume page-key plugins/fix plugins/review update/fix
-tools/add plugins/update update/install update/rollback update/local-edits app/restore app/undo plugins/install spec
+tools/add plugins/update update/install update/rollback update/local-edits app/restore app/undo plugins/install modules/enable spec
 bus/start bus/act connect/pair connect/revoke connect/off connect/install instances secrets secrets/fill send""".split()
 # what is done at once
 NOW = """first/task first/drop first/sign seen hold paths dismiss layout react errand backlog upload upload/raw voice voice/draft voice/raw voice/failed send/receipt owner/back away inject fyi/send
 dive dive/start dive/sound dive/ask dive/tool dive/drop dive/stop dive/log dive/trace dive/read dive/model bus/job mcp/dismiss mcp/link mcp/login mcp/callback tools/link tools/suggest accounts/probe setup setup/run setup/cancel setup/input
-session/icon session/model session/effort session/parallel session/solo session/spec session/resume session/kit schedule/retarget settings/title settings/set modules/toggle modules/enable modules/model modules/reset plugins/toggle
+session/icon session/model session/effort session/parallel session/solo session/spec session/resume session/kit schedule/retarget settings/title settings/set modules/toggle modules/model modules/reset plugins/toggle
 update/check feed/post app/hello module-model stats push/register connect connect/use connect/direct connect/switch voice/local engines codex/login codex/add signin""".split()
 HAND = ["answer"]   # an answer to a card has a line of its own (reply.js); its buttons are not pressed
 # only read by the page: nothing is written there
@@ -52,10 +52,10 @@ class Rights(unittest.TestCase):
         self.assertEqual({*self.weigh(*[["/api/modules/toggle", {"id": i, "enabled": on}] for i in sorted(modinfo.TOGGLES) for on in (True, False)])}, {""})
 
     def test_what_one_path_does_is_told_by_what_is_sent(self):
-        now = [["/api/plugins/install", {"entry": "x", "preview": True}], ["/api/modules/enable", {"name": "x", "enabled": True}], ["/api/spec", {"action": "peek"}], ["/api/bus/act", {"op": "rename"}], ["/api/bus/act", {"op": "mode", "mode": "secretary"}],
+        now = [["/api/plugins/install", {"entry": "x", "preview": True}], ["/api/modules/enable", {"name": "x", "enabled": False}], ["/api/spec", {"action": "peek"}], ["/api/bus/act", {"op": "rename"}], ["/api/bus/act", {"op": "mode", "mode": "secretary"}],
                ["/api/away", {"hours": 2}], ["/api/send", {"spoken": "sent"}], ["/api/answer", {"spoken": "voice"}], ["/api/voice/local", {"on": True, "model": "cloud"}], ["/api/voice/local", {"on": False, "keep": True}], ["/api/engines", {"do": "allow", "engine": "codex"}],
                ["/api/setup/run", {"step": "codex"}], ["/api/dive/model", {"get": True}], ["/api/secrets/copy", {"name": "x"}], ["/api/secrets/pin", {"op": "open"}], ["/api/instances", {"op": "clear"}], ["/api/mcp/login", {"server": "x"}]]
-        waits = [["/api/plugins/install", {"entry": "x"}], ["/api/spec", {"action": "accept"}], ["/api/bus/act", {"op": "unlink"}], ["/api/bus/act", {"op": "chat"}], ["/api/bus/act", {"op": "mode", "mode": "remote"}], ["/api/away", {"deputies": True}],
+        waits = [["/api/plugins/install", {"entry": "x"}], ["/api/modules/enable", {"name": "x", "enabled": True}], ["/api/spec", {"action": "accept"}], ["/api/bus/act", {"op": "unlink"}], ["/api/bus/act", {"op": "chat"}], ["/api/bus/act", {"op": "mode", "mode": "remote"}], ["/api/away", {"deputies": True}],
                  ["/api/send", {"text": "x"}], ["/api/voice/local", {"remove": True}], ["/api/engines", {"do": "main", "engine": "codex"}], ["/api/engines", {"do": "deny", "engine": "codex"}], ["/api/secrets/remove", {"name": "x"}], ["/api/secrets/save", {"name": "x"}],
                  ["/api/secrets/pin", {"op": "change"}], ["/api/instances", {"op": "remove"}], ["/api/mcp/login", {"server": "x", "confirmed": True}]]
         self.assertEqual([a for a, got in zip(now, self.weigh(*now)) if got], [])
