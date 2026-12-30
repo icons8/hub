@@ -81,6 +81,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   so such a turn left an error in the journal — thanks: @Eugenius-S (PR #315)
 - A recording that a session transcribes (`hub voice transcribe`) is heard in your language: with the cloud recognition
   chosen, the recognizer was told the recording was in English — thanks: @Eugenius-S (PR #315)
+- Words said to voice control are not lost in the places where they still were: the last word or two of a very long phrase, a
+  number said alone ("two" for the second option), the beginning of a sentence said in two pieces, and what waited to be
+  sent when the page was reloaded. Voice control no longer stands still after a step that did not work out, and the row
+  Voice in Settings goes on counting a download after the hub's page server restarts. "Show words while dictating" with
+  ChatGPT chosen shows them in Japanese and Chinese too. Works after `hub restart web`; reload the page
+- Security: update
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
