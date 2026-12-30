@@ -9163,7 +9163,6 @@
  "web.voicehelp.gives_hub": "用语音听写代替打字，音频保留在 Hub 上",
  "web.voicehelp.install": "安装",
  "web.voicehelp.install_codex": "安装 Codex",
- "web.voicehelp.list": "听写模型",
  "web.voicehelp.list_all": "识别模型",
  "web.voicehelp.login": "登录",
  "web.voicehelp.m_chatgpt": "音频会发送到 OpenAI，可能在那里保存 30 天，并计入您的 ChatGPT 额度",

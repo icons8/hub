@@ -24,6 +24,7 @@ listens to the microphone but the page. While the plugin is off, as it is by def
   sound has stopped, no piece follows for a while;
 - GET /api/dive/events?run=&after=N - past event N (waits up to 25 s): those, and what the model answers, {k: "part", no, text} a
   piece at a time, then {k: "line", no, text, why?} whole;
+  {k: "ears", why, name} - ChatGPT, chosen to hear, refused; `name` hears for now ("" - nobody);
 - POST /api/dive/ask {run, no, text, ctx} - a phrase to the model: ctx.screen - the page in words (lines of parts as they
   stand on the screen, the mask of keys goes over each before it is cleaned and cut), ctx.did - what became of its last lines;
 - POST /api/dive/drop {run, no} - nobody waits for the answer about this phrase any more;
@@ -51,7 +52,7 @@ import wave
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout, spoken
-from modules.voice import decide, feeds, head_claude, heard, leads, people, sound, stream, talk, trace
+from modules.voice import cloudears, decide, feeds, head_claude, heard, leads, people, sound, stream, talk, trace
 from modules.voice import transcribe as voice
 from modules.web import divemodel, diveread, micweb, spokenweb
 
@@ -125,7 +126,9 @@ _airs = {}    # ... -> what its page is told
 _traces = {}  # ... -> the owner's trace of it, where they have turned it on (modules/voice/trace.py)
 _streams = {} # ... -> its sound as one stream, and the text of it (modules/voice/stream.py)
 _files = {}   # ... -> a file the model asked to read, until the phrase it goes with: {name, text, cut}
-_warm = {}    # ... -> voice control's model, loaded for as long as the talk goes on (modules/voice/warm.py); None - what the dictation has hears
+_warm = {}    # ... -> voice control's model, loaded for as long as the talk goes on (modules/voice/warm.py); it runs only while that model hears
+_cloud = {}   # ... -> ChatGPT in it, for as long as the person has it chosen (modules/voice/cloudears.py)
+_by = {}      # ... -> what made out its last request and its last phrase, for the hub's log: [request, phrase]
 _langs = {}   # ... -> the hub's language it began in: what hears is chosen by it to the talk's end (divemodel.lang)
 
 
@@ -136,6 +139,8 @@ def _quiet(run=None, why="other_tab"):
         _traces.pop(r, None)
         _files.pop(r, None)
         _langs.pop(r, None)
+        _cloud.pop(r, None)
+        _by.pop(r, None)
         flow = _streams.pop(r, None)
         if flow:
             flow.end()
@@ -237,6 +242,7 @@ def _start(web, body):
     if kept:
         _traces[run] = kept
     _langs[run] = divemodel.lang(web)
+    _cloud[run] = cloudears.Ears(web.state_dir, web.config, _langs[run], air.tell)
     held = _warm[run] = divemodel.hold(web, _langs[run])   # now: the first words do not wait for the model
     # the page that went without a word (the browser fell, the network is gone) ends the conversation by its silence
     # (talk.py), and the stream with it: no sound is kept or made out for nobody
@@ -267,7 +273,7 @@ def _make_out(web, run, pcm, cancel, until):
         raise stream.Cancelled()
     kept = _traces.get(run)   # the owner keeps the talks: the sound of the request as it went, and the whole of its answer
     try:
-        text = _recognise(web, pcm, cancel, until, _langs.get(run), _warm.get(run))
+        text = _recognise(web, run, pcm, cancel, until)
     except stream.Cancelled:
         raise
     except Exception as e:
@@ -279,15 +285,23 @@ def _make_out(web, run, pcm, cancel, until):
     return text
 
 
-def _recognise(web, pcm, cancel, until, said=None, held=None):
-    text = held.hear(pcm, cancel, until) if held else None
+def _recognise(web, run, pcm, cancel, until):
+    kind, held, cloud, text = divemodel.who(web), _warm.get(run), _cloud.get(run), None
+    if kind == "cloud" and cloud:
+        text = cloud.hear(pcm, cancel, until)
+    if held and (text is not None or kind == "cmd"):   # the model of the talk does not stay in memory for nothing
+        held.release()
+    if run in _talks:
+        _by[run] = [cloudears.NAME if text is not None else divemodel.name(web), _by.get(run, ("", ""))[1]]
+    if text is None and held and kind != "cmd":
+        text = held.hear(pcm, cancel, until)
     if text is not None:   # None - the loaded model gives nothing now: this request goes by the command, as one of no talk's model
         return text
     out = io.BytesIO()
     with wave.open(out, "wb") as f:
         f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(pcm)
     try:
-        return divemodel.make_out(web, out.getvalue(), cancel, until, said)
+        return divemodel.make_out(web, out.getvalue(), cancel, until)
     except voice.Empty:
         return ""
     except voice.Stopped as e:
@@ -345,7 +359,7 @@ def _lead(web):
             return pcm, text
     except (OSError, EOFError, wave.Error, ValueError):
         pass
-    return leads.built(language, i18n.tr(said, leads.KEY)) if divemodel.in_one(web, said) else None
+    return leads.built(language, i18n.tr(said, leads.KEY)) if divemodel.in_one(web) else None
 
 
 def _told(run, event):
@@ -353,6 +367,8 @@ def _told(run, event):
     air, kept = _airs.get(run), _traces.get(run)
     if kept and event.get("k") == "words":
         kept.note(event)
+    if run in _by and event.get("k") == "said" and event.get("text"):
+        _by[run][1] = _by[run][0]
     if air:
         air.tell(event)
 
@@ -431,6 +447,22 @@ def _fed(run, flow):
     flow.awaited += 1
 
 
+def switched(web):
+    """The person chose who hears («Settings → Modules → Voice», modules/web/voiceweb.py): a talk that goes on hears so from
+    its next request, and the model on this machine begins to load at once where it is the one."""
+    for run, cloud in list(_cloud.items()):
+        cloud.fresh()
+        held = _warm.get(run)
+        if held and divemodel.who(web) == "local":
+            held.wake()
+
+
+def _heard_by():
+    """What the newest phrase of the talk was made out by: for the hub's log."""
+    who = next((x[1] for x in list(_by.values())), "")
+    return f", heard by {who}" if who else ""
+
+
 def _noted(run, k, **row):
     kept = _traces.get(run)
     if kept:
@@ -491,7 +523,7 @@ def line(body):
     kinds = [k for k in str(body.get("kind") or "").split(",") if k in KINDS][:3]
     return (f"phrase {num('n')}: {num('len')} characters, text {num('wait')} ms after the voice, {code('how', HOW)} in {num('ms')} ms"
             + (f", the first word at {num('first')} ms" if num("first") else "")
-            + (f", seen {num('seen')} ms after the voice" if num("seen") else "") + (f", read as {' '.join(kinds)}" if kinds else ""))
+            + (f", seen {num('seen')} ms after the voice" if num("seen") else "") + (f", read as {' '.join(kinds)}" if kinds else "") + _heard_by())
 
 
 def act(web, path, body):

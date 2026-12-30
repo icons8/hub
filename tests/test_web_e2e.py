@@ -6743,7 +6743,7 @@ class PageInChrome(test_web.WebTest):
         catalog.write_private(setup_job.status_path(self.state, "voice"), {"step": "voice", "state": "done"})
         off = install.off_marked
         got = self.page({"until": f"{sw}.checked && !{sw}.hasAttribute('aria-disabled') && !document.querySelector('.mod-voice .voice-now')", "ms": 8000},   # on, the model by default: nothing to say
-                        seen, {"eval": f"[{sec}.includes('Dictation instead of typing, sound stays on the hub'), {sec}.includes('Selected'), {sec}.includes('25 languages, also listens to voice commands')]"},
+                        seen, {"eval": f"[{sec}.includes('Dictation instead of typing, sound stays on the hub'), {sec}.includes('Selected'), {sec}.includes('MB, 25 languages')]"},
                         *(looks("open") if shots else []),
                         {"eval": f"({sw}.click(), 1)"}, {"until": f"{sec}.includes('Model on disk')", "ms": 8000},
                         {"eval": f"[{sw}.checked, !!document.querySelector('.mod-voice [data-k=del]')]"},
@@ -6882,7 +6882,8 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[document.querySelector('.mod-voice [data-k=\"m:chatgpt\"]').textContent, !!document.querySelector('.mod-voice .cx-code')]"},
                         *([{"shot": os.path.join(shots, "voice-cloud-on.png")}] if shots else []), {"errors": 1500})
         self.assertTrue(got[0]["until"], (got[1]["eval"], started))
-        self.assertEqual([x for x in started if x[0] == "voice"], [("voice", "chatgpt")])
+        self.assertEqual([x for x in started if x[0] == "voice"], [])   # a model here stands in for it: chosen at once, with no step
+        self.assertTrue(chatgpt.chosen(self.state))
         self.assertEqual(got[2]["eval"], ["Selected", False])
         self.assertEqual(got[-1]["errors"], [])
 

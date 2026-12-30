@@ -3,6 +3,7 @@
 downloads nothing. What a page of before asks ({on: false}) does what it did."""
 import tests  # noqa: F401 — keep the machine's settings out
 import os
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -88,13 +89,14 @@ class Row(unittest.TestCase):
         self.ask(on=True)
         self.assertEqual(self.web.steps.ran, [("voice", None)])
 
-    def test_remove_leaves_what_voice_control_hears_with(self):
+    def test_remove_leaves_what_a_record_of_voice_control_names(self):
         tvl.lay_out(self.state, model="parakeet-ultra", file="parakeet-ultra-Q8_0.gguf", name="Parakeet Ultra")
         with mock.patch.object(control, "on", lambda cfg: True):
-            self.assertTrue(control.adopt(self.state))
+            rt = local.runtime(self.state)
+            shutil.copyfile(os.path.join(rt, local.RECORD), os.path.join(rt, control.RECORD))   # as the release of a day before left it
             self.assertEqual(self.ask(on=False, keep=True)["disk"], {"count": 0, "size": 0})   # nothing of its own to free: no row for it
             self.ask(remove=True)
-            self.assertTrue(control.ready(self.state))
+            self.assertEqual(control.named(self.state), control.RECORD)
 
     def test_a_page_of_before_turns_it_off_with_its_files_removed(self):
         tvl.lay_out(self.state)
@@ -170,9 +172,8 @@ class Row(unittest.TestCase):
         self.assertFalse(install.off_marked(self.state))
 
     def test_voice_control_hears_with_the_dictation_s_model_also_when_the_dictation_is_turned_off(self):
-        # review: in a language its own model does not know, voice control hears with what the dictation has; the
-        # dictation turned off with its files kept, the plate offered to download that model again - and the download
-        # turned the dictation back on
+        # review: the dictation turned off with its files kept, the plate offered to download that model again - and the
+        # download turned the dictation back on
         from modules.web import divemodel
         tvl.lay_out(self.state)
         self.ask(on=False, keep=True)
@@ -181,7 +182,7 @@ class Row(unittest.TestCase):
         def transcribe(wav, cfg, **kw):
             heard.append([who for who, _ in kw["by"]])
             return "text"
-        with mock.patch.object(control, "here", lambda lang: False), mock.patch.object(voice, "transcribe", transcribe):
+        with mock.patch.object(voice, "transcribe", transcribe):
             self.assertEqual((divemodel.hears(self.web), divemodel.status(self.web)), (True, {"state": "ready"}))
             self.assertEqual((divemodel.make_out(self.web, b"wav", None, None), heard), ("text", [["local"]]))
         self.assertEqual((voice.recognizers({}, self.state), voice.enabled({}, self.state)), ([], False))   # the fields' microphone stays off

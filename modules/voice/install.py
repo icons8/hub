@@ -461,8 +461,8 @@ def _named(state, rec, record, say, run, cancelled):
 
 
 def records(state):
-    """The records that name files in use: the dictation's, and voice control's own while voice control is on
-    (modules/voice/control.py)."""
+    """The records that name files in use: the dictation's, and the one voice control had of its own for a day,
+    while voice control is on (modules/voice/control.py)."""
     from modules.voice import control
     return [r for r in (local.read_record(state), control.record(state)) if r]
 

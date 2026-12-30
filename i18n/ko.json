@@ -9163,7 +9163,6 @@
  "web.voicehelp.gives_hub": "입력 대신 받아쓰기, 음성은 허브에만 남습니다",
  "web.voicehelp.install": "설치",
  "web.voicehelp.install_codex": "Codex 설치",
- "web.voicehelp.list": "받아쓰기 모델",
  "web.voicehelp.list_all": "인식 모델",
  "web.voicehelp.login": "로그인",
  "web.voicehelp.m_chatgpt": "음성이 OpenAI로 전송되어 30일간 보관될 수 있으며, ChatGPT 한도에 포함됩니다",

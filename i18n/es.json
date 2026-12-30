@@ -9406,7 +9406,6 @@
  "web.voicehelp.gives_hub": "Dictado en lugar de escribir, el audio se queda en el hub",
  "web.voicehelp.install": "Instalar",
  "web.voicehelp.install_codex": "Instalar Codex",
- "web.voicehelp.list": "Modelo de dictado",
  "web.voicehelp.list_all": "Modelo de reconocimiento",
  "web.voicehelp.login": "Iniciar sesión",
  "web.voicehelp.m_chatgpt": "El audio va a OpenAI y puede guardarse allí 30 días; cuenta para su límite de ChatGPT",

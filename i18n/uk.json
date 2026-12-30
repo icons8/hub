@@ -9640,7 +9640,6 @@
  "web.voicehelp.gives_hub": "Диктування замість набору, звук лишається на хабі",
  "web.voicehelp.install": "Встановити",
  "web.voicehelp.install_codex": "Встановити Codex",
- "web.voicehelp.list": "Модель для диктування",
  "web.voicehelp.list_all": "Модель розпізнавання",
  "web.voicehelp.login": "Увійти",
  "web.voicehelp.m_chatgpt": "Звук іде в OpenAI і може зберігатися там 30 днів, витрачає ваш ліміт ChatGPT",

@@ -9163,7 +9163,6 @@
  "web.voicehelp.gives_hub": "入力の代わりに音声入力。音声はハブ内に留まります",
  "web.voicehelp.install": "インストール",
  "web.voicehelp.install_codex": "Codex をインストール",
- "web.voicehelp.list": "音声入力モデル",
  "web.voicehelp.list_all": "音声認識モデル",
  "web.voicehelp.login": "サインイン",
  "web.voicehelp.m_chatgpt": "音声は OpenAI に送信され、最大 30 日間保存される場合があります。ChatGPT の上限に加算されます",

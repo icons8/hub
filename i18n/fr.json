@@ -9386,7 +9386,6 @@
  "web.voicehelp.gives_hub": "Dictée au lieu de la saisie, le son reste sur le hub",
  "web.voicehelp.install": "Installer",
  "web.voicehelp.install_codex": "Installer Codex",
- "web.voicehelp.list": "Modèle de dictée",
  "web.voicehelp.list_all": "Modèle de reconnaissance",
  "web.voicehelp.login": "Se connecter",
  "web.voicehelp.m_chatgpt": "Le son part chez OpenAI et peut y être conservé 30 jours ; compte dans votre limite ChatGPT",

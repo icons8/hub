@@ -9958,7 +9958,6 @@
  "web.voicehelp.gives_hub": "إملاء صوتي بدلًا من الكتابة، ويبقى الصوت على المركز",
  "web.voicehelp.install": "تثبيت",
  "web.voicehelp.install_codex": "تثبيت Codex",
- "web.voicehelp.list": "نموذج الإملاء",
  "web.voicehelp.list_all": "نموذج التعرّف",
  "web.voicehelp.login": "تسجيل الدخول",
  "web.voicehelp.m_chatgpt": "يُرسَل الصوت إلى OpenAI وقد يُحفَظ هناك 30 يومًا، ويُحتسب من حد ChatGPT لديكم",

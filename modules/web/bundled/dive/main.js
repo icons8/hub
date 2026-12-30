@@ -36,7 +36,7 @@ import { attachSend } from "./send.js";
 import { attach as remarks } from "./shots.js";
 import { NAME, outcome, undone } from "./words.js";
 import { createStart } from "./start.js";
-import { trouble } from "./why.js";
+import { refusedBy, trouble } from "./why.js";
 
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
 const LOOK = 120;            // ms the light stands on the target before the step, so that the eye finds it: the pointer lands over what is done already
@@ -111,6 +111,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   });
   const cloud = createCloud({ el: hub.el, t, onStop: halt, onGo: () => hold.send(true), onKeep: keepBack, onHold: (yes) => hold.read(yes), onClose: shut, onName: pick, onRead: read,...(swap === undefined ? {} : { swap }) });
   const mic = ears({ speech, final, missed, part: (e) => heard(e, false), line: (e) => heard(e, true), over: (why) => turn(false, why), level: (v) => cloud.level(v),
+    ears: (e) => { const why = refusedBy(t, e.why); say({ line: e.name ? t("web.voicehelp.cloud_stand_in", { why, name: e.name }) : why, aside: true }); },
     granted: () => { if (on) cloud.show({ sign: "dots", mode: "thinking", act: false, note: null }); } });
   // the plate keeps its place on the page from its first step, not from the moment it listens: the list would jump when it does
   const lift = (yes) => document.documentElement.classList.toggle("dive-up", yes);

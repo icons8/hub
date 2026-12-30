@@ -7,6 +7,9 @@ const DO = {
   mic_none: ["mic_none", "again"], browser: ["browser"], https: [], no_wall: [], no_ears: [],
   other_tab: ["", "here"], limit: ["", "again"], quiet: ["", "again"], network: ["", "again"], failed: ["", "again"],
 };
+// ChatGPT, chosen to hear the talk, gave no text (modules/voice/cloudears.py): the reason in the words of the voice's settings
+const REFUSED = { cloud_login: "cloud_lost", cloud_limit: "cloud_limit", cloud_blocked: "cloud_blocked" };
+export const refusedBy = (t, code) => t(`web.voicehelp.${Object.hasOwn(REFUSED, code) ? REFUSED[code] : "cloud_failed"}`);
 const phone = () => matchMedia("(pointer: coarse)").matches;
 // The microphone is not given. Where it is allowed depends on where the hub is open, and the plate names that place: the
 // page's own permission next to its address, the Hub app's in the phone's settings, a hub on an iPhone's home screen (asked
