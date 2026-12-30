@@ -38406,16 +38406,16 @@ class CleanTheme(PageInChrome):
         self.addCleanup(stop.set)
         worker.start()
         top = "document.querySelector('.boards-body').scrollTop"
-        redraws = "window.__n"   # how many times the body's children were replaced since the scroll was set
+        redraws = "window.__n"   # how many redraws changed something since the scroll was set
         got = self.page({"size": [1200, 700]}, {"local": {"hub.boardOpen": '["maps"]'}}, self.go("#/s/maps"),
                         {"until": "document.querySelectorAll('.board .board-card').length === 30 && !!document.querySelector('.boards-body > .clean-recap')", "ms": 8000},
                         {"eval": "(() => { const b = document.querySelector('.boards-body'); b.scrollTop = 700; window.__n = 0;"
-                                 " new MutationObserver((m) => window.__n += m.length).observe(b, { childList: true });"
+                                 " addEventListener('hub-drawn', () => window.__n++);"
                                  " return [b.scrollTop, b.scrollHeight - b.clientHeight]; })()"},
                         *[x for _ in range(5) for x in ({"sleep": 1500}, {"eval": top})], {"eval": redraws})
         self.assertEqual(got[4]["eval"][0], 700, got[4])   # the board is taller than the window: 700 is reachable
         self.assertGreater(got[4]["eval"][1], 700)
-        self.assertGreaterEqual(got[-1]["eval"], 5, "the page did not redraw the board body: the test proved nothing")
+        self.assertGreaterEqual(got[-1]["eval"], 3, "the page was not redrawn: the test proved nothing")
         self.assertEqual([g["eval"] for g in got[5:-1] if "eval" in g], [700] * 5)   # and the scroll stayed where it was put
 
     def test_clean_mirrors_in_a_right_to_left_language(self):
@@ -39129,16 +39129,15 @@ class CleanTheme(PageInChrome):
         self.assertTrue(250 < c <= 300, c)     # a new wait after the feed came: counted anew
 
     def test_a_phone_chats_band_keeps_its_sweep_when_the_feed_is_rebuilt(self):
-        # the page rebuilds the feed on every snapshot; the band of the plates is a new element each time and must go on from where
-        # the last one was, not start its sweep over (the plates seemed to flicker at every event)
+        # the band of the plates goes on through the redraws of the feed: the same element in the same animation, not one that starts its
+        # sweep over (the plates seemed to flicker at every event)
         self.ev("session.requested", "quiet", session_id="s-quiet", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "quiet", session_id="s-quiet")
-        # the page's clock is held still and moved by hand: no waiting on the real one. The band of a rebuilt feed starts where the
-        # first one would be by now: 700 ms and then 1500 ms (a sweep and 100 ms) after the first wait began
+        # the page's clock is held still and moved by hand: no waiting on the real one
         tick = ("window.__t = []; window.__now = 1000; performance.now = () => window.__now;"
                 " Promise.all([import('/static/js/state.js'), import('/static/js/skeleton.js')]).then(([m, sk]) => {"
-                " const read = () => { const a = document.querySelector('main .sk-feed .sk-shine')?.getAnimations()[0];"
-                " window.__t.push(a ? -a.effect.getTiming().delay : null); };"
+                " let was = null; const read = () => { const a = document.querySelector('main .sk-feed .sk-shine')?.getAnimations()[0];"
+                " window.__t.push(a ? [!was || a === was, -a.effect.getTiming().delay] : null); was ||= a; };"
                 " sk.feedSkeletonDone('quiet'); for (const at of [1000, 1700, 2500]) { window.__now = at; m.renderPane(); read(); } window.__done = true; }); 1")
         got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
                         {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
@@ -39148,8 +39147,7 @@ class CleanTheme(PageInChrome):
                         {"until": "!!document.querySelector('main .sk-feed')", "ms": 8000},
                         {"eval": tick}, {"until": "window.__done", "ms": 10000}, {"eval": "window.__t"},
                         {"eval": "window.__release(), 1"}, {"touch": False})
-        first, second, third = got[-3]["eval"]
-        self.assertEqual((first, second, third), (0, 700, 100), f"the band started over at a rebuild")
+        self.assertEqual(got[-3]["eval"], [[True, 0]] * 3, "the band started over at a redraw")
 
     def test_a_restarted_open_chat_goes_on_waiting_where_it_was_and_a_removed_one_forgets_its_wait(self):
         # the session of an open chat starts a new conversation while its feed is still on the way: the plates are the same wait, they
@@ -39247,8 +39245,7 @@ class BoardKeepsCards(PageInChrome):
         # 12-24 frames a second, so it is read per frame, not by a timer
         record = ("(() => { const sel = %s, first = document.querySelector(sel), want = getComputedStyle(first).backgroundColor;"
                   " const r = window.__rec = {frames: 0, swapped: 0, off: 0, muts: 0, want, seen: [], done: false};"
-                  # one batch per redraw: the column heads are built anew each time, the cards are not
-                  " new MutationObserver(() => { r.muts++; }).observe(document.querySelector('.boards-body'), {childList: true, subtree: true});"
+                  " import('/static/js/state.js').then((m) => { let was = m.S.snap; setInterval(() => { if (m.S.snap !== was) { was = m.S.snap; r.muts++; } }, 50); });"
                   " const t0 = performance.now(); const step = () => { const c = document.querySelector(sel); r.frames++;"
                   " if (c !== first) r.swapped++; const now = c ? getComputedStyle(c).backgroundColor : null;"
                   " if (now !== want) { r.off++; if (r.seen.length < 5) r.seen.push(now); }"
@@ -39258,7 +39255,7 @@ class BoardKeepsCards(PageInChrome):
                          {"until": "window.__rec.done", "ms": 12000}, ("rec", {"eval": "window.__rec"}))
         idle, hovered, rec = got["idle"]["eval"], got["hovered"]["eval"], got["rec"]["eval"]
         self.assertNotEqual(idle, hovered, "the mouse is on the card but it has no hover colour: the test sees nothing")
-        self.assertGreaterEqual(rec["muts"], 3, f"the board was not redrawn while the mouse stood: nothing was tested {rec}")
+        self.assertGreaterEqual(rec["muts"], 3, f"no snapshots came while the mouse stood: nothing was tested {rec}")
         self.assertGreater(rec["frames"], 20, rec)
         self.assertEqual(rec["swapped"], 0, f"the card under the mouse was replaced by a new node {rec}")
         self.assertEqual(rec["want"], hovered)
@@ -39267,7 +39264,7 @@ class BoardKeepsCards(PageInChrome):
     def test_a_card_whose_data_changed_is_updated_and_the_others_stay(self):
         keep = ("[...document.querySelectorAll('.board-item')].forEach((i) => { i.__mark = 1; i.querySelector('.board-card').__mark = 1; }), 1")
         marks = ("(() => Object.fromEntries([...document.querySelectorAll('.board-item')].map((i) => [i.dataset.id, "
-                 "[!!i.__mark, !!i.querySelector('.board-card').__mark, i.querySelector('.t').textContent]])))()")
+                 "[!!i.__mark, !!i.querySelector('.board-card').__mark, i.querySelector('.t').textContent, i.querySelector('.meta').textContent]])))()")
         edit = ("window.__cards.tasks.find((t) => t.id === 'TASK-2').title = 'Slice 2: renamed'; "
                 "window.__cards.tasks.find((t) => t.id === 'TASK-3').priority = 'high'; 1")
         got = self.board({"eval": keep}, {"eval": edit},
@@ -39275,20 +39272,24 @@ class BoardKeepsCards(PageInChrome):
                          ("now", {"eval": marks}))
         now = got["now"]["eval"]
         self.assertEqual(now["TASK-2"][2], "Slice 2: renamed")
-        self.assertEqual(now["TASK-2"][:2], [False, False], "a changed card kept its old node")
-        self.assertEqual(now["TASK-3"][:2], [False, False], "a card with a new priority kept its old node")
-        for id in ("TASK-1", "TASK-4", "TASK-5", "TASK-6"):
-            self.assertEqual(now[id][:2], [True, True], f"{id} did not change but was replaced")
+        for id in ("TASK-1", "TASK-2", "TASK-3", "TASK-4", "TASK-5", "TASK-6"):   # a changed one is written into
+            self.assertEqual(now[id][:2], [True, True], f"{id} was replaced")
+        self.assertIn("high", now["TASK-3"][3])
+
+    def test_a_card_unpicked_above_the_field_is_not_picked_on_the_board(self):
+        one = self.ITEM % "TASK-1"
+        got = self.board({"mclick": one + " .pick-box"}, {"until": f"document.querySelector('{one} .pick-box').classList.contains('on')", "ms": 3000},
+                         {"eval": "([...document.querySelectorAll('form.composer .mention-bar .mchip button')][0].click(), 1)"},
+                         ("off", {"until": f"!document.querySelector('{one} .pick-box').classList.contains('on')", "ms": 6000}))
+        self.assertTrue(got["off"]["until"], "the card is still ticked after its chip has gone")
 
     def test_a_kept_card_acts_on_the_current_data_after_a_snapshot_changed_it(self):
-        # the status is not in the card's markup (a card moves to another column), so the card stays the same node and its
-        # handlers must not carry the status the build saw: the pick goes to the field with the new one
-        keep = "document.querySelector('%s .board-card').__mark = 1; document.querySelector('%s').__mark = 1, 1" % (self.ITEM % "TASK-1", self.ITEM % "TASK-1")
+        # the status is not in the card's markup (a card moves to another column): its handlers must not carry the status an earlier
+        # build saw, the pick goes to the field with the new one
         move = "window.__cards.tasks.find((t) => t.id === 'TASK-1').status = 'In Progress'; 1"
-        where = ("(() => { const i = document.querySelector('%s'); return [i.closest('.board-col').querySelector('h3').textContent, !!i.__mark, "
-                 "!!i.querySelector('.board-card').__mark]; })()") % (self.ITEM % "TASK-1")
+        where = ("(() => { const i = document.querySelector('%s'); return i.closest('.board-col').querySelector('h3').textContent; })()") % (self.ITEM % "TASK-1")
         chip = "[...document.querySelectorAll('form.composer .mention-bar .mchip')].map((c) => c.title)"
-        got = self.board({"eval": keep}, {"eval": move},
+        got = self.board({"eval": move},
                          {"until": "document.querySelector('%s').closest('.board-col').querySelector('h3').textContent.startsWith('In Progress')" % (self.ITEM % "TASK-1"),
                           "ms": 25000},
                          ("where", {"eval": where}),
@@ -39296,7 +39297,7 @@ class BoardKeepsCards(PageInChrome):
                          {"mclick": self.ITEM % "TASK-1" + " .board-card"}, {"sleep": 400},
                          ("detail", {"eval": "document.querySelector('.board-detail')?.textContent || ''"}),
                          ("open", {"eval": "document.querySelector('.board-card.open')?.closest('.board-item')?.dataset.id || null"}))
-        self.assertEqual(got["where"]["eval"], ["In Progress 2", True, True], "the card that only moved was built anew")
+        self.assertEqual(got["where"]["eval"], "In Progress 2")
         self.assertEqual(got["picked"]["eval"], ["TASK-1 Slice 1: schema (In Progress)"])
         self.assertEqual(got["open"]["eval"], "TASK-1")
         self.assertIn("Details about Slice 1: schema", got["detail"]["eval"])
@@ -39312,10 +39313,10 @@ class HeadNoteStays(PageInChrome):
     NOTE = "main > .head .clean-bg"
     # every frame as it is painted: a resize observer asked anew in a frame runs after all the frame's callbacks and before
     # the paint. missing — frames without the note; swapped — with another node; unhovered — the node under the mouse not
-    # hovered; lefts — the places of the schedule chip; redraws — the hub's redraws seen (the feed or the board changed)
+    # hovered; lefts — the places of the schedule chip; redraws — the snapshots that came
     RECORD = ("(() => { const sel = 'main > .head .clean-bg', first = document.querySelector(sel);"
               " const r = window.__rec = {frames: 0, missing: 0, swapped: 0, unhovered: 0, redraws: 0, lefts: [], done: false};"
-              " new MutationObserver(() => { r.redraws++; }).observe(document.querySelector('main > .feed'), {childList: true, subtree: true});"
+              " import('/static/js/state.js').then((m) => { let was = m.S.snap; setInterval(() => { if (m.S.snap !== was) { was = m.S.snap; r.redraws++; } }, 50); });"
               " const probe = document.body.appendChild(document.createElement('i')); probe.style.cssText = 'position:fixed;width:1px;height:1px';"
               " const ro = new ResizeObserver(() => { const c = document.querySelector(sel); r.frames++;"
               " if (!c) r.missing++; else { if (c !== first) r.swapped++; if (!c.matches(':hover')) r.unhovered++; }"

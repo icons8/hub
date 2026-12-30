@@ -1,6 +1,7 @@
 // What the section "Files" and a chat's "Files" panel share: the requests to /api/library (modules/web/library.py),
 // a tile, and opening a file the way its feed row opens — a picture or a video in the page's own viewer, anything else
 // in "Files" (the same /open link a path in the feed has), or a download when only the page serves it.
+import { on } from "/static/js/parts.js";
 import { filesOrigin, themeParam } from "/static/js/origin.js";   // where "Files" is for this page, and the page's theme
 import { view } from "./viewer.js";   // pictures and videos one after another (from the "Media" plugin)
 
@@ -35,9 +36,11 @@ export async function load(q) {
 }
 
 const enc = encodeURIComponent;
-// a preview: /api/file scales a picture and gives a video's frame (?w=); "Files" gives the file itself
-export const thumbOf = (it, w = 360) => it.api ? `/api/file?path=${enc(it.api)}&w=${w}`
-  : it.files ? `${filesOrigin()}/raw?path=${enc(it.path)}` : null;
+// a preview: /api/file scales a picture and gives a video's frame (?w=); "Files" gives the file itself. The address carries which
+// writing of the file it is: a browser keeps a picture by its address, one written over at the same path stayed the old one
+const version = (it) => `&v=${enc(`${it.ts}-${it.size ?? ""}`)}`;
+export const thumbOf = (it, w = 360) => it.api ? `/api/file?path=${enc(it.api)}&w=${w}${version(it)}`
+  : it.files ? `${filesOrigin()}/raw?path=${enc(it.path)}${version(it)}` : null;
 export const fileOf = (it) => it.api ? `/api/file?path=${enc(it.api)}` : `${filesOrigin()}/raw?path=${enc(it.path)}`;
 
 export const filesHome = () => `${filesOrigin()}/?${themeParam()}`;   // "Files" on its list of project folders
@@ -125,8 +128,8 @@ export function tile(hub, it, { list, row = false, agent = true, onMenu, onOpen 
   if (row || !pic) head.append(txt); else b.append(txt);
   if (row || !pic) b.prepend(head);
   b.title = it.path;
-  b.addEventListener("click", () => (onOpen ? onOpen(it) : open(it, list(), hub)));
-  if (onMenu) b.addEventListener("contextmenu", (e) => { e.preventDefault(); onMenu(it, b); });
+  on(b, "click", "open", () => (onOpen ? onOpen(it) : open(it, list(), hub)));
+  if (onMenu) on(b, "contextmenu", "menu", (n, e) => { e.preventDefault(); onMenu(it, n); });
   return b;
 }
 
@@ -152,8 +155,7 @@ export function tabs(hub, counts, current, pick) {
     b.type = "button";
     b.setAttribute("aria-pressed", String(k === current));
     b.append(hub.el("span", null, tabName(hub, k)), hub.el("b", null, String(n)));
-    b.addEventListener("click", () => pick(k));
-    box.append(b);
+    box.append(on(b, "click", "type:" + k, () => pick(k)));
   }
   return box;
 }

@@ -1,87 +1,23 @@
 {
  "clean": {
-  "moves": [
-   "replaced head: div[group].kit-period.seg button",
-   "replaced page: a.who",
-   "replaced page: button.btn.quiet.remove.small",
-   "replaced page: button.btn.quiet.small",
-   "replaced page: details.fold summary",
-   "replaced page: div[group].sched-view.seg button",
-   "replaced page: input.sched-pick-in",
-   "replaced page: label.search",
-   "replaced view: a.flib-group",
-   "replaced view: button.flib-close.flib-ib",
-   "replaced view: button.flib-group",
-   "replaced view: button.flib-ib",
-   "replaced view: button.us-col",
-   "replaced view: button[tab].us-tab",
-   "replaced view: select.flib-select"
-  ],
+  "moves": [],
   "builds": [
-   "clean/clean.js",
-   "js/boards.js",
    "js/countsfit.js",
-   "js/hubhead.js",
-   "js/kit.js",
-   "js/main.js",
-   "js/schedcal.js",
-   "js/schedule.js"
+   "js/hubhead.js"
   ]
  },
  "classic": {
-  "moves": [
-   "replaced head: div[group].kit-period.seg button",
-   "replaced page: a.who",
-   "replaced page: button.btn.quiet.remove.small",
-   "replaced page: details.fold summary",
-   "replaced page: div[group].sched-view.seg button",
-   "replaced page: input.sched-pick-in",
-   "replaced page: label.search",
-   "replaced view: a.flib-group",
-   "replaced view: button.flib-close.flib-ib",
-   "replaced view: button.flib-group",
-   "replaced view: button.flib-ib",
-   "replaced view: button.us-col",
-   "replaced view: button[tab].us-tab",
-   "replaced view: select.flib-select"
-  ],
+  "moves": [],
   "builds": [
-   "js/boards.js",
    "js/countsfit.js",
-   "js/hubhead.js",
-   "js/kit.js",
-   "js/main.js",
-   "js/schedcal.js",
-   "js/schedule.js"
+   "js/hubhead.js"
   ]
  },
  "phone": {
-  "moves": [
-   "replaced head: div[group].kit-period.seg button",
-   "replaced page: a.who",
-   "replaced page: button.btn.quiet.remove.small",
-   "replaced page: button.btn.quiet.small",
-   "replaced page: details.fold summary",
-   "replaced page: div[group].sched-view.seg button",
-   "replaced page: input.sched-pick-in",
-   "replaced page: label.search",
-   "replaced view: a.flib-group",
-   "replaced view: button.flib-close.flib-ib",
-   "replaced view: button.flib-group",
-   "replaced view: button.flib-ib",
-   "replaced view: button.us-col",
-   "replaced view: button[tab].us-tab",
-   "replaced view: select.flib-select"
-  ],
+  "moves": [],
   "builds": [
-   "clean/clean.js",
-   "js/boards.js",
    "js/countsfit.js",
-   "js/hubhead.js",
-   "js/kit.js",
-   "js/main.js",
-   "js/schedcal.js",
-   "js/schedule.js"
+   "js/hubhead.js"
   ]
  }
 }

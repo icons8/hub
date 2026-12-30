@@ -979,9 +979,9 @@
   "modules/watch/watch.py": [1023, 69],
   "modules/web/server.py": [3088, 174],
   "modules/web/static/clean/clean.js": [1359, 0],
-  "modules/web/static/js/feed.js": [1148, 0],
+  "modules/web/static/js/feed.js": [1070, 0],
   "modules/web/static/js/hubs.js": [1234, 0],
-  "modules/web/static/js/main.js": [1092, 0],
+  "modules/web/static/js/main.js": [1063, 0],
   "modules/web/static/js/sidebar.js": [948, 0],
   "platforms/windows.py": [1077, 162],
   "relay/server.py": [1513, 129]
