@@ -123,8 +123,7 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Security: update. Works after `hub restart web`
 - `hub uninstall`, and deleting a hub in the Mac app, close the Chrome this hub opened for its agents. It used to stay
   open for good, and after `--purge` it made its folder again in the deleted hub's place. Your own Chrome and those of
-  other hubs stay open. On Windows, `hub uninstall --purge` no longer ends with "The system cannot find the path
-  specified" after it has deleted everything. Nothing to set
+  other hubs stay open. Nothing to set
 - Words said to voice control are not lost in the places where they still were: the last word or two of a very long phrase, a
   number said alone ("two" for the second option), the beginning of a sentence said in two pieces, and what waited to be
   sent when the page was reloaded. Voice control no longer stands still after a step that did not work out, and the row
