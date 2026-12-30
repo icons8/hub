@@ -401,6 +401,21 @@ class Gate(unittest.TestCase):
         src, copy = self.sent("tmp", "tiles.zip", text=b"PK\3\4\0\0\xff\xfe")
         self.assertEqual(self.gate(shown={copy}).ways(copy, copy, src), {"api": copy})
 
+    def test_a_source_that_outgrew_files_leaves_the_download_of_the_copy(self):
+        """/open leads to the source while it is there: "too big" in place of what was sent."""
+        src, copy = self.sent("proj", "run.log")
+        with open(src, "wb") as f:
+            f.write(b"line\n" * 500_000)
+        self.assertEqual(self.gate(shown={copy}).ways(copy, copy, src), {"api": copy})
+        os.remove(src)
+        os.makedirs(src)                                                 # a folder in its place
+        self.assertEqual(self.gate(shown={copy}).ways(copy, copy, src), {"api": copy})
+
+    def test_a_path_no_disk_takes_is_not_listed(self):
+        odd = os.path.join(self.dir, "a\0b.md")
+        self.assertEqual(self.gate().ways(odd), {})
+        self.assertEqual(self.gate().ways(odd, odd, odd), {})
+
     def test_a_sent_tile_leads_to_its_source_and_names_the_copy(self):
         src, copy = self.sent("proj", "docs", "plan.md")
         row = {"kind": "file", "seq": 5, "ts": 5, "path": copy, "source": src, "name": "plan.md"}

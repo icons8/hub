@@ -158,15 +158,13 @@ class Gate:
             return False
         return b"\0" not in head
 
-    def _source_opens(self, source):
-        """Whether the feed's link of a sent file (/open of its source, sentfile.js) shows it to this client."""
-        return bool(netpaths.reachable(source, lambda: self.files.roots(self.local)) and self._isfile(source)
-                    and self.files.locate(source, self.local) and self._reads(source))
-
-    def _copy_opens(self, copy):
-        """Whether "Files" shows the kept copy of a sent file (modules/files/sentcopy.py: the source gone, or not this
-        client's to open)."""
-        return bool(attach.inside(self.web.state_dir, copy) and self._shown(copy) and self._reads(copy))
+    def _sent_opens(self, source, copy):
+        """Whether the feed's link of a sent file (/open, sentfile.js) shows it to this client: its source wherever that
+        opens — also one that has outgrown what "Files" reads — else the kept copy (modules/files/sentcopy.py)."""
+        if source and "\0" not in source and netpaths.reachable(source, lambda: self.files.roots(self.local)) \
+                and self.files.locate(source, self.local):
+            return self._isfile(source) and self._reads(source)
+        return self._isfile(copy) and bool(attach.inside(self.web.state_dir, copy) and self._shown(copy)) and self._reads(copy)
 
     def ways(self, path, copy=None, source=None):
         """{"api": the path /api/file serves, "files": whether "Files" opens it} — empty when neither: not listed. source:
@@ -178,7 +176,7 @@ class Gate:
                 out["api"] = p
                 break
         here = path if self._isfile(path) else copy if copy and self._isfile(copy) else None
-        if here and self.files.locate(here, self.local) or source and self._source_opens(source) or self._copy_opens(copy or path):
+        if here and self.files.locate(here, self.local) or self._sent_opens(source, copy or path):
             out["files"] = True
         return out
 
