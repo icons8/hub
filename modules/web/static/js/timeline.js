@@ -60,7 +60,8 @@ const oldServer = () => !!(S.snap && !S.snap.epoch);
 export const loaded = (name) => oldServer() || !!(current(name, tl[name]) && tl[name].epoch === S.snap.epoch);
 // the last feed fetch failed (network, non-200 reply): the feed shows the connection status (main.js feed)
 // (a hub that has just started and reads its journal says "later" (503): the feed is loading, nothing failed)
-export const failed = (name) => !!(current(name, tl[name]) && tl[name].error && !tl[name].later);
+export const failed = (name) => !!(current(name, tl[name]) && tl[name].error &&
+  !(tl[name].later && tl[name].epoch !== S.snap.epoch && S.snap.reader?.ok !== false));
 // when the next automatic attempt at a failed feed starts (ms); the pause grows by Fibonacci (backoff.js) and a
 // snapshot does not shorten it — otherwise every hub event would be one more failed attempt and the count would run away
 export const nextTry = (name) => (current(name, tl[name]) && tl[name].nextAt) || 0;

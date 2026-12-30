@@ -12,7 +12,14 @@ class Busy(Exception):
 
 def is_bare(tail):
     """The tail's reader has no feeds yet: a feed asked for is "later", not an empty one."""
-    return getattr(tail, "bare", None) is not None and tail.bare is tail.reader
+    return getattr(tail.reader, "bare", False)
+
+
+def feeds(reader):
+    """The rows of every chat (views.Reader.timelines), or Busy."""
+    if getattr(reader, "bare", False):
+        raise Busy()
+    return reader.timelines
 
 
 def unread(tail):

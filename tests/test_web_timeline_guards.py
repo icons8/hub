@@ -54,6 +54,8 @@ let p=m.sync('sample');calls.at(-1).reject(new Error('network'));await p;
 assert.equal(m.failed('sample'),true);
 now+=60000;timers.clear();p=m.sync('sample');await answer(calls.length-1);await p;
 assert.equal(m.loaded('sample'),true);assert.equal(m.failed('sample'),false);
+S.snap.timeline_rev.sample=2;p=m.sync('sample');calls.at(-1).resolve({ok:false,status:503});await p;
+assert.equal(m.failed('sample'),true);   // a chat on screen that did not refresh says so, with its button
 ''')
 
     def test_new_epoch_shows_old_rows_until_its_whole_feed_and_never_accepts_a_late_response(self):

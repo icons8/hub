@@ -70,10 +70,11 @@ def past_rows(web, handler, name):
     feed or the journal's archive, and the core keeps a delivered message for a day or so either way. A copy of the
     two maps, not of the records: they are built for the page's rows only. A second hold for a page already built
     could answer 503 under load."""
+    from core import tailwait
     from core.history import names
     with handler.reading():
         st = web.tail.reader.state
-        live = list(web.tail.reader.timelines.get(name) or [])
+        live = list(tailwait.feeds(web.tail.reader).get(name) or [])
         known = {"messages": dict(st["messages"]),   # core/snapcut.records reads these two
                  "sessions": {k: {"inserted_unread": list(s.get("inserted_unread") or ())}
                               for k, s in st["sessions"].items() if s.get("inserted_unread")}}

@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import threading
+import time
 
 from core import journal, reducer, tailwait, views
 from core.hold import Hold
@@ -60,15 +61,38 @@ def foreign(tail):
     return tail.foreign is not None and tail.foreign is tail.reader
 
 
+class Bare(views.Reader):
+    """The core's state and no feeds yet: what only the whole journal tells — a feed, who wrote to whom, a refusal it does
+    not know of — is "later" (tailwait.Busy), not empty and not "no". What it has read since is in its own feeds, for the
+    snapshot; whoever takes them from outside asks tailwait.feeds."""
+    bare = True
+
+    def timeline(self, name, since=0, epoch=None):
+        raise tailwait.Busy()
+
+    def flow_since(self, seq):
+        raise tailwait.Busy()
+
+    def refusal(self, *a, **kw):
+        got = super().refusal(*a, **kw)
+        if got is None:
+            raise tailwait.Busy()
+        return got
+
+
 def bare(tail, ino, light=False):
     """tail.ino becomes ino, the journal about to be read. Nothing is shown yet and no checkpoint fits: the list, the cards and the statuses are the core's own (its state file and the
     journal after it) from the first second, and the feeds come once a thread has read the journal (renew) — a page
     that waited for them said "No sessions" for minutes on a big hub. False — no state file that fits: the journal
     from its start, and the page says it is loading (core/tailwait.py)."""
     tail.ino = ino
-    if light or tail.offset or tail.published or not tail.checkpoint or not tail.take_core(ino):
+    if light or tail.offset or tail.published or not tail.checkpoint:
         return False
-    tail.foreign = tail.bare = tail.core_of = tail.reader
+    was, tail.reader = tail.reader, Bare()
+    if not tail.take_core(ino):
+        tail.reader = was
+        return False
+    tail.foreign = tail.core_of = tail.reader
     return True
 
 
@@ -84,7 +108,7 @@ def poll(tail):
             raise
         _say("the reader of other code is dropped", e)
         tail.reader, tail.offset, tail.ready, tail.fresh, tail.hold = views.Reader(), 0, False, True, Hold()
-        tail.foreign = tail.core_of = tail.bare = None   # and let go: it is hundreds of MB on a big hub
+        tail.foreign = tail.core_of = None   # and let go: it is hundreds of MB on a big hub
         return tail._poll()
 
 
@@ -106,7 +130,8 @@ def _renew(tail, stop):
             pause = PAUSE
         except Exception as e:  # noqa: BLE001 — the reader in place goes on: its state is right, its rows are the earlier code's
             _say("not made anew", e)
-            tail.bare = None   # its feeds begin with what comes from now on
+            if tailwait.is_bare(tail):   # but there are none: the page says that the journal is not read (Tail.health)
+                tail.unmade, tail.failed_since = repr(e), time.time()
             return
         stop.wait(pause)
     tail.foreign = None   # the tail has read the journal anew itself: the one of other code is let go
@@ -132,7 +157,7 @@ def renewed(tail, stop):
         if tail.core_of is was:   # it is at the same place, and the core's own
             reader.state = was.state
             tail.core_of = reader
-        tail.reader, tail.foreign, tail.bare = reader, None, None   # the earlier one is let go: it is hundreds of MB on a big hub
+        tail.reader, tail.foreign = reader, None   # the earlier one is let go: it is hundreds of MB on a big hub
         if tail.rows:   # whoever holds the row of a running step gets the one its end will come to (core/library.py)
             tail.rows([(it.get("session"), it) for it in list(reader.tools.values())])
         tail.adopted += 1   # the snapshot changes with no new event: the streams see it by this (Tail.rev)

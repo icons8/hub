@@ -69,7 +69,7 @@ class Tail:
         self.checkpoint_tried = False
         self.foreign = None     # the reader of a checkpoint of other code: to be made anew (core/tailstart.py)
         self.renewing = False   # ... and the thread that does it was started
-        self.bare = None        # the reader with the core's state and no feeds yet (tailstart.bare)
+        self.unmade = None      # the feeds of a reader that has none yet could not be made: this error
         self.core_of = None     # the reader whose state was last found to be the core's (adopt_core_state)
         self.adopt_next = 0.0   # monotonic: when the state is compared with the core's next
         self.adopt_misses = 0   # the comparisons in a row that found no usable state file
@@ -160,6 +160,8 @@ class Tail:
             if poll:
                 self._poll(light=True, settled=settled)
             return fn(self.reader)
+        except tailwait.Busy:   # it is not in a reader with no feeds yet (tailstart.Bare)
+            return self.BUSY
         finally:
             self.reading.release()
 
@@ -395,8 +397,8 @@ class Tail:
         """The reader of run for /api/health and the page: {"ok": True}, or {"ok": False, "error", "since"} — its
         reads fail (they are retried), run ended with an error, or one read has gone on for STALE seconds once the
         first pass was over (a read that hangs). A Tail with no run (a reader for one look) is ok."""
-        if self.failed:
-            return {"ok": False, "error": self.failed[:300], "since": self.failed_since}
+        if self.failed or self.unmade:
+            return {"ok": False, "error": (self.failed or self.unmade)[:300], "since": self.failed_since}
         began = self.poll_started
         if self.ready and began is not None and time.monotonic() - began > STALE:
             return {"ok": False, "error": "stalled", "since": time.time() - (time.monotonic() - began)}
@@ -546,6 +548,8 @@ def _go_on(state_dir, path, saved, ino, code, full):
         reader.feed_all(events)
         reader.drop_removed()
         changed = True
+    if adopted[0] != code and readskip.skips(reader):
+        return None   # a line the older code could not show: this one may
     if adopted[0] != code:
         # the code changed: the new lines fold on the core's state (its migrations, its new keys), not on what the older
         # code made of it; a state file ahead of the reader — the load every state goes through, the records aside too

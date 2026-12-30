@@ -267,6 +267,9 @@ class ReaderCheckpoint(unittest.TestCase):
         past = history.History(self.tmp.name)
         with self.assertRaises(tailwait.Busy):   # "later", not an empty feed
             past.timeline(tail, lambda: tail.reading, "a", 0, "", lambda it: True)
+        self.assertIs(tail.peek(lambda r: r.refusal("a", "c1"), 1), tail.BUSY)   # not "the core never refused it"
+        with self.assertRaises(tailwait.Busy):
+            tailwait.feeds(tail.reader)
         store = os.path.join(self.tmp.name, reader_cache.STORE)
         self.assertFalse(os.path.exists(store))   # a reader with no feeds is not what the next start begins with
         epoch = tail.snapshot["epoch"]
@@ -297,6 +300,30 @@ class ReaderCheckpoint(unittest.TestCase):
             self.assertTrue(tail.poll())
         self.assertTrue(tailwait.is_bare(tail) and tail.ready)
         self.assertEqual([s["name"] for s in tail.snapshot["sessions"]], ["a"])
+
+    def test_feeds_that_could_not_be_made_are_said_not_empty(self):
+        self.core_saves()
+        tail = Tail(self.path, checkpoint=True)
+        tail.poll()
+        with mock.patch.object(tailstart, "renewed", side_effect=KeyError("state")), mock.patch("sys.stderr", io.StringIO()):
+            tailstart._renew(tail, threading.Event())
+        tail.poll()
+        self.assertFalse(tail.health()["ok"])
+        self.assertTrue(tailwait.is_bare(tail))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, reader_cache.STORE)))
+
+    def test_an_archive_s_parse_with_a_row_missing_is_made_again_by_other_code(self):
+        archived = os.path.join(self.tmp.name, "journal-1-2.jsonl")
+        os.replace(self.path, archived)
+        with mock.patch.object(views, "_items", side_effect=TypeError("a new shape")), mock.patch("sys.stderr", io.StringIO()):
+            history.build(archived, "en")
+        self.assertEqual(history._read_index(archived, "en")[1], history.PARSE)   # the same code would not do better
+        with mock.patch.object(history.startsnap, "mark", return_value={"code": "fixed"}):
+            self.assertEqual(history._read_index(archived, "en")[1], 0)
+            history.build(archived, "en")
+            self.assertEqual(history._read_index(archived, "en")[1], history.PARSE)
+        self.assertEqual(history._read_index(archived, "en")[1], history.PARSE)   # no hole any more
+        self.assertIn("Earlier message", open(archived + history.CACHE, encoding="utf-8").read())
 
     def test_with_no_state_of_the_core_the_page_is_loading_not_empty(self):
         tail = Tail(self.path, checkpoint=True)
