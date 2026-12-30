@@ -62,7 +62,7 @@ class CodexSetupPage(PageInChrome):
 
     def test_accounts_shows_the_code_just_given_and_drops_it_when_the_sign_in_ends(self):
         # an earlier sign-in's code is on the page: the new one comes with the answer, before any snapshot of it
-        st, codes = [{"info": {"url": URL, "code": "OLD-0000"}}], ["NEW-1111", "NEW-2222"]
+        st, codes = [{"info": {"url": URL, "code": "OLD-0000"}}], ["NEW-1111", "NEW-2222", "NEW-3333"]
 
         def snapshot(status):
             st[0] = status
@@ -71,7 +71,10 @@ class CodexSetupPage(PageInChrome):
 
         def start_login(state_dir, wait=15.0, **kw):
             code = codes.pop(0)
-            if not codes:   # the second one: a snapshot comes while its code is waited for
+            if not codes:   # the third one: it failed, and the page heard of it before the answer
+                snapshot({"info": {"url": URL, "code": code}, "result": {"ok": False, "why": "refused at once"}})
+                self.assertTrue(self.heard.wait(10))
+            elif len(codes) == 1:   # the second one: a snapshot comes while its code is waited for
                 snapshot({"pid": {"pid": 1}})
                 self.assertTrue(self.gone.wait(10))
                 st[0] = {"info": {"url": URL, "code": code}}
@@ -80,7 +83,7 @@ class CodexSetupPage(PageInChrome):
         self.enterContext(mock.patch.object(self.web, "config", lambda: {**real(), "host": "codex"}))
         self.enterContext(mock.patch("core.codexcli.start_login", start_login))
         self.enterContext(mock.patch("core.codexcli.page_status", lambda state_dir: st[0]))
-        self.gone = threading.Event()
+        self.gone, self.heard = threading.Event(), threading.Event()
         self.ev("session.requested", "maps", session_id="s-m", cwd="/w")
         code = "(document.querySelector('.cx-usercode')?.textContent || '')"
         note = "document.querySelector('.eng-cx .ac-note').textContent"
@@ -102,6 +105,13 @@ class CodexSetupPage(PageInChrome):
         until(f"{code} === 'NEW-2222'")
         snapshot({"info": {"url": URL, "code": "NEW-2222"}, "result": failed})
         until(f"!{code} && {note}.includes('the code expired')")
+        self.page(press)
+        self.page({"eval": "import('/static/js/state.js').then((m) => { window.__m = m; }), 1"})
+        until("window.__m?.S.snap.codex.page?.code === 'NEW-3333'")
+        self.heard.set()
+        until(f"!{code} && {note}.includes('refused at once')")
+        self.page({"sleep": 500})
+        until(f"!{code} && {note}.includes('refused at once')")
 
 
 def load_tests(loader, standard, pattern):

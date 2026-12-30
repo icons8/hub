@@ -56,8 +56,10 @@ async function signIn(whose, path, body) {
   say("…");
   const r = await post(path, body), d = r.data || {};
   going = "";
-  before = told();   // a snapshot may have come meanwhile, of a sign-in that has no code yet
-  if (d.code && !r.error) code = d;
+  const page = S.snap?.codex?.page;   // a snapshot may have come meanwhile: of this sign-in with its code — the core's word goes on
+  const known = !!d.code && page?.code === d.code && (page.account ?? null) === (d.account ?? null);
+  before = known ? null : told();
+  if (d.code && !r.error && !known) code = d;
   say(r.error ? t("web.codex.failed", { why: r.error }) : d.code ? "" : t("web.codex.done"));
 }
 async function signOut() {
