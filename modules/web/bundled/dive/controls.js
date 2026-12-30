@@ -88,8 +88,12 @@ function apart(all) {
     const loose = same.filter((c) => c.node.closest(".feed .row")), rest = same.filter((c) => !loose.includes(c));
     if (loose.length) out.push({ ...(loose.findLast((c) => inView(c.node)) || loose.at(-1)), one: loose.length === 1, loose: true });
     const named_ = rest.map((c) => ({ ...c, of: same.length > 1 || inRow(c.node) || c.node.matches(".fork-toggle") || crossed(c.node) ? belongs(c.node, c.names[0]) : "", one: true }));
-    // two rows of one name ("Model" of each engine): what stands over them tells
-    for (const c of named_.filter((x) => x.of && named_.some((y) => y !== x && y.of === x.of)).map((x) => [x, belongs(x.node, x.names[0], new Set([x.of]))])) if (c[1]) c[0].of = c[1];
+    // two rows of one name ("Model" of each engine): what stands over them tells, where it is not the same for them all (two phones of
+    // one name under one heading keep their name, and are numbered)
+    for (const of of new Set(named_.map((c) => c.of).filter(Boolean))) {
+      const twins = named_.filter((c) => c.of === of), over_ = twins.length > 1 ? twins.map((c) => belongs(c.node, c.names[0], new Set([of]))) : [];
+      if (new Set(over_).size === twins.length && over_.every(Boolean)) twins.forEach((c, i) => { c.of = over_[i]; });
+    }
     out.push(...named_);
   }
   return out;

@@ -23,7 +23,7 @@ import { attachErrands } from "./errands.js";
 import { attachWatch } from "./follow.js";
 import { WAIT, createHold, waiting } from "./hold.js";
 import { tabSends } from "./waitview.js";
-import { GUARD, keptBy, release as unguard, waits as writes } from "./guard.js";
+import { GUARD, freely, keptBy, reason as refusal, release as unguard, waits as writes } from "./guard.js";
 import { heldOf } from "./held.js";
 import { parse, told } from "./decide.js";
 import { asked as asking_, own as pressed, passage } from "./deeds.js";
@@ -465,7 +465,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     a.moved ||= ok && ["open", "menu", "press", "fold", "back"].includes(x.do);
     const to = (refused || st.results.at(-1))?.step.shown?.();
     if (to) { shownWhole(to); cloud.aim(to, refused ? { stay: POINT } : {}); }
-    if (ok && end_.held) return;   // it stands on the plate: what comes of it is told then (askNow)
+    if (ok && (end_.held || hold.items.some((h) => h.deed && h.deed === end_.deed))) return;   // it stands on the plate: what comes of it is told then (askNow)
     const same = ok && end_.same, site = refused?.step.refused === "outside", left = !ok && !refused && (end_?.stood || end_?.why || "");
     if (ok && document.querySelector("#confirm-dlg[open]") && !before.size && hands === was) {   // the page asks for something to be filled in
       did.push(`done: ${what}: a window has opened that waits for something to be written or chosen, the screen shows it`);
@@ -477,15 +477,26 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   // what the page asks once more before it does it is gone through: the plate asks already (deeds.js passage)
   async function through(a, st, before) {
+    st = await landed(a, st);
     const from = st.results.at(-1)?.step.about, end = Date.now() + PASSES, was = hands;
     for (let last = !from; st.mode === "done" && a.no > closed && on && hands === was;) {
       const next = from && passage(before, from, t("web.dive.stopped"));
-      if (next) { before = asking_(); st = await ran([next]); last = false; continue; }
+      if (next) { before = asking_(); st = await landed(a, await ran([next])); last = false; continue; }
       if (last || Date.now() > end) break;
       last = !writes();   // (its answer is in: the page draws what it asks in a moment)
       await nap(last ? 60 : 100);
     }
     return st;
+  }
+  // the hub has not answered the press within the time a step has (it reads the rights of a plugin first): what became of it is known
+  // by the answer
+  async function landed(a, st) {
+    const last = st.results.at(-1), s = last?.step;
+    if (st.mode === "done" || !s?.about || !s.ran || s.refused || !writes()) return st;
+    for (const end = Date.now() + PASSES, was = hands; writes() && Date.now() < end && a.no > closed && on && hands === was;) await nap(100);
+    const ok = s.check();
+    s.why ||= refusal();
+    return ok === null ? st : { ...st, mode: ok ? "done" : "stopped", results: st.results.map((r) => (r === last ? { ...r, result: ok ? "done" : "not" } : r)) };
   }
   // a press of the voice was about to write what the same control does not take back: onto the plate with it
   function keptOn(deed, write) {
@@ -532,8 +543,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     hold.add({ kind: "ask", no: a.no, a, what, asks: a.no <= unsure, ...got }, hold.items.find((h) => h.what === what));   // (said once more, it is one)
   }
   async function askNow(h) {
-    unguard();   // it has stood on the plate for their "no"
-    const r = await h.go(), ok = !r?.error;
+    const r = await freely(() => h.go()), ok = !r?.error;   // it has stood on the plate for their "no"; a press's own request is let go by itself (held.js)
     if (ok && !h.deed) lastAsk = { what: h.what, at: Date.now() }; else if (ok) doneAt = Date.now();   // (a switch of the page goes back by itself: runner.undo)
     if (r?.data?.queued) { did.push(`${h.what}: the hub has it and has not decided yet`); return came(h.a, r.data.text || t("web.dive.press_unknown", { name: h.label || h.text })); }
     did.push(ok ? `done: ${h.what}` : `not done: ${h.what}: ${r.error}`);
@@ -722,8 +732,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const { what } = lastAsk;
     lastAsk = null;
     if (!what.startsWith("act away")) { did.push(`undo: ${what} cannot be taken back`); return line(t("web.dive.nothing")); }
-    unguard();
-    post("/api/owner/back", {}).then((r) => { did.push(r.error ? `undo: not done: ${r.error}` : "undone: they are back"); line(r.error || t("web.dive.undo_done")); });
+    freely(() => post("/api/owner/back", {})).then((r) => { did.push(r.error ? `undo: not done: ${r.error}` : "undone: they are back"); line(r.error || t("web.dive.undo_done")); });
   }
   function undo(a = null) {
     const line = (text) => (a && a.no > closed ? fact(a, text) : say({ line: text }));
@@ -733,6 +742,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // what the core has done by their word is newer than the last change of the page: that one is not what they mean
     if (lastAsk && lastAsk.at > doneAt && Date.now() - lastAsk.at < FRESH) return unask(line);
     const r = runner.undo();
+    if (r && hold.items.length) { did.push("undo: what takes it back stands on the plate, it is not done yet"); draw(); return r; }   // (the engine turned off again waits: askNow tells)
     if (r) { did.push("undone"); line(undone(t, r)); return r; }
     if (passed && Date.now() - passed.at < FRESH) { did.push(`undo: the words for ${passed.to} have gone and cannot be taken back`); return line(t("web.dive.undo_cannot")); }
     did.push("undo: there was nothing to take back");

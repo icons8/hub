@@ -42,7 +42,7 @@ function step(id, c, from, more) {
     return "undone";
   };
   s.run = async () => {
-    const mine = begin(about(c));
+    const mine = s.deed = begin(about(c));
     was = look(); await run(); now = look(); s.ran = true;
     await settled();
     s.refused = refusedNow(); s.held = held() ? mine : null; s.why = reason(); await s.after?.();
@@ -54,7 +54,7 @@ function step(id, c, from, more) {
 const LONG_NAME = 40;
 function about(c) {
   const of = c.names && (c.item || inRow(c.node)) ? c.of || belongs(c.node, c.names[0]) : "";
-  return { name: c.title, label: c.names?.[0] || c.title, of: of.length <= LONG_NAME ? of : "", sure: c.node.id === "confirm-ok" || "sure" in c.node.dataset, ...c.about };   // sure - it is the page's second asking
+  return { name: c.title, label: c.names?.[0] || c.title, of: of.length <= LONG_NAME ? of : "", sure: c.node.id === "confirm-ok" || "sure" in c.node.dataset, flips: !c.item && c.node.matches('input[type="checkbox"], [role="switch"]') ? !stateOf(c) : null, ...c.about };   // sure - it is the page's second asking; flips - what a switch is about to be
 }
 
 // The page asks once more before some of its deeds: a window ("Put to sleep?"), or the same button with other words
@@ -107,7 +107,8 @@ export function press(c, want, say) {
       at = location.hash;
       // a switch the page left as it stood, with nothing written: it wants something first (a name, a consent) and says so itself
       // (a page draws itself anew in a moment, on a busy machine a longer one)
-      const stands = () => { const now = c.node.isConnected ? c : again(c.id); return !!now && stateOf(now) === was; };
+      // (an item of a menu says how it stood when the menu was read)
+      const stands = () => { const now = c.node.isConnected && !c.item ? c : again(c.id); return !!now && stateOf(now) === was; };
       if (typeof want === "boolean" && !me().same && !me().refused && !me().held && !written()) {
         for (const end = performance.now() + REDRAW; stands() && performance.now() < end;) await nap(50);
         if (stands() && !asking().length) me().stood = STOOD;   // (it asks once more: passage)

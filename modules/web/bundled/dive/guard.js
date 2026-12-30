@@ -27,11 +27,13 @@ function why(method, address, body) {
   if (!guarded() || reads(method)) return "";
   const url = new URL(address, location.href);
   if (url.origin !== location.origin) return "outside";
-  return String(method).toUpperCase() === "DELETE" || (mineNow().about?.sure && !byPage(url.pathname, body) && !HOUSE.test(url.pathname)) ? "wait" : weigh(url.pathname, body);
+  const kind = weigh(url.pathname, body), sure = mineNow().about?.sure && !byPage(url.pathname, body) && !HOUSE.test(url.pathname) && !(SAID.test(url.pathname) && !kind);
+  return String(method).toUpperCase() === "DELETE" || sure ? "wait" : kind;
 }
 // what the hub answers to a write of the deed: a value it does not take is no deed done. What the page does after the answer
 // (a look at the rights first, then the install) is the deed's as well: the guard stands its time anew
 const OWN = /^\/(?!api\/)|^\/api\/(?:seen|hold|paths|dive|bus\/job|tools\/link|mcp\/link|accounts\/probe|setup\/run)\b/;   // what the page asks and writes by itself
+const SAID = /^\/api\/(?:send|answer)$/;   // what the person said has stood on the plate itself: of no press
 const HOUSE = /^\/api\/(?:layout|voice\/(?:draft|raw|failed)|push\/register|upload|errand|react|feed\/post|send\/receipt)\b/;   // ... in its own time, whatever was pressed before
 const ASKS = /"op":\s*"(?:people|view|preview|history)"/;
 const byPage = (path, body) => OWN.test(path) || (typeof body === "string" && ASKS.test(body));
@@ -101,6 +103,9 @@ export function guardedly(run, say = "") {
   addEventListener("click", kept); addEventListener("submit", kept);
   try { return under(run, deed); } finally { removeEventListener("click", kept); removeEventListener("submit", kept); }
 }
+// what has stood on the plate and is asked of the core by the voice itself (asks.js): this request alone goes, the guard over a press
+// that goes on meanwhile stays
+export function freely(run) { const was = inside; inside = { free: true }; try { return run(); } finally { inside = was; } }
 export const refusedNow = () => blocked;   // why the last deed was not let through: "outside", "words"; "" - it was
 // a deed begins: what became of the one before is no concern of it
 export function begin(about = null) { deed = fresh(about); blocked = ""; tail = 0; return deed; }

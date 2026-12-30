@@ -74,12 +74,14 @@ export function pressing(words, want = null) {
   return null;
 }
 const folding = (words, open) => steps(named(controls().filter(folds), words), (c) => press(c, open, say()));
+const SOLID = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 // the block the control stands in is headed by a word of these
 function under(node, words) {
-  const said = plain(words).split(" ").filter((w) => w.length > 2);
+  // (a script with no spaces between the words has them in two characters)
+  const whole = plain(words), said = whole.split(" ").filter((w) => w.length > 2 || SOLID.test(w));
   for (let up = node.parentElement; up && !up.matches("main, body, dialog"); up = up.parentElement) {
     const head = up.matches("details") ? up.querySelector("summary .sp-lb") || up.querySelector("summary") : up.querySelector(":scope > h2, :scope > h3, :scope > h4, :scope > .sp-gh");
-    if (head) { const text = ` ${plain(head.textContent)} `; if (said.some((w) => text.includes(` ${w} `))) return true; }
+    if (head) { const text = ` ${plain(head.textContent)} `; if (text.trim() === whole || said.some((w) => text.includes(SOLID.test(w) ? w : ` ${w} `))) return true; }
   }
   return false;
 }

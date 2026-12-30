@@ -287,7 +287,7 @@ class Hands(D.Dive):
         got = self.waits(put, *said("drop both", "press Drop", "press Drop"), {"until": "wrote.length > 1", "ms": 9000}, {"eval": "[wrote]"}, js("(wrote.length = 0, phrase('the gateway off'), line('press Turn off'))"), {"until": "!!document.querySelector('.dive-goes')", "ms": 4000}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 5000}, {"eval": "[wrote[0][0]]"},
                          js("(wrote.length = 0, phrase('not through the gateway'), line('switch Through the gateway | off'))"), {"until": "!!document.querySelector('.dive-goes')", "ms": 5000}, {"eval": self.ASK}, js("phrase('no')"), {"sleep": 2000}, {"eval": "[wrote.length]"})
         self.assertEqual(got.pop(), [0])
-        self.assertEqual(got.pop(), ["Through the gateway", "Through the gateway", 0])
+        self.assertEqual(got.pop(), ["Through the gateway: Disable", "Disable", 0])   # which way a switch goes is said
         self.assertEqual(got, [[[["/api/session/remove", {"session": "maps"}], ["/api/session/remove", {"session": "billing"}]]], ["Turn off: Gateway", "Turn off", 0], ["/api/settings/set"]])
 
     def test_a_row_drawn_anew_late_has_unfolded_and_two_of_one_name_are_told_by_the_heading_over_them(self):
@@ -297,6 +297,37 @@ class Hands(D.Dive):
           document.getElementById('more').onclick = (e) => setTimeout(() => e.target.setAttribute('aria-expanded', 'true'), 800))""")
         got = self.does("design", put, *self.after("more", "unfold More of it", wait=1800), {"eval": f"[document.getElementById('more').getAttribute('aria-expanded'), {NOTE}.startsWith('Unfolded')]"}, {"eval": "D.screen.rows().flat(3).join(' ').match(/Model \\/ [A-Za-z]+/g)"})
         self.assertEqual(got, [["true", True], ["Model / Colour", "Model / Beta"]])
+
+    def test_a_slow_answer_to_the_first_press_does_not_leave_the_second_one_unasked(self):
+        # the hub read the rights of a plugin for four seconds: the voice said that it could not tell, and nobody pressed "Install" the second time
+        put = js("""(document.querySelector('#main').insertAdjacentHTML('afterbegin', '<div class="sp-row" id="inst"><span class="sp-lb">tiles</span><button>Install it</button></div>'), window.f5 = window.fetch,
+          window.fetch = (u, o) => (String(o?.body).includes('preview') ? new Promise((ok) => setTimeout(() => ok(new Response('{}', { status: 200 })), 3500)) : f5(u, o)),
+          document.querySelector('#inst button').onclick = async (e) => { await fetch('/api/plugins/install', { method: 'POST', body: '{"entry": "tiles@shop", "preview": true}' });
+            e.target.closest('.sp-row').insertAdjacentHTML('beforeend', '<button data-sure="1">With these rights</button>'); document.querySelector('#inst [data-sure]').onclick = () => fetch('/api/plugins/install', { method: 'POST', body: '{"entry": "tiles@shop", "accept": true}' }); })""")
+        got = self.waits(put, js("(phrase('install tiles'), line('press Install it'))"), {"until": "!!document.querySelector('.dive-goes')", "ms": 9000}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 5000}, {"eval": "[wrote]"})
+        self.assertEqual(got, [["Install it: tiles@shop", "Install it", 0], [[["/api/plugins/install", {"entry": "tiles@shop", "accept": True}]]]])
+
+    def test_what_a_press_goes_on_to_write_waits_though_another_one_has_left_and_their_words_go(self):
+        # "Start anew" left the plate while the second press waited for an answer: its removal went with no plate at all
+        put = js("""(document.querySelector('#main').insertAdjacentHTML('afterbegin', '<button id="b">Start anew</button><button id="two">Look and drop</button>'), window.f5 = window.fetch,
+          window.fetch = (u, o) => (String(u).includes('/mod/tiles/look') ? new Promise((ok) => setTimeout(() => ok(new Response('{}', { status: 200 })), 1200)) : f5(u, o)),
+          document.getElementById('b').onclick = () => fetch('/api/restart', { method: 'POST', body: '{"parts": []}' }),
+          document.getElementById('two').onclick = async () => { await fetch('/api/mod/tiles/look', { method: 'POST', body: '{}' }); fetch('/api/mod/tiles/delete', { method: 'POST', body: '{"name": "north"}' }); })""")
+        got = self.waits(put, *said("both", "press Start anew", "press Look and drop"), {"sleep": 700}, js("D.go()"), {"until": "wrote.length", "ms": 3000}, {"until": "document.querySelector('.dive-goes')?.textContent.includes('Look and drop')", "ms": 5000}, {"eval": "[wrote.map((w) => w[0])]"},
+                         js("phrase('no')"), {"sleep": 300}, *said("maps, go on", "pass maps"), {"until": "sent.length", "ms": 6000}, {"eval": "[wrote.length, sent]"})
+        self.assertEqual(got, [[["/api/restart"]], [1, [["maps", "maps, go on", "sent"]]]])
+
+    def test_the_plate_says_to_whom_a_secret_goes_and_two_of_one_name_keep_it(self):
+        put = js("""(D.hub.snapshot().bus = { contacts: [{ name: 'hub-x1', label: 'Ann of the maps' }] }, document.querySelector('#main').insertAdjacentHTML('afterbegin', '<button id="give">Give it</button><div><h3>Paired devices</h3><div class="sp-row"><span class="sp-lb">Phone</span><button>Unpair</button></div><div class="sp-row"><span class="sp-lb">Phone</span><button>Unpair</button></div></div>'),
+          document.getElementById('give').onclick = () => fetch('/api/secrets/give', { method: 'POST', body: '{"name": "tiles-key", "contact": "hub-x1", "text": "x"}' }))""")
+        got = self.waits(put, js("(phrase('give it'), line('press Give it'))"), {"until": "!!document.querySelector('.dive-goes')", "ms": 4000}, {"eval": self.ASK}, js("phrase('no')"), {"sleep": 400}, {"eval": "[D.screen.rows().flat(3).join(' ').match(/Unpair[^;]*/g)]"})
+        self.assertEqual(got, [["Give it: tiles-key, Ann of the maps", "Give it", 0], [["Unpair / Phone 1", "Unpair / Phone 2"]]])
+
+    def test_undo_that_waits_itself_is_not_said_to_be_done(self):
+        put = js("""(document.querySelector('#main').insertAdjacentHTML('afterbegin', '<label><input type="checkbox" id="en">Second engine</label>'),
+          document.getElementById('en').onchange = (e) => fetch('/api/engines', { method: 'POST', body: JSON.stringify({ do: e.target.checked ? 'allow' : 'deny', engine: 'codex' }) }))""")
+        got = self.waits(put, *said("turn it on", "switch Second engine | on"), {"until": "wrote.length", "ms": 4000}, {"sleep": 600}, *said("undo", "undo"), {"until": "!!document.querySelector('.dive-goes')", "ms": 3000}, {"eval": self.ASK}, js("phrase('no')"), {"sleep": 1800}, {"eval": f"[wrote.length, {NOTE}]"})
+        self.assertEqual(got, [["Second engine: Disable", "Disable", 1], [1, "Stopped|"]])
 
     def test_what_waits_does_not_go_when_the_voice_is_turned_off_or_told_to_stop(self):
         put = js("""(window.told = [], document.querySelector('#main').insertAdjacentHTML('afterbegin', '<button id="b">Start anew</button>'),
