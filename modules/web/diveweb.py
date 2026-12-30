@@ -488,7 +488,8 @@ def _ask(run, body):
     # a file the model asked to read goes with the phrase it was asked about, said to it once more: the page names the file
     # by the mark it was given for it. Any other phrase - one said meanwhile, one after a "stop" - goes without it
     mine = run in _files and isinstance(body.get("file"), str) and body["file"] == _files[run]["mark"]
-    if not head or not head.ask(no, text, body.get("ctx"), **({"file": _files.pop(run)} if mine else {})):   # the page has not asked for anything for a minute: it is taken for gone
+    by = _by.get(run, ("", ""))[1]   # what made the phrase out: asked who hears them, the model answers by it
+    if not head or not head.ask(no, text, body.get("ctx"), **({"file": _files.pop(run)} if mine else {}), **({"by": by} if by else {})):   # the page has not asked for anything for a minute: it is taken for gone
         return 409, {"error": "over", "why": "over"}
     return 200, {"ok": True}
 

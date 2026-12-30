@@ -270,6 +270,21 @@ class Choice(tvw.Warm):
         self.assertEqual((out["control"], [m["id"] for m in out["models"] if m["tried"]]), (True, ["parakeet-ultra", "chatgpt"]))
         self.assertGreater(len(out["models"]), 2)
 
+    def test_the_model_that_answers_is_told_what_made_the_phrase_out(self):
+        got = []
+
+        class Head:
+            def ask(self, no, text, ctx, **more):
+                got.append(more)
+                return True
+        with mock.patch.dict(diveweb._talks, r=Head()):
+            self.assertEqual(diveweb._ask("r", {"no": 1, "text": "who hears me"})[0], 200)
+            for name in ("Alpha", "ChatGPT"):
+                diveweb._by["r"] = [name, ""]
+                diveweb._told("r", {"k": "said", "text": "who hears me"})
+                diveweb._ask("r", {"no": 2, "text": "who hears me"})
+        self.assertEqual(got, [{}, {"by": "Alpha"}, {"by": "ChatGPT"}])
+
     def test_the_log_says_what_a_phrase_was_made_out_by(self):
         web = self.talk()
         row = {"k": "phrase", "n": 1, "len": 4, "wait": 900, "ms": 100, "how": "done"}

@@ -1,6 +1,6 @@
 // While the voice does something on the page, what that writes to the hub is looked at (rights.js): the dangerous is not sent,
 // and the person is told that the press is theirs. One guard at a time, over every way a page sends something.
-import { danger } from "./rights.js";
+import { weigh } from "./rights.js";
 
 export const GUARD = 2500;   // ms after a deed in which what it started is still the voice's
 let deed = { flying: 0, lost: false };   // the last deed: its writes that have no answer yet; one of them was refused by the hub
@@ -19,7 +19,7 @@ const reads = (method) => ["GET", "HEAD"].includes(String(method || "GET").toUpp
 function why(method, address, body) {
   if (!guarded() || reads(method)) return "";
   const url = new URL(address, location.href);
-  return url.origin !== location.origin ? "outside" : String(method).toUpperCase() === "DELETE" ? "delete" : danger(url.pathname, body);
+  return url.origin !== location.origin ? "outside" : String(method).toUpperCase() === "DELETE" ? "wait" : weigh(url.pathname, body);
 }
 // what the hub answers to a write of the deed: a value it does not take is no deed done
 const OWN = /^\/(?!api\/)|^\/api\/(?:seen|hold|paths|dive|bus\/job|tools\/link|mcp\/link|accounts\/probe|setup\/run)\b/;   // what the page asks and writes by itself
