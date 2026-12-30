@@ -2,6 +2,7 @@
 import unittest
 
 import tests  # noqa: F401 — hide the machine's settings
+from tests.test_web_e2e import PageInChrome  # noqa: F401 — a page module: tools/test.py knows one by this import
 from tests.fakes.steadyhub import CLASSIC, CLEAN, SteadyHub
 
 Q = "Launch the tiles tonight?"
