@@ -44,6 +44,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The liaison, the session that talks to other hubs, can see where a card it has put to you stands: open, answered or
   withdrawn. Only its own recent card opens to it: your other cards, messages, tasks and the sessions' conversations stay
   closed, for it reads other hubs' words. Nothing to set or restart — thanks: @eniwito
+- The line of a running turn says "Esc: stop" only where Esc stops it: not on a phone or a tablet, which has no such key,
+  and not while voice control is on, which takes Esc for itself. In the phone app's Clean look the header of the Hub's chat
+  shows the Hub's own sign, the same as in the list, instead of a brain emoji; an icon you picked for the Hub stays. The
+  same goes for the other sessions whose icon the look draws as a character. Nothing to set; reload the page
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

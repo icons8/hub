@@ -3945,6 +3945,8 @@ html.th-clean.in-app {
     -webkit-mask: url("i/stop-circled.svg") center / 24px no-repeat; mask: url("i/stop-circled.svg") center / 24px no-repeat; }
   html.th-clean.in-app main > .head.two-rows > .btn.stop-turn:disabled { color: var(--c-t3); }
   html.th-clean.in-app main > .head > .head-name .head-av { position: absolute; inset-block: 0; inset-inline-start: 8px; display: block; width: 32px; height: 32px; margin-block: auto; border-radius: 8px; }
+  /* the character of the list's row over the core's emoji (clean.js avatars); the Hub with no icon of its own — its mark */
+  html.th-clean.in-app main > .head > .head-name .head-av[data-clean-av] { font-size: 0; color: transparent; background: var(--clean-av) center / cover var(--c-head-bg); }
   /* a direction's tile, as in the feed; only here: on a wide screen the head has no avatar */
   html.th-clean.in-app main > .head > .head-name .head-av[data-clean-dir] { display: flex; align-items: center; justify-content: center; font-size: 0; color: transparent;
     background: var(--c-fill) !important; box-shadow: none; }
