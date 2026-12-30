@@ -157,7 +157,7 @@ class Dictation(unittest.TestCase):
     """A pause is no end of a dictation, and does not interrupt the pass on its way (draft.Draft over stream.Stream)."""
     def test_a_pause_does_not_end_the_thought_and_a_long_silence_does(self):
         with mock.patch.object(stream, "Stream") as made:
-            d = draft.Draft(mock.Mock(off=""))
+            d = draft.Draft(mock.Mock(off="", tempo={}))
             d.feed(b"\0\0", None)
             d.feed(b"\0\0", 0)
             d.feed(b"\0\0", 5000)
@@ -168,7 +168,7 @@ class Dictation(unittest.TestCase):
     def test_the_words_go_on_after_minutes_of_thinking(self):
         # the stream gives up what it has not made out for a minute and a half; with no end of the first words a dictation held
         # through a long silence showed nothing more, and said nothing of it
-        ears = mock.Mock(off="", hear=lambda pcm, cancel, until: " ".join(f"w{i + 1}" for i in range(len(pcm) // 32000)))
+        ears = mock.Mock(off="", tempo={}, hear=lambda pcm, cancel, until: " ".join(f"w{i + 1}" for i in range(len(pcm) // 32000)))
         d = draft.Draft(ears)
         self.addCleanup(d.stop)
         for i in range(40):

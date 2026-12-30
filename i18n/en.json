@@ -9054,7 +9054,7 @@
  "web.voicehelp.install_codex": "Install Codex",
  "web.voicehelp.list_all": "Recognition model",
  "web.voicehelp.login": "Sign in",
- "web.voicehelp.m_chatgpt": "Sound goes to OpenAI and may be kept there for 30 days, counts toward your ChatGPT limit, dictated words appear after you stop",
+ "web.voicehelp.m_chatgpt": "Sound goes to OpenAI, may be kept there for 30 days and counts toward your ChatGPT limit",
  "web.voicehelp.m_cohere": "Arabic and English, takes about 4 GB of memory",
  "web.voicehelp.m_fun": "31 languages",
  "web.voicehelp.m_gigaam": "Russian only",

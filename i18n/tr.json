@@ -9324,7 +9324,7 @@
  "web.voicehelp.install_codex": "Codex'i kur",
  "web.voicehelp.list_all": "Tanıma modeli",
  "web.voicehelp.login": "Giriş yap",
- "web.voicehelp.m_chatgpt": "Ses OpenAI'ye gider ve orada 30 gün saklanabilir, ChatGPT limitinizden düşülür, dikte edilen sözcükler siz durduktan sonra görünür",
+ "web.voicehelp.m_chatgpt": "Ses OpenAI'ye gider ve orada 30 gün saklanabilir ve ChatGPT limitinizden düşülür",
  "web.voicehelp.m_cohere": "Arapça ve İngilizce, yaklaşık 4 GB bellek kullanır",
  "web.voicehelp.m_fun": "31 dil",
  "web.voicehelp.m_gigaam": "yalnızca Rusça",

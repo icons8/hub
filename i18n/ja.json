@@ -9165,7 +9165,7 @@
  "web.voicehelp.install_codex": "Codex をインストール",
  "web.voicehelp.list_all": "音声認識モデル",
  "web.voicehelp.login": "サインイン",
- "web.voicehelp.m_chatgpt": "音声は OpenAI に送られ、最大 30 日間保存される場合があります。ChatGPT の上限に加算され、音声入力した文字は話し終えた後に表示されます",
+ "web.voicehelp.m_chatgpt": "音声は OpenAI に送られ、最大 30 日間保存される場合があります。ChatGPT の上限に加算されます",
  "web.voicehelp.m_cohere": "アラビア語と英語、約 4 GB のメモリを使用",
  "web.voicehelp.m_fun": "31 言語",
  "web.voicehelp.m_gigaam": "ロシア語のみ",

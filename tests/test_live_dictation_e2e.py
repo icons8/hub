@@ -10,6 +10,7 @@ import unittest
 from modules.voice import local
 from modules.web import draftweb
 from tests import test_dive_ears_e2e as D
+from tests import test_voice_clouddraft as C
 from tests import test_voice_draft as V
 from tests import test_web_e2e as E
 from tests.fakes import cut
@@ -182,6 +183,13 @@ class LiveDictation(E.PageInChrome):
                         js("clearInterval(TALK)"), {"sleep": 400}, self.dictate(), self.done("Look here. " + self.EXACT), {"until": "pieces.length > during + 5", "ms": 8000},
                         {"eval": "[started[0], during - before <= 3, told.filter((x) => x === 'on').length, told.filter((x) => x[0] === 'over')]"}, js("X.stop()"), text="Look here.")
         self.assertEqual(got[-1], ["", True, 0, []])
+
+    def test_with_chatgpt_chosen_the_words_come_while_the_person_speaks_too(self):
+        service = C.Service()
+        C.in_place(self, service)   # (the exact text is made out by a process of its own: no sign-in there, so by the model here)
+        got = self.open(self.dictate(), {"until": f"/c1 c2/.test({SEEN})", "ms": 30000}, {"eval": f"{VALUE}"}, self.dictate(), self.done("Look here. " + self.EXACT), text="Look here.")
+        self.assertEqual(got[0], "Look here.")
+        self.assertGreater(len(service.asked), 1)
 
     def test_off_nothing_goes_to_the_hub_but_the_recording(self):
         self.live = False

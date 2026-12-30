@@ -9960,7 +9960,7 @@
  "web.voicehelp.install_codex": "تثبيت Codex",
  "web.voicehelp.list_all": "نموذج التعرّف",
  "web.voicehelp.login": "تسجيل الدخول",
- "web.voicehelp.m_chatgpt": "يُرسل الصوت إلى OpenAI وقد يُحفظ هناك 30 يومًا، ويُحتسب من حد ChatGPT لديك، وتظهر الكلمات المُملاة بعد أن تتوقف",
+ "web.voicehelp.m_chatgpt": "يُرسل الصوت إلى OpenAI وقد يُحفظ هناك 30 يومًا، ويُحتسب من حد ChatGPT لديك",
  "web.voicehelp.m_cohere": "العربية والإنجليزية، يشغل نحو 4 غ.ب من الذاكرة",
  "web.voicehelp.m_fun": "31 لغة",
  "web.voicehelp.m_gigaam": "الروسية فقط",

@@ -9322,7 +9322,7 @@
  "web.voicehelp.install_codex": "Поставить Codex",
  "web.voicehelp.list_all": "Модель распознавания",
  "web.voicehelp.login": "Войти",
- "web.voicehelp.m_chatgpt": "Звук уходит в OpenAI и может храниться там 30 дней, тратится лимит ChatGPT, слова диктовки появляются после остановки",
+ "web.voicehelp.m_chatgpt": "Звук уходит в OpenAI, может храниться там 30 дней и тратит лимит ChatGPT",
  "web.voicehelp.m_cohere": "арабский и английский, занимает около 4 ГБ памяти",
  "web.voicehelp.m_fun": "31 язык",
  "web.voicehelp.m_gigaam": "только русский",
