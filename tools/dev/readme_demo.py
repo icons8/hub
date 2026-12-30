@@ -182,7 +182,7 @@ def seed_store(state, device="ipad"):
     ev(200, "session.requested", "hub", session_id="s-hub", cwd="/work/hub", kind="hub", channel="core")
     ev(200, "session.started", "hub", session_id="s-hub")
     ev(200, "session.info", "hub", mode="bypassPermissions")
-    ev(200, "session.iconed", "hub", icon="⚡", channel="cli", owner=True)   # the captain; with no icon the app's chat head shows a stray emoji
+    ev(200, "session.iconed", "hub", icon="⚡", channel="cli", owner=True)   # the captain, as on the approved frames
     for name, about, cwd, icon in STORE_AGENTS:
         ev(199, "session.requested", name, session_id=f"s-{name}", cwd=cwd, role="agent", about=about, channel="core", owner=True)
         ev(199, "session.started", name, session_id=f"s-{name}")
