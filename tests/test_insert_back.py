@@ -219,6 +219,18 @@ class HostError(Base):
 
 
 class ProcessGone(Base):
+    def test_the_cut_turn_goes_on_with_its_own_matter_not_with_the_task_it_never_read(self):
+        his = self.his("draw the map")
+        self.read(his)
+        self.ok("delegation.created", None, session="b", context="count it", for_session="hub", now=True, **HUB)
+        (did,) = self.st["delegations"]
+        self.gone(why="crash")
+        self.assertEqual(self.sess()["resume_due"], {"re": his})
+        self.up()
+        cont = next(m for m in self.st["messages"].values() if m.get("re") == his)
+        self.assertIsNone(cont.get("for_delegation"))
+        self.assertEqual(self.st["delegations"][did]["state"], "working")
+
     def test_a_crash_mid_turn(self):
         self.busy()
         mid = self.now()

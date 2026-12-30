@@ -98,6 +98,12 @@ def _task_off(sess, did):
             del sess["also_tasks"]
 
 
+def untask(st, sess):
+    """session.exited, before the core writes down what was cut: the turn's task is not one it never read."""
+    for m in _unread(st, sess):
+        _task_off(sess, m.get("delegation"))
+
+
 def reads(st, sess, data):
     """turn.started names what Claude Code took from its stdin: of what an ended turn left there (stdin_left), too."""
     named = read(data)

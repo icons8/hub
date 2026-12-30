@@ -3586,6 +3586,7 @@ def _stopped_or_exited(st, data, kind, ts, sess, current):
         parking.mcp_up(sess)
         refusals.exited(sess)   # the raise that carried the cut died before its start: no second cut (core/refusals.py)
         _owed_shown(sess, ts)   # a turn cut with the process has no result: what it said is all the owner sees
+        insertback.untask(st, sess)   # an urgent task it never read is not what was cut
         bg = [t.get("title") or t.get("id") for t in (sess.get("background") or {}).values()]
         if current in ("busy", "dialog") or bg:
             # the turn or background work was cut with the process: after the launch, tell it to continue (02.10,
