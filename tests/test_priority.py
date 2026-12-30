@@ -16,7 +16,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from platforms import posix, windows
+from platforms import posix, windows, windows_priority
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIN = unittest.skipUnless(os.name == "nt", "priority classes exist only on Windows")
@@ -37,15 +37,15 @@ print(p.communicate(timeout=60)[0].decode().strip(), flush=True)
 class Parts(unittest.TestCase):
     def child_class(self, kind):
         r = subprocess.run([sys.executable, "-c", LAUNCHER, REPO, kind], capture_output=True, text=True, timeout=90,
-                           creationflags=windows.BELOW_NORMAL_PRIORITY)
+                           creationflags=windows_priority.BELOW_NORMAL)
         self.assertEqual(r.returncode, 0, r.stderr)
         return int(r.stdout.strip(), 16)
 
     def test_hub_part_runs_at_normal_priority_under_a_below_normal_hub_up(self):
-        self.assertEqual(self.child_class("part"), windows.NORMAL_PRIORITY)
+        self.assertEqual(self.child_class("part"), windows_priority.NORMAL)
 
     def test_plugin_process_stays_below_normal(self):
-        self.assertEqual(self.child_class("background"), windows.BELOW_NORMAL_PRIORITY)
+        self.assertEqual(self.child_class("background"), windows_priority.BELOW_NORMAL)
 
 
 class Background(unittest.TestCase):

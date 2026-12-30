@@ -26,6 +26,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   icon, keep their own. The rows of the marketplace itself draw such a new icon whole too, without the frame and the
   rounded box of an ordinary picture. Nothing to set; on update restart the page: `hub restart web`
   — thanks: @Eugenius-S (PR #310)
+- Voice control hears you sooner: the model that makes your speech out stays loaded for as long as the microphone of voice
+  control is on, instead of being loaded again for every piece of a phrase, and on Linux and Windows it goes before the
+  other work of the hub - tests, builds and browsers of the sessions no longer hold up what you say. It takes about 1.2 GB
+  of memory while voice control is on, and all of it is free again when you turn it off. Nothing to set up; where the
+  system gives no such priority it hears as before. Works after `hub restart web`
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

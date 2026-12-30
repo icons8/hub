@@ -316,6 +316,48 @@ def give_way():
         pass
 
 
+FIRST = 10000   # the most of cgroup v2's cpu.weight; every service and session of the hub together has 100
+
+
+def go_first(pid):
+    """A process somebody waits for right now (the ears of voice control) gets the processor before the hub's own work - its
+    sessions' tests, builds, browsers. -> it does. A lower nice needs root; Linux: the user's systemd takes the running
+    process into a scope of its own, next to the hub's service, with a weight a hundred times that of the service. The
+    process stays the same one: its number, its pipes and its group are as they were. No systemd, no cgroup v2, a refusal -
+    it goes on as it is. macOS gives nothing above an ordinary process without root, and the hub's service is Interactive."""
+    if not sys.platform.startswith("linux") or not shutil.which("busctl"):
+        return False
+    name = f"hub-first-{pid}.scope"
+    unit = [name, "fail", "4", "PIDs", "au", "1", str(pid), "CPUWeight", "t", str(FIRST),
+            "CollectMode", "s", "inactive-or-failed", "Description", "s", "Agents Hub: goes first", "0"]
+    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "timeout": 15}
+    try:
+        if subprocess.run(["busctl", "--user", "--quiet", "--timeout=10", "call", "org.freedesktop.systemd1",
+                           "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit",
+                           "ssa(sv)a(sa(sv))", *unit], **quiet).returncode:
+            return False
+        there = _moved(pid, name)
+        if there is None:   # it was over before it was moved: nothing would ever end a scope that had no process in it
+            subprocess.run(["systemctl", "--user", "stop", name], **quiet)
+        return bool(there)
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _moved(pid, name, wait=5):
+    """systemd answers before it has moved the process. -> it is in that scope, None - it is over."""
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        try:
+            with open(f"/proc/{pid}/cgroup", encoding="utf-8") as f:
+                if name in f.read():
+                    return True
+        except OSError:
+            return None
+        time.sleep(0.02)
+    return False
+
+
 def spawn_part(cmd, core, tree=False, **kw):
     """A hub part under hub-up -> (process, stop handle: not needed here, SIGTERM). tree is not needed either: `exec`
     in a plugin's run.sh replaces sh with the plugin's process."""
