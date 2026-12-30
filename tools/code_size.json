@@ -946,7 +946,7 @@
   "tools/pr_stands.py::windows": [40, 94],
   "tools/private_check.py::pin": [34, 28],
   "tools/publish_pair.py::publish": [49, 84],
-  "tools/push_main.py::push": [26, 56],
+  "tools/push_main.py::push": [22, 50],
   "tools/release.py::release": [70, 124],
   "tools/test.py::_main": [50, 45],
   "tools/test.py::_run": [33, 60],

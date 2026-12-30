@@ -251,20 +251,56 @@ def tip_problems(repo, commit, lists):
         appcode.remove_tree(folder)
 
 
-def range_problems(repo, revs, lists=None):
-    """Every commit of the range (rev-list arguments) and its tips as trees."""
+WORKERS = 6   # at most: more of them wait for the disk, not for a core
+
+
+def free_workers(cpus=None, busy=None, kept=0):
+    """How many processes may read a range now: the cores nobody is at (the load over a minute) less the kept ones (for
+    what starts next to it), WORKERS at most, one at least; the load is unknown (Windows) — half of the cores."""
+    from core import testlock
+    cpus = cpus or os.cpu_count() or 2
+    busy = testlock.load_now() if busy is None else busy
+    return max(1, min(WORKERS, (cpus // 2 if busy is None else int(cpus - busy)) - kept))
+
+
+def _reader(*args):
+    global _READ
+    _READ = args
+
+
+def _read(commit):
+    repo, lists, spared = _READ
+    return commit, commit_problems(repo, commit, lists, spared)
+
+
+def commits_problems(repo, commits, lists, spared, workers):
+    """commit_problems of each commit, in their order; workers over 1 — in that many processes. A process that died or
+    a commit whose check broke raises: a range not read whole is never clean."""
+    if workers < 2 or len(commits) < 2:
+        return [x for c in commits for x in commit_problems(repo, c, lists, spared)]
+    import concurrent.futures
+    import multiprocessing
+    # spawn on every OS: the caller has threads (tools/push_main.py), a fork of it could hang on a lock one of them held
+    with concurrent.futures.ProcessPoolExecutor(min(workers, len(commits)), multiprocessing.get_context("spawn"),
+                                                _reader, (repo, lists, spared)) as pool:
+        got = list(pool.map(_read, commits))
+    if [c for c, _ in got] != commits:
+        raise Bad(f"{len(got)} commits of {len(commits)} were read")
+    return [x for _, bad in got for x in bad]
+
+
+def range_problems(repo, revs, lists=None, workers=1):
+    """Every commit of the range (rev-list arguments) and its tips as trees; workers — processes for the commits."""
     lists = lists or Lists(repo)
     if lists.missing:
         return [f"no {p}: the gate checks against nothing — put the list there (one a line)" for p in lists.missing]
     commits = text(repo, "rev-list", "--reverse", "--topo-order", *revs).split()
-    bad = []
     tips = [text(repo, "rev-parse", "-q", "--verify", f"{r}^{{commit}}", check=False).strip()   # a tag's commit; a tag
             for r in revs if not r.startswith(("^", "-"))]                                      # of a tree has none
     # spared: the list as every tip of the range has it (a commit is spared only where each tip that goes out says so)
     lists_of = [spared_commits(repo, t) for t in dict.fromkeys(tips) if t]
     spared = set.intersection(*lists_of) if lists_of else set()
-    for c in commits:
-        bad += commit_problems(repo, c, lists, spared)
+    bad = commits_problems(repo, commits, lists, spared, workers)
     for t in dict.fromkeys(tips):
         if t in commits:
             bad += tip_problems(repo, t, lists)
