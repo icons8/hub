@@ -1277,7 +1277,7 @@ class Web:
             # the reader is busy, it is unknown whether this reply was recorded or rejected: do not put a second fact
             # with the same client_id, ask later
             lang = self.lang_now()
-            refused = self.tail.peek(lambda r: r.refusal(name, cid, lang), self.READ_WAIT, poll=True)
+            refused = self.tail.peek(lambda r: views.Reader.refusal(r, name, cid, lang), self.READ_WAIT, poll=True)   # known or not (tailstart.Bare)
             if refused is Tail.BUSY:
                 return 503, {"error": self.t("web.srv.receipt_busy")}
             sess = next((s for s in self.tail.snapshot["sessions"] if s["name"] == name), sess)

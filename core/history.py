@@ -43,7 +43,7 @@ import threading
 import time
 
 import platforms
-from core import archivefile, asiderows, forms, i18n, journal, readskip, reducer, spoken, startsnap, tools, views
+from core import archivefile, asiderows, forms, i18n, journal, readskip, reducer, spoken, tools, views
 
 CACHE = ".items.json"
 INDEX = ".index.json"
@@ -479,16 +479,10 @@ def _read_index(path, lang=None):
             return None
         if lang != "*" and got.get("lang", "ru") != (lang or i18n.current()):
             return None
-        same = _same_archive(path, got) and got.get("holes") in (None, _holes(1))
+        same = _same_archive(path, got) and got.get("holes") in (None, readskip.stamp(1))
         return got["sessions"], got.get("parse", 1) if same else 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
-
-
-def _holes(skips):
-    """The pointer's mark of a parse that went past events it could not show (core/readskip.py): the code that could
-    not — other code may. None — there were none."""
-    return startsnap.mark().get("code", "?") if skips else None
 
 
 def _same_archive(path, pointer):
@@ -517,6 +511,7 @@ def build(path, lang=None):
     a parse without a pointer (an older version, or an interrupted write) or of the archive before compact rewrote it —
     again. The archive's size is taken before it is read: compact replacing it meanwhile leaves a parse of another size,
     made again."""
+    readskip.stamp(1)   # of the code as it is before the parse: an update meanwhile is not what made it
     lang = lang or i18n.current()
     try:
         size = archivefile.size(path)
@@ -526,7 +521,7 @@ def build(path, lang=None):
         with open(path + INDEX, encoding="utf-8") as f:
             index = json.load(f) or {}
         had = index.get("lang", "ru") if index.get("parse", 1) == PARSE and _same_archive(path, index) else None
-        if index.get("holes") not in (None, _holes(1)):
+        if index.get("holes") not in (None, readskip.stamp(1)):
             had = None
     except (OSError, ValueError, AttributeError):
         index, had = {}, None
@@ -540,7 +535,7 @@ def build(path, lang=None):
         holes = index.get("holes")
     except (OSError, ValueError):
         timelines = parse(path)
-        holes = _holes(getattr(timelines, "skips", 0))
+        holes = readskip.stamp(getattr(timelines, "skips", 0))
     _write(path, timelines, lang, size, holes)
 
 

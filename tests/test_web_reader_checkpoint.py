@@ -7,11 +7,13 @@ import os
 import pickle
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
-from core import history, i18n, journal, reader_cache, reducer, tailstart, tailwait, views
-from core.tail import Tail, _cache_key
+from core import history, i18n, journal, reader_cache, readskip, reducer, tailstart, tailwait, views
+from core import tail as tailmod
+from core.tail import Tail, _cache_key, cached
 
 OWNER = {"channel": "web", "owner": True}
 
@@ -267,6 +269,7 @@ class ReaderCheckpoint(unittest.TestCase):
         past = history.History(self.tmp.name)
         with self.assertRaises(tailwait.Busy):   # "later", not an empty feed
             past.timeline(tail, lambda: tail.reading, "a", 0, "", lambda it: True)
+        self.assertIsNone(tail.peek(lambda r: views.Reader.refusal(r, "a", "c1"), 1))   # an answer to a card goes at once
         self.assertIs(tail.peek(lambda r: r.refusal("a", "c1"), 1), tail.BUSY)   # not "the core never refused it"
         with self.assertRaises(tailwait.Busy):
             tailwait.feeds(tail.reader)
@@ -305,12 +308,43 @@ class ReaderCheckpoint(unittest.TestCase):
         self.core_saves()
         tail = Tail(self.path, checkpoint=True)
         tail.poll()
-        with mock.patch.object(tailstart, "renewed", side_effect=KeyError("state")), mock.patch("sys.stderr", io.StringIO()):
+        real, seen = tailstart.renewed, []
+
+        def renewed(*a):
+            if not seen:
+                seen.append(1)
+                raise KeyError("state")
+            tail.poll()
+            seen.append((tail.health(), tailwait.is_bare(tail), os.path.exists(os.path.join(self.tmp.name, reader_cache.STORE))))
+            return real(*a)
+        with mock.patch.object(tailstart, "renewed", renewed), mock.patch.object(tailstart, "UNMADE", 0), \
+                mock.patch("sys.stderr", io.StringIO()):
             tailstart._renew(tail, threading.Event())
-        tail.poll()
-        self.assertFalse(tail.health()["ok"])
-        self.assertTrue(tailwait.is_bare(tail))
-        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, reader_cache.STORE)))
+        self.assertFalse(seen[1][0]["ok"])
+        self.assertEqual(seen[1][1:], (True, False))
+        self.assertEqual(tail.health(), {"ok": True})   # made at the second try
+
+    def test_hub_show_s_saved_reader_with_a_row_missing_is_made_anew_by_other_code(self):
+        with mock.patch.object(views, "_items", side_effect=TypeError("a new shape")), mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(cached(self.tmp.name).timelines, {})
+        self.assertEqual(cached(self.tmp.name).timelines, {})   # the same code would not do better
+        with mock.patch.object(readskip.startsnap, "mark", return_value={"code": "fixed"}):
+            self.assertIn("Earlier message", str(cached(self.tmp.name).timelines))
+
+    def test_calls_of_hub_show_at_once_parse_the_journal_once(self):
+        real, made, threads = tailmod._fresh, [], []
+
+        def fresh(*a):
+            made.append(1)
+            time.sleep(0.2)
+            return real(*a)
+        with mock.patch.object(tailmod, "_fresh", fresh):
+            for _ in range(4):
+                threads.append(threading.Thread(target=cached, args=(self.tmp.name,)))
+                threads[-1].start()
+            for t in threads:
+                t.join(20)
+        self.assertEqual(len(made), 1)
 
     def test_an_archive_s_parse_with_a_row_missing_is_made_again_by_other_code(self):
         archived = os.path.join(self.tmp.name, "journal-1-2.jsonl")
@@ -318,7 +352,7 @@ class ReaderCheckpoint(unittest.TestCase):
         with mock.patch.object(views, "_items", side_effect=TypeError("a new shape")), mock.patch("sys.stderr", io.StringIO()):
             history.build(archived, "en")
         self.assertEqual(history._read_index(archived, "en")[1], history.PARSE)   # the same code would not do better
-        with mock.patch.object(history.startsnap, "mark", return_value={"code": "fixed"}):
+        with mock.patch.object(readskip.startsnap, "mark", return_value={"code": "fixed"}):
             self.assertEqual(history._read_index(archived, "en")[1], 0)
             history.build(archived, "en")
             self.assertEqual(history._read_index(archived, "en")[1], history.PARSE)

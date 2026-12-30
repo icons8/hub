@@ -7,6 +7,10 @@ import os
 import sys
 import traceback
 
+from core import startsnap
+
+_said = set()   # one line of the log for each kind of event and place: a bug may meet thousands
+
 
 def fed(reader, event, known=None):
     """views.Reader.feed: the event into the reader. Not passed over: a failure of the machine (core/tail.SYSTEM), the read
@@ -20,8 +24,16 @@ def fed(reader, event, known=None):
             raise
         reader.skips = skips(reader) + 1
         where = traceback.extract_tb(e.__traceback__)[-1]
-        sys.stderr.write(f"journal reader: no row for {event['type']} (#{event.get('seq')}) - {e!r} "
-                         f"at {os.path.basename(where.filename)}:{where.lineno}\n")
+        place = f"{os.path.basename(where.filename)}:{where.lineno}"
+        if (event["type"], place) not in _said:
+            _said.add((event["type"], place))
+            sys.stderr.write(f"journal reader: no row for {event['type']} (#{event.get('seq')}) - {e!r} at {place}\n")
+
+
+def stamp(count):
+    """The mark of a saved reader or parse that went past events (count): the code that could not show them — other code
+    may, and makes it anew. None — there were none."""
+    return startsnap.mark().get("code", "?") if count else None
 
 
 def skips(reader):

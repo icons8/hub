@@ -21,6 +21,7 @@ SYSTEM = (OSError, MemoryError)   # as core/tail.SYSTEM: a failure of the machin
 SLICE = 200    # events folded in a row before the page's requests get their turn
 BREATH = 0.02  # s: that turn
 AGAIN = 1.0    # s before the next try after a rotation: the tail's own read goes on into the new journal first
+UNMADE = 600.0  # s before the next try after a failure of this code on a reader with no feeds: the read takes a minute
 PAUSE = 60.0   # s before the next try after a failure of the machine (no memory, too many open files)
 
 
@@ -130,9 +131,10 @@ def _renew(tail, stop):
             pause = PAUSE
         except Exception as e:  # noqa: BLE001 — the reader in place goes on: its state is right, its rows are the earlier code's
             _say("not made anew", e)
-            if tailwait.is_bare(tail):   # but there are none: the page says that the journal is not read (Tail.health)
-                tail.unmade, tail.failed_since = repr(e), time.time()
-            return
+            if not tailwait.is_bare(tail):
+                return
+            tail.unmade, tail.unmade_at = repr(e), time.time()   # it has none: the page says so (Tail.health), and it is
+            pause = UNMADE                                       # tried again, for there are no chats until it is made
         stop.wait(pause)
     tail.foreign = None   # the tail has read the journal anew itself: the one of other code is let go
 
@@ -157,9 +159,11 @@ def renewed(tail, stop):
         if tail.core_of is was:   # it is at the same place, and the core's own
             reader.state = was.state
             tail.core_of = reader
-        tail.reader, tail.foreign = reader, None   # the earlier one is let go: it is hundreds of MB on a big hub
         if tail.rows:   # whoever holds the row of a running step gets the one its end will come to (core/library.py)
-            tail.rows([(it.get("session"), it) for it in list(reader.tools.values())])
+            # a reader that had no feeds knew no row of a step begun before it: all of them, the library keeps each once
+            tail.rows([(it.get("session"), it) for it in list(reader.tools.values())] if not tailwait.is_bare(tail)
+                      else [(who, it) for who, line in reader.timelines.items() for it in line])
+        tail.reader, tail.foreign = reader, None   # the earlier one is let go: it is hundreds of MB on a big hub
         tail.adopted += 1   # the snapshot changes with no new event: the streams see it by this (Tail.rev)
         tail.checkpoint.next_write = 0.0
         tail._publish(True)
