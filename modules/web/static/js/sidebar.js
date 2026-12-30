@@ -31,7 +31,7 @@ import { fitCounts, stateCounts } from "./countsfit.js";
 import { already, setAttr } from "./still.js";
 import { attentionPill } from "./waitpill.js";
 import { autoLine, autoSaid } from "./autonote.js";
-import { calm, plainFind, staysPut, tucked } from "./calmlist.js";
+import { calm, plainFind, staysPut } from "./calmlist.js";
 
 const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "", failed: "✕", closed: "", absent: "" };
 // the row icon follows the core status (a terminal window without a form — working, a sleeping session with a question —
@@ -915,7 +915,7 @@ function buildList() {
   // first, then from the start of a word, equal ones keep their order; the order of groups and the manual layout stay as
   // they are, so the list doesn't jump from letter to letter while typing
   const rank = (rows) => q ? [...rows].sort((a, b) => (best.get(a.name) ?? NO_MATCH) - (best.get(b.name) ?? NO_MATCH)) : rows;
-  const all = S.snap.sessions.filter((s) => (searchMatches ? included.has(s.name) : !tucked(s)));
+  const all = searchMatches ? S.snap.sessions.filter((s) => included.has(s.name)) : S.snap.sessions;
   const lay = layout();
   const forks = all.filter((s) => parentOf(s));  // under whoever started them, not in the common groups
   const every = all.filter((s) => !parentOf(s));
@@ -925,7 +925,7 @@ function buildList() {
   const lit = litParents();
   const top = smart() ? every.filter((s) => active(s, lit)) : every;
   // the toggle numbers cover the whole fleet, not what the search found
-  const fleet = q ? S.snap.sessions.filter((s) => !parentOf(s) && !tucked(s)) : every;
+  const fleet = q ? S.snap.sessions.filter((s) => !parentOf(s)) : every;
   activeBar(fleet.length, smart() ? top.length : fleet.filter((s) => active(s, lit)).length);
   const place = new Map(every.map((s) => [s.name, home(s, lay)]));
   const total = {};   // total in the group — for its number

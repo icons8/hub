@@ -632,7 +632,7 @@ class Reader:
                              "role": s.get("role") or "worker", "about": s.get("about"),
                              # its own badge (session.iconed) — on top of the earlier one: old clients see it in icon
                              "icon": s.get("own_icon") or s.get("icon"), "own_icon": s.get("own_icon"), "own_picture": s.get("own_picture"),
-                             "system": s["name"] in (st.get("system") or []), **calmlist.row(st, s),   # a system agent (core/system.py)
+                             "system": s["name"] in (st.get("system") or []),   # a system agent (core/system.py)
                              "trains": s["name"] == st.get("trainer"),          # agent-dev: "Train executors"
                              # agent-dev: the stops audit of the agents runs and is marked (core/system.stops_view)
                              **({"stops": system.stops_view(st, clock)} if s["name"] == st.get("trainer") else {}),
