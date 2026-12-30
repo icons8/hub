@@ -535,6 +535,7 @@ def _apply(st, ev, actions):
 APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's commands and its check (core/errands.py)
 APPLY.on(prefix="resume.")(resume.apply)   # "Continue where you left off" of the first run (core/resume.py)
 APPLY.on("turn.tool", "turn.tool_result", "session.said")(fyistep.apply)   # the steps a session's turn stands on (core/fyistep.py)
+APPLY.on("turn.started")(fyistep.reads)   # and what it read of what was put into it
 
 
 @APPLY.on("in_feed.dropped")

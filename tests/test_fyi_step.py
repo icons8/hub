@@ -87,31 +87,45 @@ class Takes(Step):
         self.later(600)
         self.assertEqual((self.state(mid), self.inserted()), ("queued", []))
 
-    def test_short_steps_one_after_another_are_no_long_one(self):
-        mid = self.send("tile 12 is ready")
-        for n in range(5):
+    def test_a_turn_of_short_steps_takes_what_waited_a_minute(self):
+        # half an hour with no long command: 8 letters stood in the queue, the owner asked why nothing goes
+        first = self.send("tile 12 is ready")
+        at = {}
+        for n in range(12):
             self.tool(f"t{n}")
-            self.later(40)
+            if n == 4:
+                second = self.send("tile 13 is ready")
+            self.later(20)
+            for m in self.inserted():
+                at.setdefault(m, n)
             self.tool_ends(f"t{n}")
-        self.assertEqual((self.state(mid), self.inserted()), ("queued", []))
+        self.assertEqual(at, {first: 2, second: 6})   # the step that ran, or began, a minute after it came
         self.assertNotIn("steps", self.st["sessions"]["devops"])
+
+    def test_never_between_the_steps(self):
+        # the model thinks: were the process to go, nobody could tell whether it read the line
+        mid = self.send("tile 12 is ready")
+        self.later(600)
+        self.assertEqual((self.state(mid), self.inserted()), ("queued", []))
+        self.tool()
+        self.assertEqual(self.inserted(), [mid])   # with the next step, at once
 
     def test_a_command_left_running_is_no_step_the_turn_stands_on(self):
         # Codex: a dev server has no end while the model works on
         self.st["sessions"]["devops"]["engine"] = "codex"
-        mid = self.send("tile 12 is ready")
         self.tool("server")
         self.later(20)
         self.tool("edit")
         self.later(5)
         self.tool_ends("edit")
+        self.assertNotIn("steps", self.st["sessions"]["devops"])
         self.later(50)
+        mid = self.send("tile 12 is ready")
         self.assertEqual((self.state(mid), self.inserted()), ("queued", []))
         self.tool("server2")
         self.later(20)
         self.ev("session.said", "devops", text="The server is up, I go on with the map.")
-        self.later(50)
-        self.assertEqual((self.state(mid), self.inserted()), ("queued", []))
+        self.assertNotIn("steps", self.st["sessions"]["devops"])
 
     def test_steps_of_one_answer_the_long_one_counts(self):
         self.tool("build")
@@ -127,8 +141,8 @@ class Takes(Step):
         self.tool()
         self.ev("permission.requested", "devops", request_id="r1", tool="Bash", input={"command": "sleep 300"})
         self.assertEqual(self.st["sessions"]["devops"]["state"], "dialog")
-        mid = self.send("tile 12 is ready")
         self.later(300)
+        mid = self.send("tile 12 is ready")
         self.assertIsNone(self.ev("permission.answered", "devops", request_id="r1", behavior="allow", **OWNER))
         self.assertEqual((self.st["sessions"]["devops"]["state"], self.state(mid)), ("busy", "queued"))
         self.later(61)
@@ -159,6 +173,18 @@ class Takes(Step):
         self.later(61)
         self.assertEqual(self.inserted(), ["m900", "m901"])
 
+    def test_the_outcome_of_a_run(self):
+        # a run started in this turn, on the owner's words: its outcome carries them (re); one of another task waits
+        self.st["hub_runs"] = {k: {"id": k, "session": "devops", "state": "ended", "task": task}
+                               for k, task in (("r1", None), ("r2", "d7"))}
+        root = self.st["sessions"]["devops"]["turn_root"]
+        for mid, extra in (("m900", {"hub_run": "r1", "re": root}), ("m901", {"hub_run": "r2", "for_delegation": "d7"}),
+                           ("m902", {"hub_run": "r1", "re": "m1"})):
+            reducer.new_message(self.st, mid, "devops", "hub run ended: exit 0", self.now, origin=forms.ORIGIN_CORE, **extra)
+        self.tool()
+        self.later(61)
+        self.assertEqual(self.inserted(), ["m900"])
+
     def test_the_fyi_rows_go_with_it_or_with_a_note(self):
         fyi = self.send("task 12 went to review", fyi=True)
         self.tool()
@@ -168,7 +194,7 @@ class Takes(Step):
         self.assertIn("task 12 went to review", self.typed(note["id"])[0]["text"])
         self.tick()
         self.assertEqual(self.state(fyi), "delivered")
-        second, letter = self.send("task 13 too", fyi=True), None
+        second = self.send("task 13 too", fyi=True)
         letter = self.inserted()
         self.assertEqual(len(letter), 2)   # a step still long: the next one goes at once
         self.tick()
@@ -269,13 +295,13 @@ class Order(Step):
                 if sched:   # a firing of a schedule job: no letter takes its mark away
                     sess["turn_sched"] = True
                 self.acts.clear()
-                one, two = self.send("the tiles are ready"), self.send("the plan is drawn", who=PLAN)
-                self.st["messages"][one]["root"], self.st["messages"][two]["root"] = asked, self.task
+                one, two = self.send("the plan is drawn", who=PLAN), self.send("the tiles are ready")
+                self.st["messages"][one]["root"], self.st["messages"][two]["root"] = self.task, asked
                 self.tool()
                 self.later(61)
-                self.assertEqual(self.inserted(), [] if sched else [one])
+                self.assertEqual(self.inserted(), [one])   # his question on the page: its answer is in this feed anyway
                 self.tick()
-                self.assertEqual(self.inserted(), [] if sched else [one])
+                self.assertEqual(self.inserted(), [one])   # the one in Telegram waits for a turn of its own chain
                 self.tool_ends()
                 self.end_turn()
                 for m in (one, two):
@@ -316,11 +342,39 @@ class Once(Step):
         self.assertEqual((texts.count("tile 12 is ready"), texts.count("task 12 went to review")), (1, 1))
         self.assertEqual(self.state(mid), "delivered")
 
-    def test_the_step_ended_before_the_process_went_it_was_read(self):
-        mid, _ = self.long()
+    def reads(self, *mids):
+        self.ev("turn.started", "devops", marker=mids[0], also=list(mids[1:]), prompt_head="…")
+
+    def test_read_before_the_process_went_it_stays(self):
+        mid, fyi = self.long()
+        self.tool_ends()
+        self.reads(mid)
+        self.ev("session.exited", "devops", why="process gone")
+        self.assertEqual((self.state(mid), self.state(fyi)), ("delivered", "delivered"))   # the "FYI" is read with it
+
+    def test_the_step_ended_but_nobody_read_it_yet(self):
+        # behind the first of two steps of one answer, or a step of milliseconds: its end says nothing of the reading
+        mid, fyi = self.long()
+        self.tool("t2")
         self.tool_ends()
         self.ev("session.exited", "devops", why="process gone")
+        self.assertEqual((self.state(mid), self.state(fyi)), ("queued", "aside"))
+
+    def test_interrupted_and_then_the_process_went(self):
+        mid, fyi = self.long()
+        self.end_turn()   # no result of the step: the line is still in the process's stdin
         self.assertEqual(self.state(mid), "delivered")
+        self.ev("session.exited", "devops", why="process gone")
+        self.assertEqual((self.state(mid), self.state(fyi)), ("queued", "aside"))
+
+    def test_interrupted_and_read_by_the_next_turn(self):
+        mid, fyi = self.long()
+        self.end_turn()
+        self.reads(mid)
+        self.assertNotIn("stdin_left", self.st["sessions"]["devops"])
+        self.end_turn()
+        self.ev("session.exited", "devops", why="process gone")
+        self.assertEqual((self.state(mid), self.state(fyi)), ("delivered", "delivered"))
 
     def test_the_turn_ended_at_that_moment_the_next_turn_is_on_it(self):
         mid, _ = self.long()
@@ -329,12 +383,39 @@ class Once(Step):
         self.ev("turn.started", "devops", marker=mid, prompt_head="…")
         self.assertEqual((self.state(mid), self.inserted()), ("delivered", [mid]))
 
-    def test_words_pushed_in_by_the_owner_come_back_too(self):
+    def test_the_turn_ended_with_no_result_of_its_step_nothing_comes_twice(self):
+        # an interrupt: the process lives and reads the line it holds, so nothing goes back to the queue
+        his = self.send("and renew the certificate", who=OWNER)
+        self.long()
+        self.end_turn()
+        texts = "\n".join(a["text"] for a in self.acts if a["do"] == "type")
+        self.assertIn("renew the certificate", texts)
+        self.assertEqual((texts.count("tile 12 is ready"), texts.count("task 12 went to review")), (1, 1))
+        self.assertEqual(self.state(his), "typing")
+
+    def test_with_no_step_known_a_taken_session_folds_as_before(self):
+        self.ev("owner.settings", None, timezone="UTC", fyi_when_free=False)
+        self.ev("core.started", None, pid=2, i18n=1)
+        his = self.send("stop the build", who=OWNER)
+        self.ev("message.inject", his, **OWNER)
+        self.ev("session.take_requested", "devops", **OWNER)
+        sess = self.st["sessions"]["devops"]
+        self.assertEqual((sess["state"], sess.get("stdin_unread"), "inserted_unread" in sess), ("held", True, False))
+
+    def test_words_pushed_in_by_the_owner_are_as_before(self):
         self.tool()
         his = self.send("stop the build", who=OWNER)
         self.assertIsNone(self.ev("message.inject", his, **OWNER))
+        self.end_turn()
+        self.assertNotIn("stdin_left", self.st["sessions"]["devops"])
         self.ev("session.exited", "devops", why="process gone")
-        self.assertEqual(self.state(his), "queued")
+        self.assertEqual(self.state(his), "delivered")
+
+    def test_the_setting_turned_off_meanwhile(self):
+        mid, fyi = self.long()
+        self.ev("owner.settings", None, timezone="UTC", fyi_when_free=False)
+        self.ev("session.exited", "devops", why="process gone")
+        self.assertEqual((self.state(mid), self.state(fyi)), ("queued", "aside"))
 
     def test_an_executor_is_stopped_its_letters_go_to_whoever_raised_it(self):
         self.st["sessions"]["devops"].update(role="executor", raised_by="maps")
@@ -355,6 +436,7 @@ class Once(Step):
         self.later(61)
         self.assertEqual(self.inserted(), [mid])
         self.tool_ends()
+        self.reads(mid)
         self.tool("t2")
         self.assertIsNone(self.ev("session.stop_requested", "devops", **OWNER))
         self.assertEqual((self.state(mid), self.msg(mid)["session"]), ("delivered", "devops"))   # not "failed: stopped"
@@ -369,7 +451,7 @@ class Once(Step):
                 self.assertIsNone(self.ev("session.take_requested", "devops", **OWNER))
                 self.assertEqual((self.st["sessions"]["devops"]["state"], self.state(mid)), ("held", "delivered"))
                 if read:
-                    self.tool_ends()
+                    self.reads(mid)
                 self.ev("session.exited", "devops", why="process gone")
                 self.assertEqual((self.state(mid), self.state(fyi)), ("delivered",) * 2 if read else ("queued", "aside"))
 

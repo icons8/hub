@@ -3,7 +3,9 @@
 A session waits for a build inside its turn for minutes; letters of sessions, of other hubs and the core's notes stood
 in its queue until the turn ended, and the owner pressed "Send now" on each: the watchdog finds them not urgent, and is
 right about a session at work. While one step runs LONG seconds there is no work to distract from: they go into the turn,
-Claude Code reads them when the step ends. One set of rules for the after-pass of every event (give) and the timer
+Claude Code reads them when the step ends. And one that has waited LONG itself goes behind whatever step runs: a turn of
+half an hour may have no long one. Behind a step always, not while the model thinks: at the end of the turn it would only
+start another one. One set of rules for the after-pass of every event (give) and the timer
 that makes one happen in a quiet hub (timers).
 
 Not everything goes (takes): what needs a turn of its own waits for the end of this one, as before - a task, a schedule
@@ -12,9 +14,10 @@ another task than this turn does (delegations.on_turn): read in the middle, its 
 conversation holds: behind one that waits, its sender's next ones and those of its chain wait too; others go past it.
 Not the hub's session, the liaison or a critic: their turns are on exactly what they began with (as reducer._run_into_turn).
 
-Read once. The step the message was put behind is the proof that it is not read: the process went while that step ran
-(a crash, a hub restart, the owner took the session, an executor's stop) - it goes back to the queue (over, withdraw).
-The step ended - it is read in this turn, or starts the next one on the same line. It stays an addition to the turn: a
+Read once. Claude Code reports the reading: turn.started with the line's mark, also in the middle of a turn (580 of 580
+insertions of five days). Until then the message is unread: the process went (a crash, a hub restart, the owner took the
+session, an executor's stop) - it goes back to the queue (over, withdraw); the turn ended first - the process starts the
+next one on the line it holds. It stays an addition to the turn: a
 turn of the owner's chain does not move to the letter's (root), and a letter that brings him the answer to another
 question of his waits (_his_other).
 
@@ -68,34 +71,54 @@ def _back(m, ts, move):
         move(m, "_aside", ts)
 
 
+def reads(st, ev, kind, data, actions, ctx):
+    """turn.started names what Claude Code took from its stdin: of what an ended turn left there (stdin_left), too."""
+    sess = st["sessions"].get(ev.get("entity") or "") or {}
+    if sess.get("stdin_left"):
+        read = {data.get("marker"), *(data.get("also") or [])}
+        _left(sess, [i for i in sess["stdin_left"] if not {i, (st["messages"].get(i) or {}).get("in_step")} & read])
+    return NEXT
+
+
+def _left(sess, ids):
+    sess.pop("stdin_left", None)
+    if ids:
+        sess["stdin_left"] = ids
+
+
 def _unread(st, sess):
-    """The insertions the running step stands before: typed after it began."""
-    since = min((sess.get("steps") or {}).values(), default=None)
-    got = map(st["messages"].get, sess.get("inserted_unread") or ()) if since is not None else ()
-    return [m for m in got if m and m["session"] == sess["name"] and m["state"] == "delivered"
-            and (m.get("delivered_at") or 0) >= since]
+    """What this module put into a turn and no turn.started has named: not read. An "FYI" is never named itself, it is
+    read with its carrier (in_step)."""
+    ids = [*(sess.get("inserted_unread") or ()), *(sess.get("stdin_left") or ())]
+    return [m for m in map(st["messages"].get, ids) if m and m["session"] == sess["name"] and m["state"] == "delivered"
+            and m.get("in_step") in ids]
 
 
 def over(st, sess, kind, data, to, ts, move):
-    """The turn ended or its process went: the steps with it, and the list of its unread insertions (returned). Gone while
-    a step ran - every insertion behind that step is unread for certain, whoever made it. A process let go (the owner
-    takes the session) may still end its step and read what its stdin holds: its exit or the next process tells."""
-    if kind not in ("session.exited", "session.ended", "session.started") and to not in LIVE:
+    """The turn ended or its process went: the steps with it, and the list of its unread insertions (returned). A turn's
+    end leaves them in the stdin of a living process, which starts the next turn on them (stdin_left); a process that went
+    has not read them: this module's go back (words a person or the watchdog pushed in - as before). One let go (the owner takes the session) may still end its step and read what
+    its stdin holds: its exit or the next process tells."""
+    gone = kind in ("session.exited", "session.ended") \
+        or kind == "session.started" and data.get("source") not in ("clear", "compact")
+    unread = _unread(st, sess)
+    if unread and to not in LIVE and not gone:
         return None
-    if kind != "session.started" or data.get("source") not in ("clear", "compact"):
-        for m in _unread(st, sess):
-            _back(m, ts, move)
     sess.pop("steps", None)
+    for m in unread if gone else ():
+        _back(m, ts, move)
+    _left(sess, [] if gone else [m["id"] for m in unread])
     return sess.pop("inserted_unread", None)
 
 
 def withdraw(st, sess, ts, move):
-    """An executor is stopped: what the core put into its turn by itself goes the way of its queue (to whoever raised
-    it); one whose step has ended was read. Returned: the other insertions of its turn - words pushed into it by a
-    person or the watchdog, withdrawn with it as before."""
+    """An executor is stopped: what the core put into its turn by itself and it has not read goes the way of its queue (to
+    whoever raised it). Returned: the other insertions of its turn - words pushed into it by a person or the watchdog,
+    withdrawn with it as before."""
     own = {m["id"] for m in st["messages"].values() if m.get("in_step") and m["session"] == sess["name"]}
     for m in [m for m in _unread(st, sess) if m["id"] in own]:
         _back(m, ts, move)
+    sess.pop("stdin_left", None)
     return [i for i in sess.pop("inserted_unread", None) or () if i not in own]
 
 
@@ -118,25 +141,26 @@ def _of_this_turn(st, sess, m):
     task = sess.get("delegation")
     if m.get("about") and m["about"] != task or queuebatch._parent(st, sess, m) not in (None, task):
         return False
-    if m.get("hub_run"):
-        return (hubrun.runs(st).get(m["hub_run"]) or {}).get("task") == task
+    if m.get("hub_run"):   # started in a turn of this task or of no task; on the owner's words (re) - on this turn's
+        of = {(hubrun.runs(st).get(m["hub_run"]) or {}).get("task"), m.get("for_delegation")}
+        return of <= {None, task} and m.get("re") in (None, sess.get("turn_root"))
     who = delegations._letter_from(m)
     asked = (sess.get("questions") or {}).get(who)
     return not (asked and asked.get("task") != task) and (bool(task) or not queuebatch._of_its_task(sess, who))
 
 
 def _his_other(st, sess, m, now):
-    """The letter is of another question of the owner's than this turn (now: its chain): he asked this session itself, or
-    from a place where the answer has to go by the turn's chain (Telegram). In this turn it would answer the wrong one."""
+    """The letter is of another question of the owner's than this turn (now: its chain), asked in a place where the answer
+    goes by the turn's chain (Telegram): in this turn it would never get there. The page shows the session's result in the
+    session's own feed, whatever it answers."""
     r = chain.root(st, m["id"])
-    asked = st["messages"].get(r or "") or {}
-    return bool(r and now and r != now) and (asked.get("session") == sess["name"]
-                                             or chain.channel(st, r) not in (None, "web", "cli"))
+    return bool(r and now and r != now) and chain.channel(st, r) not in (None, "web", "cli")
 
 
 def takes(st, sess, m, injectable):
     """May this queued message go into the running turn by itself?"""
-    if any(m.get(k) for k in OWN_TURN) or not injectable(m) or m["id"] == sess.get("resume"):
+    own = {k for k in OWN_TURN if m.get(k)} - ({"re", "for_delegation"} if m.get("hub_run") else set())   # _of_this_turn
+    if own or not injectable(m) or m["id"] == sess.get("resume"):
         return False
     if forms.is_core(m) and not (m.get("hub_run") or m.get("lessons_of") or m.get("hubbus")):
         return False   # the core's other notes are about the session's own turns: continue a cut one, a tool connected
@@ -173,48 +197,52 @@ def _open(st, sess, ts):
         and not restart.holds_turns(st, ts)
 
 
-def _due(sess):
-    """When the step the turn stands on is long; counted anew after a dialog (since: busy again)."""
-    return max(min((sess.get("steps") or {}).values(), default=0), sess.get("since") or 0) + LONG
+def _due(sess, m):
+    """When m goes: the step the turn stands on is long (counted anew after a dialog, since: busy again), or m itself has
+    waited as long - then behind any step, a turn may go for half an hour on short ones."""
+    return min(max(min((sess.get("steps") or {}).values(), default=0), sess.get("since") or 0), m["created"]) + LONG
 
 
 def _waiting(st, injectable, order, now=None):
-    """[(session, when its step is long, what goes, has an "FYI" of someone)] of the turns something waits for."""
+    """[(session, what goes from its queue, the "FYI" rows of someone at it)] of the turns something waits for."""
     if not on(st):
         return []
-    queues, aside = {}, set()
+    queues, aside = {}, {}
     for m in sessionrows.pending(st):
         if m["state"] == "queued":
             queues.setdefault(m["session"], []).append(m)
         elif m["state"] == "aside" and not m.get("with") and not forms.is_core(m):
-            aside.add(m["session"])
+            aside.setdefault(m["session"], []).append(m)
     out = []
     for name in sorted({*queues, *aside}):
-        sess = st["sessions"].get(name) or {}
-        due = _due(sess)
-        if sess and _open(st, sess, max(due, now or due)):
-            going = _going(st, sess, sorted(queues.get(name, ()), key=order), injectable)
-            if going or name in aside:
-                out.append((sess, due, going, name in aside))
+        sess, rows = st["sessions"].get(name) or {}, aside.get(name, [])
+        if not sess.get("steps"):
+            continue
+        going = _going(st, sess, sorted(queues.get(name, ()), key=order), injectable)
+        due = min((_due(sess, m) for m in going + rows), default=None)
+        if due is not None and _open(st, sess, max(due, now or due)):
+            out.append((sess, going, rows))
     return out
 
 
 def timers(st, now, injectable, order):
-    """reducer.pending_timers: a step becomes long while something waits for it. Nothing that cannot go is listed: a
-    timer that changes nothing would fire on every tick."""
-    return [(due, TIMER + sess["name"], 0) for sess, due, *_ in _waiting(st, injectable, order, now)]
+    """reducer.pending_timers: what waits behind a running step becomes due. Nothing that cannot go is listed: a timer
+    that changes nothing would fire on every tick."""
+    return [(min(_due(sess, m) for m in going + rows), TIMER + sess["name"], 0)
+            for sess, going, rows in _waiting(st, injectable, order, now)]
 
 
 def give(st, ev, injectable, order, new_message, insert):
     """After reducer._pump on every event: insert(message) for each that goes; the "FYI" rows ride with the first
     (reducer._ride), and with none to ride with the note of fyifree carries them."""
     ts = ev["ts"]
-    for sess, due, going, aside in _waiting(st, injectable, order, ts):
-        if ts < due:
-            continue
-        for m in going or [new_message(st, f"m{ev['seq']}", sess["name"], fyifree.NOTE_IN_TURN, ts,
-                                       origin=forms.ORIGIN_CORE, fyi_now=True, fyi_free=True)]:
+    for sess, going, rows in _waiting(st, injectable, order, ts):
+        due = [m for m in going if _due(sess, m) <= ts]
+        if not due and any(_due(sess, m) <= ts for m in rows):
+            due = [new_message(st, f"m{ev['seq']}", sess["name"], fyifree.NOTE_IN_TURN, ts,
+                               origin=forms.ORIGIN_CORE, fyi_now=True, fyi_free=True)]
+        for m in due:
             insert(m)
             for x in st["messages"].values():
                 if x is m or x.get("with") == m["id"]:
-                    x["in_step"] = True
+                    x["in_step"] = m["id"]   # what it was typed with: that one's mark says it was read

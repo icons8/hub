@@ -30,11 +30,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   that command to end. With "goes to a free session by itself" on, such a session got nothing until the command ended,
   and "Send now" restarted the session and cut the command. Now the note goes to the running session, the command keeps
   running, and the restart with the new tools comes after it. Works after `hub restart`
-- A session that waits inside its turn for a long command takes what stands in its queue by itself: messages of other
-  sessions and hubs, outcomes of its runs, and "For your information". They used to wait for the end of the turn, and you
-  pressed "Send now" on each. The command is not interrupted: the session reads them when it ends. Long means over a
-  minute. Tasks, schedule jobs, commands and your own words wait or go as before. With "For your information goes to a free
-  session by itself" on (Settings, Sessions; off by default). Works after `hub restart`
+- A session in a long turn takes what stands in its queue by itself: messages of other sessions and hubs, outcomes of its
+  runs, and "For your information". They used to wait for the end of the turn, and you pressed "Send now" on each. Now
+  each goes in when the session's command has run for a minute, or when it has waited a minute itself. The command is not
+  interrupted: the session reads them when it ends. Tasks, schedule jobs, commands and your own words wait or go as before.
+  With "For your information goes to a free session by itself" on (Settings, Sessions; off by default). Works after
+  `hub restart`
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
