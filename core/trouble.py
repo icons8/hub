@@ -2,7 +2,8 @@
 (st["first_run"], core/firstrun.py): the page showed a person the raw English line of the API ("API Error: 403 ...").
 
 - `trouble` of a snapshot's row: {"kind", "engine", "until"?, "own"?}, while it holds. `own`: refused again after another
-  session's turn went through - the refusal is of this session alone (a key in its project). "plan": the account has no access (its plan);
+  session's turn went through - the refusal is of this session alone (a key in its project), until its own turn goes
+  through or another sign-in (`refused_alone` of the session: the engine). "plan": the account has no access (its plan);
   "auth": the sign-in is over; "net": the network is down, it goes on by itself; "limit": the window is used up, `until` when it renews, None when nobody said. The page has the
   words and the buttons (static/js/trouble.js).
 - the way is open again after "plan" or "auth": another sign-in (claude.signed_in, written by the setup's step; codex.login), the
@@ -146,10 +147,12 @@ def on_result(st, sess, ev):
         got, sess["failed_ask"] = kind(data), _asked(st, sess)
         if got:
             sess["trouble"] = {**got, "engine": engine, "ts": ev["ts"]}
+            if sess["failed_ask"].get("tried"):
+                sess["refused_alone"] = engine
         if reducer.net_cut(data) and not sess.get("net_cut") and sess.get("net_tries", 0) >= reducer.NET_TRIES:
             infeed.gave_up(st, sess, ev)
     elif data.get("turns") != 0:   # (a built-in command asks nobody)
-        sess.pop("trouble", None), sess.pop("failed_ask", None)
+        sess.pop("trouble", None), sess.pop("failed_ask", None), sess.pop("refused_alone", None)
         signed_in(st, ev, engine, before=sess.get("turn_ts") or 0)
 
 
@@ -165,7 +168,7 @@ def view(st, sess):
         return {}
     got, cut = sess.get("trouble"), sess.get("limit_cut")
     if got:   # before the cut: with a pool of accounts a refused sign-in is a cut too
-        own = {"own": True} if (sess.get("failed_ask") or {}).get("tried") else {}
+        own = {"own": True} if sess.get("refused_alone") == got["engine"] else {}
         return {"trouble": {**{k: got[k] for k in ("kind", "engine", "maybe") if k in got}, **own}}
     if isinstance(cut, dict):
         return {"trouble": {"kind": "limit", "engine": cut.get("engine") or "claude", "until": limitresume.view(cut)["resets"]}}
@@ -233,6 +236,8 @@ def signed_in(st, ev, engine=None, before=None):
     from core import reducer
     main, has = reducer.hub_engines(st)
     for sess in list(st["sessions"].values()):
+        if before is None and engine and sess.get("refused_alone") == engine:
+            sess.pop("refused_alone")   # that was of the sign-in before this one
         got = sess.get("trouble")
         if not got or (before is not None and (got["ts"] > before or sess["failed_ask"].get("tried"))):
             continue
@@ -261,6 +266,7 @@ def _again(st, ev, sess, tried):
     reducer._respawn(sess)
     if not asked["text"] or any(limitresume._ends_cut(m) for m in st["messages"].values() if m["session"] == name):
         return   # the person has written again: that message starts the turn
+    asked.pop("tried", None)
     if tried:
         asked["tried"] = True
     text, files = (GO_ON, []) if asked["begun"] else (AGAIN.format(text=asked["text"]), asked["files"])
