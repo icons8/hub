@@ -11,6 +11,7 @@
 @keyframes teach-fresh { from, 55% { background-color: var(--teach-fresh); } to { background-color: transparent; } }
 
 /* the quiet link of the first screen, under its three tasks */
+.first-start:has(.first-sign) > .how-link { display: none; }   /* the sign-in first: with it the screen of a low window is full */
 .first-start > .how-link { justify-self: start; align-self: flex-start; margin-top: 16px; padding: 4px 0; }
 
 .how-page { container: how / inline-size; }
