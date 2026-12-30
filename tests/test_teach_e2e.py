@@ -193,7 +193,7 @@ class Line(Teach):
         self.back()
         self.open(self.until("!!document.querySelector('#msg')"), {"mclick": "#msg"}, {"typed": "And the prices"})
         self.offer()
-        self.put("owner.seen", "hub", seq=1, **OWNER)
+        self.put("teach.shown", None, id=self.id, **OWNER)   # another device has shown it: this one still waits
         got = self.page({"sleep": 1500}, self.text(), {"eval": "const m = document.querySelector('#msg'); m.value = ''; m.dispatchEvent(new Event('input', {bubbles: true})); 1"})
         self.assertEqual(got[1]["eval"], "")
         self.put("owner.seen", "hub", seq=2, **OWNER)
@@ -257,6 +257,23 @@ class Line(Teach):
         self.assertEqual([e for e in self.spooled() if e["type"] == "teach.shown"], [])
         self.page(phone, {"eval": "document.querySelector('main .feed').scrollTop = 1e6; 1"}, {"sleep": 300})
         self.fact("teach.shown")
+
+    def test_a_dock_that_grows_shorter_uncovers_it(self):
+        for i in range(4):
+            self.matter(f"job-{i}", "\U0001f58c", "Done.\n\n" + "One more line of the answer.\n\n" * 6, words="One more job")
+        self.back()
+        tall = "document.querySelector('main > .dock').style.paddingTop = '%s'; 1"
+        # it comes below the window, while they read higher up: in sight at no moment before the dock is let down
+        said = "performance.getEntriesByType('resource').filter((r) => r.name.endsWith('/api/teach')).length"
+        late = threading.Timer(4, self.offer)
+        self.addCleanup(late.join)
+        late.start()
+        up = {"eval": "const f = document.querySelector('main .feed'); f.dispatchEvent(new WheelEvent('wheel', {deltaY: -400, bubbles: true})); f.scrollTop = f.scrollHeight - f.clientHeight - 400; 1"}
+        got = self.open(self.until("document.querySelectorAll('main .row.out').length > 4"), {"eval": tall % "200px"}, {"sleep": 300}, up, self.says("Keep going"), {"sleep": 500},
+                        {"eval": f"document.querySelector('main .feed').scrollTop += -40 - {ROOM}[0]; 1"}, {"sleep": 500}, {"eval": ROOM}, {"eval": said},
+                        {"eval": tall % ""}, {"sleep": 500}, {"eval": said}, size=(390, 844), app=True)
+        self.assertAlmostEqual(got[12]["eval"][0], -40, delta=8)
+        self.assertEqual((got[13]["eval"], got[16]["eval"]), (0, 1))
 
     def test_a_chat_opened_at_its_new_mark_has_the_line_in_sight(self):
         self.through_the_hub("catalog", "Finish the catalog", "On it, I will tell when it is ready", "The catalog is there", "The catalog is ready: goods stand three in a row")

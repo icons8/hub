@@ -14,6 +14,7 @@ const LONG = 30000;      // a press the core took and nothing followed: the way 
 const now = () => S.snap?.teach || null;
 let line = null, words = null, acts = null, sig = "", swapped = 0;
 let own = null;          // {id, was: the state it was pressed in, does, st: "wait" | "folder" | "net", error}
+let begun = null;        // the offer that stood there when the page was loaded
 let allowed = 0, told = 0;   // the offer this page has shown; the one it has told the core of
 let hubs = false, plate = "", newcomer = "";
 
@@ -43,6 +44,16 @@ function look() {
   if (!f) return;
   const r = line.getBoundingClientRect(), w = sight(f);
   if (r.height && r.top >= w.top - 1 && r.bottom <= w.bottom + 1) seen();
+}
+// nor does a dock that grows shorter (the field folds, the queue leaves) over a feed that stands still
+const lower = new ResizeObserver(look);
+let docks = [];
+function watchDock() {
+  const all = [...document.querySelectorAll("main > .dock, main > .dock .stat-left")];
+  if (all.length === docks.length && all.every((n, i) => n === docks[i])) return;
+  lower.disconnect();
+  docks = all;
+  docks.forEach((n) => lower.observe(n, { box: "border-box" }));
 }
 let looks = 0;
 document.addEventListener("scroll", () => { looks ||= requestAnimationFrame(() => { looks = 0; look(); }); }, { capture: true, passive: true });
@@ -123,18 +134,20 @@ function draw() {
 export function withTeach(s, nodes, items) {
   const o = s.kind === "hub" ? now() : null;
   if (s.kind !== "hub") return nodes;
+  if (S.snap) begun ??= o?.id || 0;
   if (!o) { gone(); return nodes; }
   const it = items.find((x) => x.seq === o.at && (x.kind === "reply" || x.kind === "out")), key = it && keyOf(it);
   const i = it ? nodes.findIndex((n) => n.dataset?.key === key) : -1;
   if (i < 0) return nodes;
-  // they are writing: a new line does not come over it; one they have seen, on this page or another, stays
-  if (allowed !== o.id && !o.shown && o.state === "open" && (document.getElementById("msg")?.value || S.drafts[s.name] || "").trim()) return nodes;
+  // they are writing: a new line does not come over it; one they have seen stays, after a reload too
+  if (allowed !== o.id && !(o.shown && begun === o.id) && o.state === "open" && (document.getElementById("msg")?.value || S.drafts[s.name] || "").trim()) return nodes;
   allowed = o.id;
   hubs = it.kind !== "reply";
   const face = o.state === "made" ? null : nodes[i].querySelector(".byline .av");
   if (face) plate = getComputedStyle(face).getPropertyValue("--c-head-bg").trim() || plate;
   if (o.state === "made" && sig && !sig.includes('"made"') && sig.startsWith(`[${o.id},`)) arrived(o);
   draw();
+  requestAnimationFrame(watchDock);
   return [...nodes.slice(0, i + 1), node(), ...nodes.slice(i + 1)];
 }
 function gone() {
