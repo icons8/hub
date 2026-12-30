@@ -36,13 +36,16 @@ const button = (label, cls, key, act) => { const b = el("button", cls, label); b
 
 // ---- where the buttons lead
 const hubOf = () => (S.snap?.sessions || []).find((s) => s.kind === "hub")?.name;
-// the hub's chat, and its field once it is on the page
+// the hub's chat, and its field: drawn within the press itself, for a phone gives the microphone only to a press (recorder.js);
+// the address follows, and finds the page there already. Not there at once (the feed waits for its first snapshot) - as it comes
 function chat(then, add = "") {
   const name = hubOf();
   if (!name) return;
   const now = (S.drafts[name] || "").trimEnd();
   if (add && !now.includes(add.trim())) S.drafts[name] = now ? `${now}\n${add}` : add;   // what is typed stays, ours goes under it
+  S.selected = name;
   location.hash = `#/s/${encodeURIComponent(name)}`;
+  render();
   const end = Date.now() + 5000;
   (function look() {
     const box = boxes.get(name), ta = box?.ta;
