@@ -225,6 +225,15 @@ class TextPathTest(unittest.TestCase):
             web.resolve_paths([{"path": self.PATH, "cwd": self.dir}], True)
         self.assertTrue(self.disk.asked)
 
+    def test_the_page_does_not_look_up_the_file_a_step_named(self):
+        web = Web(self.dir)
+        self.addCleanup(web.stop.set)
+        self.assertEqual(web.resolve_paths([{"path": "a.md", "cwd": self.dir, "hint": self.PATH}], True), [{}])
+        self.assertEqual(self.disk.asked, [])
+        with mock.patch.object(Files, "roots", return_value={"net": f"//{HOST}/share"}):   # added to "Files"
+            web.resolve_paths([{"path": "a.md", "cwd": self.dir, "hint": self.PATH}], True)
+        self.assertTrue(self.disk.asked)
+
     def test_telegram_does_not_look_up_a_network_path_of_a_text(self):
         from modules.telegram import fmt
         code = f"<code>{self.PATH}</code>"
