@@ -12,7 +12,9 @@ import { t } from "./i18n.js"; import { isAside } from "./asides.js";
 import { stopTaskLabel } from "./roles.js";
 import { needsOwner } from "./sidebar.js";
 import { isFolded, foldable, foldToggle, openAsks, shownAsk, showAsk } from "./askfold.js";
-import { memberOf, whoOf, whoOfMember } from "./who.js";
+import { memberOf } from "./who.js";
+import { authorOf, lineOf, wordsOf } from "./queuewords.js";
+import { allSend, allSig } from "./queueall.js";
 import { engineLabel, mainEngine, offActions } from "./engines.js";
 
 const FAILED_FOR = 6 * 3600;   // undelivered older than six hours does not belong in the strip: it is history, not a task
@@ -92,17 +94,15 @@ function line(kind, label, text, title, ...actions) {
   return r;
 }
 
-// a message as the feed shows it: its label (the core's words in the hub's language, a button press) or its text; resend
-// and cancel go by the text
-const textOf = (it) => String(it.label || it.text || "");
+// a message as the feed shows it (queuewords.js): its author's words, one line of them; resend and cancel go by the text
+const textOf = lineOf;
 
 // a queued row that is not the owner's own words begins with who it is from ("Core", "Hub", a session, a module, a Telegram
 // member): the core's restart note and a session's message stood next to the owner's message in the same form and read as
 // typed by the owner. The owner's own rows (no sender; ":owner" is the core retelling his word) stay as they were
 function fromTag(it) {
-  const member = memberOf(it);
-  if (member === null && (!it.sender || it.sender === ":owner")) return null;
-  return el("span", "strip-from", (member !== null ? whoOfMember(member) : whoOf(it.sender)).label);
+  const name = authorOf(it);
+  return name === null ? null : el("span", "strip-from", name);
 }
 
 // ——— queue: "Remove" is deferred, the real cancel goes out only after 6 seconds have passed and you did not change your mind ———
@@ -185,7 +185,9 @@ function fyiSend(s, aside) {
 function fyiRow(it, label, ...acts) {
   const r = line("queue", label, "", "", ...acts);
   // a real button: Enter and Space belong to it, not to voice input (which catches Space on the document and skips buttons)
-  const t = el("button", "t", textOf(it).trim());
+  const full = String(wordsOf(it) || "").trim(), brief = it.handed ? textOf(it) : full;
+  const words = el("span", null, brief), t = el("button", "t");
+  t.append(words);
   const from = fromTag(it);
   if (from) t.prepend(from, ": ");
   t.type = "button";
@@ -200,6 +202,7 @@ function fyiRow(it, label, ...acts) {
     const b = t.isConnected || !r.parentNode ? t : document.querySelector(`.strip-row .t[data-id="${CSS.escape(it.id)}"]`);
     b?.closest(".strip-row").classList.toggle("open", open);
     b?.setAttribute("aria-expanded", String(open));
+    if (b && brief !== full) b.lastChild.textContent = open ? full : brief;
   };
   set(opened.has(it.id));
   // mouse — with a delay: a double click selects a word rather than expanding or collapsing; selecting this row's
@@ -243,18 +246,18 @@ function holdRow(label, text) {
 // head — "In queue" or "FYI" (hub send --fyi: waits at the session, does not start a turn) — each has its own disclosure
 function queueRows(s, queued, head = HEAD_QUEUE) {
   const key = head === HEAD_QUEUE ? s.name : `${s.name}\n${head}`;
-  const open = openQueue.has(key), n = queued.length, sig = queued.map((x) => x.id + stateOf(x).state + (cancels.get(x.id) ? "c" + !!cancels.get(x.id).failed : "")
+  const open = openQueue.has(key), n = queued.length, sig = queued.map((x) => x.id + stateOf(x).state + (x.hubbus ? authorOf(x) : "") + (cancels.get(x.id) ? "c" + !!cancels.get(x.id).failed : "")
     + (s.state === "busy" ? (stateOf(x).urgency ?? "") + stateOf(x).injectable : "")).join();
-  const fyi = head === HEAD_FYI;
+  const fyi = head === HEAD_FYI, now = fyi ? [] : queued.filter((x) => stateOf(x).injectable && !cancels.has(x.id));
   const hold = fyi ? "" : holdOf(s, queued), hint = hold || undefined;
-  const base = `q${head}${sig}|${s.state}|${open}|${hold}` + (fyi ? `|${fyiSent.has(s.name)}` : "");
+  const base = `q${head}${sig}|${s.state}|${open}|${hold}` + (fyi ? `|${fyiSent.has(s.name)}` : allSig(s, now));
   if (phone()) {
     // on a phone the queue must not cover the feed: one row "In queue · N ▸" that expands in place when tapped; the
     // "FYI" one carries its "Send now"
     const sum = { sig: base + "p", make: () => {
       const r = el("div", "strip-row strip-sum");
       r.dataset.k = "queue";
-      r.append(toggle(key, head, open, n > 1 ? n : 0), ...(fyi ? fyiSend(s, queued) : []));
+      r.append(toggle(key, head, open, n > 1 ? n : 0), ...(fyi ? fyiSend(s, queued) : allSend(s, now, (id) => cancels.has(id))));
       return r;
     } };
     const top = hold ? [sum, { sig: base + "h", make: () => holdRow("", hold) }] : [sum];
@@ -263,8 +266,15 @@ function queueRows(s, queued, head = HEAD_QUEUE) {
   const shown = open ? queued : queued.slice(0, SHOWN_QUEUE);
   const out = shown.map((it, i) => ({ sig: base + i, make: () => queueRow(s, it, i === 0 && !hold, n, queued, hint) }));
   if (hold) out.unshift({ sig: base + "h", make: () => holdRow(HEAD_QUEUE + (n > 1 ? ` ${n}` : ""), hold) });   // the heading goes to it
-  if (n > SHOWN_QUEUE) {
-    out.push({ sig: base + "more", make: () => { const r = el("div", "strip-row strip-more"); r.dataset.k = "queue"; r.append(toggle(key, open ? t("web.strip.collapse") : t("web.strip.more", { count: n - SHOWN_QUEUE }), open)); return r; } });
+  // the last line: the disclosure of a long queue and "Send all" (js/queueall.js)
+  if (n > SHOWN_QUEUE || allSig(s, now)) {
+    out.push({ sig: base + "more", make: () => {
+      const r = el("div", "strip-row strip-more");
+      r.dataset.k = "queue";
+      if (n > SHOWN_QUEUE) r.append(toggle(key, open ? t("web.strip.collapse") : t("web.strip.more", { count: n - SHOWN_QUEUE }), open));
+      r.append(...allSend(s, now, (id) => cancels.has(id)));
+      return r;
+    } });
   }
   return out;
 }
