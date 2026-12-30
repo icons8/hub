@@ -95,7 +95,8 @@ def cloud_argv(state=None):
         return None
     from core import i18n
     from modules.voice import install
-    return cloud_command(state, install.base(i18n.current()))
+    # the recording is the owner's; a session's process speaks English
+    return cloud_command(state, install.base(i18n.owner()))
 
 
 def cloud_command(state, lang):

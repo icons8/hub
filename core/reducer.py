@@ -19,7 +19,7 @@ from core.dispatch import NEXT, Chain
 from core.guards import checker
 from core.machines import (CLOSING, COMMAND_CONFIRM_SECONDS, CONFIRM_SECONDS, DELEGATION, ENDED, FACTS, GAVE_UP,
                            HUB_MAX_DELAY, LIVE, MAX_ATTEMPTS, MAX_RESTARTS, MESSAGE, OWNER, SESSION, SLEEP, decide,
-                           refusal, step)
+                           refusal, step, takes_recap)
 from core import cutturn, startwaits, taskcarry, trouble
 from core.tools import Rejected
 
@@ -1422,7 +1422,7 @@ def _turn_result(st, ev, kind, data, actions, ctx):
             _codex_let_in(st, ev, data)   # a model turn, not a command's answer (turns 0)
         # closed an assignment or did a big piece of work (many steps): ask it to finish its own CLAUDE.md
         tools_in_turn = (sess or {}).get("turn_tools", 0)
-        if sess and tools_in_turn >= RECAP_TOOLS and not data.get("is_error") and sess.get("kind") != "operator":
+        if tools_in_turn >= RECAP_TOOLS and not data.get("is_error") and takes_recap(sess):
             # a big turn ended: ask for a Claude Code recap (goal, where it is now, next; owner decision 2026-10-03)
             actions.append({"do": "recap", "session": sess["name"]})
         if sess and (sess.pop("turn_tools", 0) >= REFLECT_TOOLS or sess.get("reflect_owed") or any(

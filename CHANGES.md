@@ -64,6 +64,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   "--for m… -", and the text was lost while the command answered "accepted". `--card` without `--for`, and `--thread`,
   `--attach` or `--secret` without `--to`, are now refused with the right call instead of going as words of the text, and
   `hub session wake <name> - --about dN` reads the text from stdin — thanks: @kalimullin (PR #312)
+- The hub no longer asks for a recap of a session it has just put to sleep. There was no process to type the request into,
+  so such a turn left an error in the journal — thanks: @Eugenius-S (PR #315)
+- A recording that a session transcribes (`hub voice transcribe`) is heard in your language: with the cloud recognition
+  chosen, the recognizer was told the recording was in English
+  — thanks: @Eugenius-S (PR #315)
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

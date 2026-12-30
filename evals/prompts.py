@@ -96,7 +96,7 @@ class NotLoggedIn(Exception):
 
 
 def source_at(repo, rev, path):
-    r = subprocess.run(["git", "-C", repo, "show", f"{rev}:{path}"], capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", repo, "show", f"{rev}:{path}"], capture_output=True, encoding="utf-8")
     if r.returncode:
         raise SystemExit(f"{path} is not in {rev}")
     return r.stdout
@@ -338,7 +338,8 @@ def ask(system, schema, user, model, tools, cwd, env, effort=None, trace=False, 
         cmd += ["--effort", effort]
     elif schema:
         cmd += QUICK_ARGS
-    r = subprocess.run(cmd, input=user, capture_output=True, text=True, timeout=limit, cwd=cwd, env={**os.environ, **env})
+    r = subprocess.run(cmd, input=user, capture_output=True, encoding="utf-8", timeout=limit, cwd=cwd,
+                       env={**os.environ, **env})
     events = []
     try:
         if trace:   # one JSON object a line: the turn's events, the last of them is the result

@@ -67,6 +67,14 @@ class Source(unittest.TestCase):
             prompts.prompt_at(self.repo, self.old, {"file": "nope.md"})
         self.assertIn("nope.md", str(cm.exception))
 
+    def test_a_prompt_is_read_as_utf8_whatever_the_code_page(self):
+        """Windows: git's output was read in the code page of the machine — a prompt with other letters came out garbled
+        or not at all."""
+        with open(os.path.join(self.repo, "doc.md"), "w", encoding="utf-8") as f:
+            f.write("Σχέδιο — αναφορά\n")
+        git(self.repo, "commit", "-q", "-am", "three")
+        self.assertEqual(prompts.prompt_at(self.repo, "HEAD", {"file": "doc.md"}), "Σχέδιο — αναφορά\n")
+
 
 class AnswersFile(unittest.TestCase):
     def test_runs_started_in_the_same_second_write_to_files_of_their_own(self):
@@ -257,6 +265,18 @@ else:
             with open(os.path.join(self.log, name)) as f:
                 out.append(json.load(f))
         return out
+
+    def test_a_turn_goes_to_the_model_and_back_as_utf8(self):
+        """Claude Code reads and writes UTF-8; in the code page of a Windows machine an input beyond ASCII reached the model
+        garbled or could not be written at all."""
+        claude = script(os.path.join(self.dir, "echo"), r'''
+import json, sys
+said = sys.stdin.buffer.read().decode("utf-8")
+sys.stdout.buffer.write(json.dumps({"is_error": False, "result": said}, ensure_ascii=False).encode("utf-8"))
+''')
+        with mock.patch.dict(os.environ, {"EVAL_CLAUDE": claude}):
+            got = prompts.ask("system", None, "a dash — and «quotes»", "m", "", self.dir, {})
+        self.assertEqual(got["text"], "a dash — and «quotes»")
 
     def test_both_versions_get_their_prompt_and_the_table_counts_passes(self):
         repo = os.path.join(self.dir, "repo")
