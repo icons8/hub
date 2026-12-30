@@ -599,6 +599,24 @@ class Thoughts(unittest.TestCase):
         self.assertEqual(h.ends(2)[-1], ("said", "stop"))
         self.assertEqual(h.asked[-2:], ["tell maps to wait stop", "stop"])
 
+    def test_what_was_made_out_a_moment_ago_never_takes_a_not_away_and_never_brings_the_lead_back(self):
+        # the first try of a growing phrase lost its "not"; the whole of it had one, and it was cut off as if it were not theirs
+        self.assertEqual(stream.beyond("tell maps to wait", "Tell maps to wait. Do not send the file.", "send the file", firm=True), "Do not send the file.")
+        self.assertEqual(stream.beyond("open maps", "Open maps. Do not send the file.", "send the file"), "Do not send the file.")   # after their own words too
+        # ... and a first try that was a piece of the lead put the whole lead into their words
+        self.assertEqual(stream.beyond("tell maps to wait", "Tell maps to wait. Open the logs.", "tell maps", firm=True), "Open the logs.")
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
+        whole = h.hear
+        h.stream._hear = lambda *a: (lambda t: t if "now" in t else t.replace("do not ", ""))(whole(*a))
+        h.feed(sound("do", "not", "send", "the", "file"), 0.05)
+        end = time.monotonic() + 3
+        while time.monotonic() < end and not any(e["k"] == "words" and e["text"].startswith("send the") for e in h.told):
+            time.sleep(0.01)
+        self.assertTrue([e for e in h.told if e["k"] == "words" and e["text"].startswith("send the")])
+        h.feed(sound("now", *["-"] * 6), 0.05)
+        self.assertEqual(h.ends(1), [("said", "do not send the file now")])
+
     def test_a_lead_takes_nothing_from_the_earlier_speech_that_is_heard_again(self):
         lead = (b"".join(p for p, _, _ in drawl("tell", "maps", "to", "wait", word=1.25)), "tell maps to wait")   # five seconds
         h = Heard(self, lead=lead)
