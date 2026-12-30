@@ -447,7 +447,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // they have asked to be elsewhere: the window does not go after the words that wait (a scroll, a press ask for no other place)
     const were = ["open", "back"].includes(x.do) ? [...hold.items, ...(hold.leaving ? [hold.leaving] : [])].map((h) => [h, !!h.moved]) : [];
     for (const [h] of were) h.moved = got.about !== (h.to || h.name);
-    const before = asking_();
+    const before = asking_(), was = hands;
     doer = a;
     const st = await through(a, await ran(got.steps), before), ok = st.mode === "done", refused = st.results.find((r) => r.step.refused), end_ = st.results.at(-1)?.step;
     if (!ok) for (const [h, was] of were) h.moved = was;
@@ -456,7 +456,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (to) { shownWhole(to); cloud.aim(to, refused ? { stay: POINT } : {}); }
     if (ok && end_.held) return;   // it stands on the plate: what comes of it is told then (askNow)
     const same = ok && end_.same, site = refused?.step.refused === "outside", left = !ok && !refused && (end_?.stood || end_?.why || "");
-    if (ok && document.querySelector("#confirm-dlg[open]") && !before.size) {   // the page asks for something to be filled in
+    if (ok && document.querySelector("#confirm-dlg[open]") && !before.size && hands === was) {   // the page asks for something to be filled in
       did.push(`done: ${what}: a window has opened that waits for something to be written or chosen, the screen shows it`);
       if (anew(a)) return;
     }
@@ -777,7 +777,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   function down(own_) {
     // the voice that goes off by itself is no hand on the page: the guard stands its time, and a click still lifts it
     if (own_) unguard(false);
-    setTimeout(() => on || removeEventListener("click", click, true), GUARD);
+    // (their next click or key is theirs all the same: what they send right after is no write of the voice)
+    const key = (e) => { if (e.isTrusted) unguard(); };
+    addEventListener("keydown", key, true);
+    setTimeout(() => { removeEventListener("keydown", key, true); if (!on) removeEventListener("click", click, true); }, GUARD);
     going.delete(leave);
     removeEventListener("hashchange", moved);
     removeEventListener("keydown", keys, true);

@@ -8,9 +8,10 @@ export const GUARD = 2500;   // ms after a deed in which what it started is stil
 // the last deed: its writes that have no answer yet; one of them was refused by the hub, and in what words; about - what was
 // pressed (held.js); kept - its writes that wait; off - they were kept back; free - they have stood on the plate: what the deed writes after them goes too
 const fresh = (about = null) => ({ flying: 0, wrote: 0, lost: false, why: "", about, kept: [], free: false });
-let deed = fresh(), until = 0, tail = 0, blocked = "", real = null, inside = null, words = "", keeper = null;
+let deed = fresh(), until = 0, tail = 0, tailOf = null, blocked = "", real = null, inside = null, words = "", keeper = null;
 const guarded = () => (inside ? !inside.free : performance.now() < Math.max(until, tail));
-const mineNow = () => inside || deed;
+// (what a page writes after a refusal is of the press that was refused, whatever has been pressed since: drop)
+const mineNow = () => inside || (performance.now() < tail ? tailOf : deed);
 
 // a deed, and whatever it puts off by a timer ("Remove" goes out six seconds later): the timer's own work is under the guard too
 function under(run, mine) {
@@ -26,11 +27,12 @@ function why(method, address, body) {
   if (!guarded() || reads(method)) return "";
   const url = new URL(address, location.href);
   if (url.origin !== location.origin) return "outside";
-  return String(method).toUpperCase() === "DELETE" || (mineNow().about?.sure && !byPage(url.pathname, body)) ? "wait" : weigh(url.pathname, body);
+  return String(method).toUpperCase() === "DELETE" || (mineNow().about?.sure && !byPage(url.pathname, body) && !HOUSE.test(url.pathname)) ? "wait" : weigh(url.pathname, body);
 }
 // what the hub answers to a write of the deed: a value it does not take is no deed done. What the page does after the answer
 // (a look at the rights first, then the install) is the deed's as well: the guard stands its time anew
 const OWN = /^\/(?!api\/)|^\/api\/(?:seen|hold|paths|dive|bus\/job|tools\/link|mcp\/link|accounts\/probe|setup\/run)\b/;   // what the page asks and writes by itself
+const HOUSE = /^\/api\/(?:layout|voice\/(?:draft|raw|failed)|push\/register|upload|errand|react|feed\/post|send\/receipt)\b/;   // ... in its own time, whatever was pressed before
 const ASKS = /"op":\s*"(?:people|view|preview|history)"/;
 const byPage = (path, body) => OWN.test(path) || (typeof body === "string" && ASKS.test(body));
 function watched(answer, method, address, body) {
@@ -46,10 +48,10 @@ function watched(answer, method, address, body) {
 }
 const refuse = (kind) => { blocked ||= kind; };
 // go() - sends it as it was, → the hub's answer; drop() - the page is told that it did not go
-function keep(address, body, go, drop) {
-  const mine = mineNow(), one = { path: new URL(address, location.href).pathname, body: typeof body === "string" ? body : "", go,
+function keep(method, address, body, go, drop) {
+  const mine = mineNow(), url = new URL(address, location.href), one = { path: url.pathname, asked: `${method} ${url.pathname}${url.search}`, body: typeof body === "string" ? body : "", go,
     // the page is told, and what it does then ("the next one of them") is of this deed still: kept back with it (deed.off)
-    drop() { tail = performance.now() + GUARD; drop(); } };
+    drop() { tail = performance.now() + GUARD; tailOf = mine; drop(); } };
   mine.kept.push(one);
   if (keeper) keeper(mine, one); else one.drop();
 }
@@ -63,7 +65,7 @@ function guard() {
     // a request built beforehand carries its body where it cannot be looked at
     const args = arguments, method = init?.method || input?.method, address = input?.url || input, body = init?.body === undefined && input?.url ? null : init?.body, kind = why(method, address, body);
     if (!kind) return watched(real.fetch.apply(window, args), method, address, init?.body);
-    if (kind === "wait") return new Promise((ok, bad) => { keep(address, body, () => { const r = real.fetch.apply(window, args); r.then(ok, bad); return r; }, () => ok(no())); });
+    if (kind === "wait") return new Promise((ok, bad) => { keep(method, address, body, () => { const r = real.fetch.apply(window, args); r.then(ok, bad); return r; }, () => ok(no())); });
     refuse(kind);
     return Promise.resolve(no());
   };
@@ -72,13 +74,13 @@ function guard() {
     const [method, address] = asked.get(this) || ["POST", location.href], kind = why(method, address, body);
     if (!kind) return real.send.apply(this, arguments);
     if (kind === "wait") {
-      return keep(address, body, () => new Promise((ok) => { this.addEventListener("loadend", () => ok(new Response(null, { status: this.status || 503 }))); real.send.call(this, body); }), () => { this.dispatchEvent(new ProgressEvent("error")); this.dispatchEvent(new ProgressEvent("loadend")); });
+      return keep(method, address, body, () => new Promise((ok) => { this.addEventListener("loadend", () => ok(new Response(null, { status: this.status || 503 }))); real.send.call(this, body); }), () => { this.dispatchEvent(new ProgressEvent("error")); this.dispatchEvent(new ProgressEvent("loadend")); });
     }
     refuse(kind); throw new DOMException("not by voice", "NotAllowedError");
   };
   navigator.sendBeacon = function (url, body) {
     const kind = why("POST", url, body);
-    if (kind === "wait") { keep(url, body, async () => new Response(null, { status: real.beacon.call(navigator, url, body) ? 200 : 503 }), () => {}); return true; }
+    if (kind === "wait") { keep("POST", url, body, async () => new Response(null, { status: real.beacon.call(navigator, url, body) ? 200 : 503 }), () => {}); return true; }
     if (kind) { refuse(kind); return false; }
     return real.beacon.apply(navigator, arguments);
   };

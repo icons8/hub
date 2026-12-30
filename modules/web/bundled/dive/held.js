@@ -28,7 +28,7 @@ const answerOf = async (r) => { const data = await r.clone().json().catch(() => 
 
 // a thing for the plate (hold.js "ask"); more(write) - the same press has one more; drop() - none of it goes
 export function heldOf(deed, write) {
-  const writes = [write], h = { deed, asked: write.path + write.body, what: `press ${deed.about?.name || deed.about?.label || write.path}`, over: () => false,
+  const writes = [write], h = { deed, asked: [deed.about?.name, deed.about?.title, write.asked, write.body].join("\n"), what: `press ${deed.about?.name || deed.about?.label || write.path}`, over: () => false,
     more(w) { writes.push(w); Object.assign(h, lineOf(deed.about, writes)); },
     drop() { deed.off = true; for (const w of writes.splice(0)) w.drop(); },
     async go() {

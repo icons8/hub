@@ -85,10 +85,10 @@ function under(node, words) {
 }
 function choosing(list, option) {
   const got = named(choices(), list);
-  if (!got) {   // a menu is a list to choose from too, and so are the rows under one heading with the same button in each ("Select")
-    const menu = named(closed(), list), all = controls(), said = plain(option), alike = (c) => all.filter((x) => x.names[0] === c.names[0] && x.node.parentElement?.parentElement?.parentElement === c.node.parentElement?.parentElement?.parentElement).length > 1;
+  if (!got) {   // a menu is a list to choose from too, and so are the rows under one heading with a button in each ("Select")
+    const menu = named(closed(), list), all = controls(), said = plain(option);
     if (menu?.c) return steps(named(all.filter((c) => c.item && c.node === menu.c.node), option), (c) => press(c, null, say()));
-    return steps(named(all.filter((c) => plain(c.of || "") === said && under(c.node, list) && alike(c)), option), (c) => press(c, null, say()));
+    return steps(named(all.filter((c) => plain(c.of || "") === said && under(c.node, list) && !c.node.matches(".danger")), option), (c) => press(c, null, say()));
   }
   if (!got.c) return got;
   const said = plain(option), at = [(o) => o === said, (o) => o.startsWith(said), (o) => o.includes(said)].map((fits) => got.c.options.findIndex((o) => fits(plain(o)))).find((i) => i >= 0);

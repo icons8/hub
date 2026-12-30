@@ -54,7 +54,7 @@ function step(id, c, from, more) {
 const LONG_NAME = 40;
 function about(c) {
   const of = c.names && (c.item || inRow(c.node)) ? c.of || belongs(c.node, c.names[0]) : "";
-  return { name: c.title, label: c.names?.[0] || c.title, of: of.length <= LONG_NAME ? of : "", ...c.about };
+  return { name: c.title, label: c.names?.[0] || c.title, of: of.length <= LONG_NAME ? of : "", sure: c.node.id === "confirm-ok" || "sure" in c.node.dataset, ...c.about };   // sure - it is the page's second asking
 }
 
 // The page asks once more before some of its deeds: a window ("Put to sleep?"), or the same button with other words
@@ -110,7 +110,7 @@ export function press(c, want, say) {
       const stands = () => { const now = c.node.isConnected ? c : again(c.id); return !!now && stateOf(now) === was; };
       if (typeof want === "boolean" && !me().same && !me().refused && !me().held && !written()) {
         for (const end = performance.now() + REDRAW; stands() && performance.now() < end;) await nap(50);
-        if (stands()) me().stood = STOOD;
+        if (stands() && !asking().length) me().stood = STOOD;   // (it asks once more: passage)
       }
       if (!me().refused) return;
       // the switch says what is: nothing was changed. The item of a closed menu is shown where it stands

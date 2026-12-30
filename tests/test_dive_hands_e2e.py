@@ -74,7 +74,7 @@ class Hands(D.Dive):
         got = self.does("#/settings/theme", self.VOICE, js("location.hash = '#/settings/modules'"), {"until": "document.querySelectorAll('.voice-list .btn').length > 2", "ms": 15000}, js("document.querySelector('.mod-voice').open = true"), {"sleep": 400},
                         {"eval": "[D.screen.rows().flat(3).join(' ').match(/(Select|Install) \\/ (Beta|Gamma|ChatGPT)/g)]"},
                         js("(phrase('take GPT'), window.n1 = asked.length, line('press Select'))"), {"until": "asked.length > n1", "ms": 4000}, {"eval": "[wrote.length, sees.did]"},
-                        js("line('press Select / ChatGPT')"), {"until": "wrote.length", "ms": 4000}, {"sleep": 600}, {"eval": f"[wrote, {NOTE}]"},
+                        js("line('press Select / ChatGPT')"), {"until": "wrote.length", "ms": 4000}, {"until": f"{NOTE} !== ''", "ms": 4000}, {"eval": f"[wrote, {NOTE}]"},
                         js("(wrote.length = 0, phrase('no, Beta'), line('choose Voice model | Beta'))"), {"until": "wrote.length", "ms": 4000}, {"eval": "[wrote]"})
         self.assertEqual(got[0], [["Select / Beta", "Select / ChatGPT", "Install / Gamma"]])
         self.assertEqual(got[1], [0, ["press Select: several fit it: Select / Beta; Select / ChatGPT. Name one of them"]])
@@ -238,8 +238,9 @@ class Hands(D.Dive):
                          js("(wrote.length = 0, told.length = 0, phrase('reload both'), line('press Reload both'))"), {"until": "told.length > 1", "ms": 6000}, {"eval": "[wrote]"}, *said("undo it", "undo"), {"sleep": 500}, {"eval": f"[wrote.length, {NOTE}]"},
                          # the loop goes on after a refusal: what it writes next is kept back with the first, also when the voice is turned off meanwhile
                          js("(wrote.length = 0, told.length = 0, window.leaves = 9000, phrase('both once more'), line('press Reload both'))"), {"sleep": 300}, js("phrase('no')"), {"until": "told.length > 1", "ms": 3000}, {"sleep": 300}, {"eval": "[wrote.length, told]"},
+                         js("(told.length = 0, phrase('both'), line('press Reload both'))"), {"sleep": 600}, *said("find zz", "type Find a session | zz"), {"until": "document.getElementById('filter').value === 'zz' && !D.runner.busy()", "ms": 5000}, {"sleep": 500}, js("phrase('no')"), {"until": "told.length > 1", "ms": 3000}, {"sleep": 1200}, {"eval": "[wrote.length, told]"},
                          js("(told.length = 0, phrase('both'), line('press Reload both'))"), {"sleep": 700}, js("D.turn(false)"), {"until": "told.length > 1", "ms": 3000}, {"sleep": 300}, {"eval": "[wrote.length, told]"})
-        self.assertEqual(got[6:], [[0, [403, 403]], [0, [403, 403]]])
+        self.assertEqual(got[6:], [[0, [403, 403]]] * 3)
         self.assertEqual(got[0], ["Drop it: tile-painter", "Drop it", 0])
         self.assertEqual(got[1], [0, [[403, {"error": "Stopped"}]], "Stopped|"])
         self.assertEqual(got[2], ["press Drop it / Tile painter was taken back before it was done"])
@@ -267,10 +268,14 @@ class Hands(D.Dive):
 
     def test_one_request_for_two_sessions_is_two_and_a_setting_the_page_asks_about_waits(self):
         # the menus of two rows have one "Remove", and the second took the place of the first
-        put = js("""(document.querySelector('#main').insertAdjacentHTML('afterbegin', '<div class="sp-row"><span>One</span><button>Drop</button></div><div class="sp-row"><span>Gateway</span><button id="gw">Turn off</button></div>'), window.whose = ['maps', 'billing'],
+        put = js("""(document.querySelector('#main').insertAdjacentHTML('afterbegin', '<div class="sp-row"><span>One</span><button>Drop</button></div><div class="sp-row"><span>Gateway</span><button id="gw">Turn off</button></div><label><input type="checkbox" id="gs" checked>Through the gateway</label>'), window.whose = ['maps', 'billing'],
           document.querySelector('.sp-row button').onclick = () => { fetch('/api/session/remove', { method: 'POST', body: JSON.stringify({ session: whose.shift() }) }); },
-          document.getElementById('gw').onclick = (e) => { if (!e.target.dataset.sure) e.target.dataset.sure = '1'; else fetch('/api/settings/set', { method: 'POST', body: '{"key": "gateway.enabled", "value": false}' }); })""")
-        got = self.waits(put, *said("drop both", "press Drop", "press Drop"), {"until": "wrote.length > 1", "ms": 9000}, {"eval": "[wrote]"}, js("(wrote.length = 0, phrase('the gateway off'), line('press Turn off'))"), {"until": "!!document.querySelector('.dive-goes')", "ms": 4000}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 5000}, {"eval": "[wrote[0][0]]"})
+          document.getElementById('gw').onclick = (e) => { if (!e.target.dataset.sure) e.target.dataset.sure = '1'; else fetch('/api/settings/set', { method: 'POST', body: '{"key": "gateway.enabled", "value": false}' }); },
+          document.getElementById('gs').onchange = (e) => { if (!e.target.dataset.sure) { e.target.dataset.sure = '1'; e.target.checked = true; } else fetch('/api/settings/set', { method: 'POST', body: '{"key": "gateway.enabled", "value": false}' }); })""")
+        got = self.waits(put, *said("drop both", "press Drop", "press Drop"), {"until": "wrote.length > 1", "ms": 9000}, {"eval": "[wrote]"}, js("(wrote.length = 0, phrase('the gateway off'), line('press Turn off'))"), {"until": "!!document.querySelector('.dive-goes')", "ms": 4000}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 5000}, {"eval": "[wrote[0][0]]"},
+                         js("(wrote.length = 0, phrase('not through the gateway'), line('switch Through the gateway | off'))"), {"until": "!!document.querySelector('.dive-goes')", "ms": 5000}, {"eval": self.ASK}, js("phrase('no')"), {"sleep": 2000}, {"eval": "[wrote.length]"})
+        self.assertEqual(got.pop(), [0])
+        self.assertEqual(got.pop(), ["Through the gateway", "Through the gateway", 0])
         self.assertEqual(got, [[[["/api/session/remove", {"session": "maps"}], ["/api/session/remove", {"session": "billing"}]]], ["Turn off: Gateway", "Turn off", 0], ["/api/settings/set"]])
 
     def test_a_row_drawn_anew_late_has_unfolded_and_two_of_one_name_are_told_by_the_heading_over_them(self):
