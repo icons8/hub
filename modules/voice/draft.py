@@ -105,7 +105,7 @@ def _joined(words):
     out = ""
     for w in words:
         # (the first word of a pass has no space of its own: the words that stand before it were told apart from it)
-        out += " " + w if out and not (w[0] == " " or re.match(_ALONE, w) or re.match(_ALONE, out[-1])) else w
+        out += " " + w if out and not (w[0] == " " or re.match(_ALONE, w) or re.search(rf"{_ALONE}[^\w\s]*$", out)) else w
     return out.strip()
 
 

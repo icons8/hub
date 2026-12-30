@@ -145,7 +145,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const view = { mode: acting || stands ? (leaves ? "sending" : "acting") : thinking ? "thinking" : told_ ? "answer" : "listening",
       sign: acting ? "stop" : voice ? "wave" : thinking ? "dots" : "wave", act: acting, voice, note: told_ };
     cloud.show(view);
-    for (const p of attached) p.show?.({ ...view, word: "", line: told_?.line || "", more: told_?.more || "", press: told_?.label ? told_.press : null, label: told_?.label, stay: told_?.stay, wait: told_?.wait });
+    for (const p of attached) p.show?.({ ...view, word: "", line: told_?.line || "", more: told_?.more || "", press: told_?.tally ? null : told_?.press, label: told_?.label, stay: told_?.stay, wait: told_?.wait });
   }
   // the news of the parts: one of them is said, and only that one is taken for said (each part marks it so when it is asked)
   function tidings(free) {
@@ -404,7 +404,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   const reason = (code) => { const key = `web.dive.why_${code}`, line = t(key); return line === key ? t("web.dive.why_network") : line; };
   // the phrase as it was said, with the piece before it when that one broke off
-  const cut = (a) => (carry && carry.no === a.no - 1 ? carry : null);
+  const cut = (a) => (carry && carry.no === a.no - 1 && !a.anew_ ? carry : null);
   const saidOf = (a) => (cut(a) ? `${carry.text} ${a.text}` : a.text);
   // the phrases the words of an answer come from: the server compares them with what was said (modules/voice/heard.py)
   const from = (a) => ({ run: a.run, no: [...(cut(a)?.said.no || []), a.no] });
@@ -420,7 +420,9 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
       // itself. Its beginning stands under the plate
       if (a.no <= unsure) { a.kinds = a.kinds.filter((k) => k !== "more"); return; }
       carry = { text: saidOf(a), no: a.no, said: from(a) };
-      return a.no < no ? undefined : awaited(a);   // (what they said next is with the model already: it is the end itself)
+      // what they said next is with the model already: it is the end itself (not an earlier phrase asked anew, nor one that failed)
+      const next = asks.get(a.no + 1);
+      return next && !next.anew_ ? undefined : awaited(a);
     }
     if (x.do === "ok" || x.do === "none") return;
     // a list of remarks is being said: the model tells which phrase is the next of them, and whom the list is handed to
@@ -470,7 +472,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   function askedAnew(a, more, file = "") {
     if (talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // the phrase of the talk is the one asked now, once
-    const { looks, missed, moved, reads, read_, went } = a, next = Object.assign(ask(saidOf(a), a.cards, file), { looks, missed, moved, reads, read_, went }, more);
+    const { looks, missed, moved, reads, read_, went } = a, next = Object.assign(ask(saidOf(a), a.cards, file), { looks, missed, moved, reads, read_, went, anew_: true }, more);
     // what they said after this phrase was not made out: asked anew it is a new phrase, and nothing leaves by it by itself
     if (a.no <= unsure) unsure = next.no;
   }
@@ -765,7 +767,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const all = [...unsent.splice(0), ...hold.clear().filter((h) => h.kind === "pass"),
       ...(unended && carry?.no === unended.no ? [{ text: carry.text, to: reader(onScreen() || hubName()) }] : []),   // a phrase whose end was waited for
       ...[...asks.values()].filter((a) => a.no > closed && !a.done && !a.kinds.length).map((a) => ({ text: saidOf(a), to: reader(onScreen() || hubName()) }))];
-    const by = new Map(), ids = new Map(all.filter((x) => typeof x.id === "string").map((x) => [x.text, x.id]));
+    const by = new Map(), ids = new Map(all.filter((x) => typeof x.id === "string").map((x) => [`${x.to}\n${x.text}`, x.id]));
     for (const x of all) by.set(x.to, [...(by.get(x.to) || []), x.text]);
     const out = [];
     for (const [name, texts] of by) {
@@ -774,7 +776,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
       keepDraft(name);   // (a field that has not been drawn on this page is not kept by itself: a reload would take the words)
       S.drafts[name] = text;
       // the hub may still have them, though it has not said so: sent from the field they go under the same number, one message
-      if (texts.length === 1 && ids.get(text)) tried.set(name, { sig: sendSig({ session: name, text }), client_id: ids.get(text) });
+      const id = texts.length === 1 && ids.get(`${name}\n${text}`);
+      if (id) tried.set(name, { sig: sendSig({ session: name, text }), client_id: id });
       if (boxes.get(name)) { S.dictated[name] = text; boxes.get(name).refresh(); }
     }
     return out;

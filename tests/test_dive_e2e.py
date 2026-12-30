@@ -201,6 +201,12 @@ class Dive(E.PageInChrome):
                          js("line('pass billing', '', 2)"), {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
         self.assertEqual(got, [[2], [[["billing", "Tell billing that the price list is ready", "sent"]]]])
 
+    def test_a_phrase_whose_end_failed_on_its_way_is_not_lost(self):
+        # what they said next did not reach the model: it is no end of anything, and the first piece is waited for as ever
+        got = self.evals(js("phrase('Tell billing that')"), js("(window.unheard = { error: 'no', data: { why: 'failed' } }, phrase('the price list is ready'))"), {"sleep": 300}, js("(window.unheard = null, line('...', '', 1))"),
+                         {"until": "asked.length === 3", "ms": 5000}, {"eval": "[asked.at(-1)[1]]"})
+        self.assertEqual(got, [["Tell billing that"]])
+
     def test_a_plan_that_waited_behind_one_that_failed_ends_too(self):
         # its end was told to nobody: everything the model said after it waited for good, until a "stop"
         got = self.evals(js("window.ends = []"), js("D.run([{ id: 'open', run: () => new Promise((r) => setTimeout(r, 300)), check: () => false }]).then(() => ends.push('first'))"),
@@ -215,6 +221,13 @@ class Dive(E.PageInChrome):
                          js("import('/static/js/drafts.js').then((m) => { window.drafts = m; })"), {"until": "!!window.drafts", "ms": 3000},
                          {"eval": "[JSON.parse(localStorage.getItem('hub.drafts') || '{}').billing?.text || '', drafts.unsent.get('billing')?.client_id === first]"})
         self.assertEqual(got, [["rebuild the south", True]])
+
+    def test_the_same_words_left_for_two_sessions_keep_each_its_own_number(self):
+        got = self.evals(js("window.answers = (b) => ((window.ids_ ||= {})[b.session] = b.client_id, { ok: false, receipt: 'refused', error: 'no' })"),
+                         *said("let maps and billing rebuild the south", "pass maps | rebuild the south", "pass billing | rebuild the south"), {"until": "sent.length === 2", "ms": 6000}, {"sleep": 500}, js("D.turn(false, 'again')"),
+                         js("import('/static/js/drafts.js').then((m) => { window.drafts = m; })"), {"until": "!!window.drafts", "ms": 3000},
+                         {"eval": "['maps', 'billing'].map((n) => drafts.unsent.get(n)?.client_id === ids_[n])"})
+        self.assertEqual(got, [[True, True]])
 
     def test_one_news_is_said_at_a_time_and_only_that_one_is_taken_for_said(self):
         # both parts were asked for theirs, and the one nobody saw was told to the core as shown
