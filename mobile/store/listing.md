@@ -74,9 +74,13 @@ Messaging on Android.
   connection (the IP address, time, bytes, duration; for HTTPS the path without parameters and the User-Agent) and
   keeps it 3 days; not shared; required; purposes: App functionality, Fraud prevention, security and compliance.
   (Play has no data type of its own for an IP address; it is not used for location.)
-- Nothing else: the page, messages, audio, photos and files are end to end encrypted to the person's own hub (Play's
-  rule: such data is not declared); no location, contacts, personal info, financial info, app activity or crash logs.
-- All data encrypted in transit: Yes. Users can request deletion: Yes (remove the hub in the app or delete the app;
+- Nothing else: the page, messages, audio, photos and files are end to end encrypted to the hub paired by the QR code
+  (Play's rule: such data is not declared); a hub opened by address gets them directly from the phone; no location,
+  contacts, personal info, financial info, app activity or crash logs.
+- All data encrypted in transit: Yes, for the data declared above (it travels over TLS). A hub opened by its web
+  address is a page of the person's own server, loaded as a browser would: nothing of it reaches us, and over http it
+  is not encrypted; the app warns about it on the address screen.
+- Users can request deletion: Yes (remove the hub in the app or delete the app;
   the developer e-mail of the listing; the gateway's log goes by itself after 3 days).
 - Permissions declared: camera (QR and photos), microphone (voice messages), notifications, local network (the direct
   way at home).
