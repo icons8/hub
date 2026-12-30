@@ -44,12 +44,18 @@ def _codex(st, sess):
 
 
 def apply(st, ev, kind, data, actions, ctx):
-    """turn.tool, turn.tool_result, session.said: the session's own steps the turn stands on, {id: since}. A helper
-    agent's (parent) are not: the session's step is the helper itself, and one in the background holds no turn. Claude
-    Code goes on only when every step of its answer has ended; Codex may have left the earlier ones running."""
+    if kind in ("turn.tool", "turn.tool_result", "session.said"):
+        _step(st, ev, kind, data)
+    return NEXT
+
+
+def _step(st, ev, kind, data):
+    """The session's own steps the turn stands on, {id: since}. A helper agent's (parent) are not: the session's step is
+    the helper itself, and one in the background holds no turn. Claude Code goes on only when every step of its answer
+    has ended; Codex may have left the earlier ones running."""
     sess, sid = st["sessions"].get(ev.get("entity") or ""), data.get("id")
     if not sess or data.get("parent"):
-        return NEXT
+        return
     steps = sess.pop("steps", None) or {}
     if steps and kind != "turn.tool_result" and _codex(st, sess):
         steps = {}
@@ -59,7 +65,6 @@ def apply(st, ev, kind, data, actions, ctx):
         steps.pop(sid if isinstance(sid, str) else None, None)
     if steps:
         sess["steps"] = steps
-    return NEXT
 
 
 def _back(m, ts, move):
@@ -73,10 +78,11 @@ def _back(m, ts, move):
 
 def reads(st, ev, kind, data, actions, ctx):
     """turn.started names what Claude Code took from its stdin: of what an ended turn left there (stdin_left), too."""
-    sess = st["sessions"].get(ev.get("entity") or "") or {}
-    if sess.get("stdin_left"):
-        read = {data.get("marker"), *(data.get("also") or [])}
-        _left(sess, [i for i in sess["stdin_left"] if not {i, (st["messages"].get(i) or {}).get("in_step")} & read])
+    if kind == "turn.started":
+        sess = st["sessions"].get(ev.get("entity") or "") or {}
+        if sess.get("stdin_left"):
+            read = {data.get("marker"), *(data.get("also") or [])}
+            _left(sess, [i for i in sess["stdin_left"] if not {i, (st["messages"].get(i) or {}).get("in_step")} & read])
     return NEXT
 
 
