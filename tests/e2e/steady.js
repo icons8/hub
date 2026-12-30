@@ -50,6 +50,14 @@
   for (const k of ["createElement", "createElementNS", "createTextNode"]) { const was = Document.prototype[k]; Document.prototype[k] = function (...a) { count(1); return was.apply(this, a); }; }
   const clone = Node.prototype.cloneNode; Node.prototype.cloneNode = function (deep) { const c = clone.call(this, deep); count(1 + (deep && c.querySelectorAll ? c.querySelectorAll("*").length : 0)); return c; };
 
+  // a listener put by hand on a node that parts.js has built: the node outlives the build, the listener does what it did then
+  const listen = Element.prototype.addEventListener;
+  Element.prototype.addEventListener = function (type, fn, o) { if (!/__acts/.test(String(fn))) (this.__raw ||= []).push(type); return listen.call(this, type, fn, o); };
+  const byHand = () => [...document.querySelectorAll("*")].filter((n) => n.__put && n.__raw).map((n) => `${where(n)}: ${name(n)} ${n.__raw}`);
+  // a screen that breaks stands still too: its errors are the walk's
+  const errors = [];
+  addEventListener("error", (e) => { if (e.error) errors.push(String(e.error.stack || e.error).slice(0, 300)); });
+  addEventListener("unhandledrejection", (e) => { errors.push(String(e.reason?.stack || e.reason).slice(0, 300)); });
   // the hub's events, each on the snapshot the page holds
   let S = null, state = null, shift = 0, seq = 1e9;
   const now = Date.now.bind(Date); Date.now = () => now() + shift;
@@ -93,14 +101,18 @@
       if (!n.isConnected) { const k = ids.get(n), c = came.get(k); if (c) { came.set(k, c - 1); out.add("replaced " + label(n)); } }
       else if ([...taken].some((t) => t.isConnected && t.contains(n))) out.add("moved " + label(n));
     }
-    for (const [n, as] of attrs) if (n.isConnected) for (const [k, vs] of as) if (vs.length > 1 && vs[0] === n.getAttribute(k) && vs.some((v) => v !== vs[0])) out.add(`blinked ${label(n)} ${k}`);
+    for (const [n, as] of attrs) if (n.isConnected) for (const [k, vs] of as) if (k !== "title" && vs.length > 1 && vs[0] === n.getAttribute(k) && vs.some((v) => v !== vs[0])) out.add(`blinked ${label(n)} ${k}`);
     return { found: [...out], made: { ...made.files }, n: made.n, things: had.length };
   }
   // what stands on the page after all the events says what a build from nothing says: another look puts every part in anew. PARTS —
   // the places drawn by parts (js/parts.js), one more with each screen that comes over to them
-  const PARTS = ["main > .head"];
+  const PARTS = ["main > .head", "#list", ".dock .status", ".dock .todos", "#setnav .setnav-groups", "main .set-page", "main .upd-list"];
+  // a theme's own marks are not compared: it puts them on when it gets to it
+  const bare = (html) => html.replace(/ (?:data-clean[\w-]*|style|title|aria-description|data-tip[\w-]*)="[^"]*"/g, "").replace(/ class="([^"]*)"/g, (m, c) => ` class="${c.split(/\s+/).filter((x) => x && !/^clean-/.test(x)).sort().join(" ")}"`)
+    .replace(/data-stay="\d+"/g, "").replace(/<use[^>]*>/g, "")
+    .replace(/<([\w-]+)((?: [^\s=>]+(?:="[^"]*")?)+)>/g, (m, tag, at) => `<${tag}${at.match(/ [^\s=>]+(?:="[^"]*")?/g).sort().join("")}>`).replace(/(<span class="elapsed"[^>]*>)[^<]*/g, "$1");
   async function stale() {
-    const read = () => PARTS.map((s) => document.querySelector(s)).filter((n) => n?.__parts).map((n) => n.outerHTML.replace(/ data-clean-title="[^"]*"/g, ""));
+    const read = () => PARTS.map((s) => document.querySelector(s)).filter((n) => n?.__parts).map((n) => bare(n.outerHTML));
     const kept = read();
     dispatchEvent(new Event("hub-theme"));
     await drawn();
@@ -120,6 +132,7 @@
       if (btn()?.getAttribute("aria-expanded") === "true") { btn().click(); await drawn(); }
     }
     r.stale = await stale();
+    r.errors = [...errors.splice(0), ...byHand().map((x) => "a listener by hand: " + x)];
     return r;
   }
 

@@ -2,8 +2,11 @@
 import { t } from "./i18n.js";
 import { drop, nextTask, withRows } from "./ahead.js";
 import { unseen } from "./unseen.js";
+import { seenThrough } from "./reads.js";
+let snap = null;
 export const S = {
-  snap: null,          // core snapshot from /api/stream
+  get snap() { return seenThrough(snap); },   // core snapshot from /api/stream; a build is seen reading it (reads.js)
+  set snap(v) { snap = v; },
   checkFailed: "",  // the last hub check failed (setup.js): the key of its note on ☰, its card in "About the hub"
   unread: [],          // plugins: (session, snapshot) → "unread" instead of the core (hub.addUnread)
   selected: null,      // session name from the address #/s/<name>
@@ -20,6 +23,7 @@ export const S = {
   brief: {},            // what else is visible in "Brief" — checkboxes on the "View" tab
   shortPaths: false,    // file paths show only the name with extension, the full path is the link and the title
   feedAtEnd: false,     // a session with unread opens at the end of the feed, not at the "New" line
+  acts: 0,              // redraws asked for by the page itself (an action, an answer that came), not by the hub's snapshot (parts.js live)
   anew: 1,              // more than 0: the next feed is built whole, not only its changed turns (keptturns.js)
   msgs: {},             // delivery records that came with feed rows (/api/timeline, /api/history): msgOf
 };
@@ -209,6 +213,7 @@ export function onRender(fn, pane, parts) { renderer = fn; paneRenderer = pane |
 export function render() {
   if (!S.snap) return;
   S.anew++;
+  S.acts++;
   dropFeedSelection();
   notSoon();
   noParts();
@@ -296,7 +301,7 @@ document.addEventListener("pointerdown", () => { pressedAt = Date.now(); }, true
 document.addEventListener("pointerup", released, true);
 document.addEventListener("pointercancel", released, true);
 addEventListener("blur", released);
-export function renderLive() { S.anew++; drawLive(); }
+export function renderLive() { S.anew++; S.acts++; drawLive(); }
 function drawLive() { unheld(() => { noParts(); renderer(); }); }
 function unheld(draw) {
   if (!S.snap || unseen(renderSoon)) return;

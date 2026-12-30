@@ -4,13 +4,15 @@ plugin's nodes are left to their owners. The header of a chat is drawn by it (st
 import json
 import os
 import unittest
+from unittest import mock
 
 import tests  # noqa: F401 — hide the machine's settings
 from tests.fakes.steadyhub import MOUSE, WATCH
 from tests.test_web_e2e import PageInChrome
 
 JS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "modules", "web", "static", "js")
-DRAWN = ("chathead.js",)   # the files whose nodes are built for parts.js
+DRAWN = ("updates.js", "modules.js", "pluginlink.js", "settingrow.js", "keepopen.js", "codex.js", "engines.js", "limits.js", "accounts.js", "setrows.js",
+         "chathead.js")   # the files whose nodes are built for parts.js
 
 # a place of its own over the page, with buttons of 40 px one under another; row(key, text, attrs) is a part of one button; __ran — what was pressed
 SCRATCH = """
@@ -83,7 +85,7 @@ class Parts(PageInChrome):
                            ("inside", {"eval": "(draw(row('a', 'A', {title: 'new tip'}), row('b', 'B2')), [at(2) === b, b.dataset.cleanX, b.firstChild.dataset.cleanX ?? null, b.textContent])"}),
                            ("rewritten", {"eval": "(b.firstChild.innerHTML = '<b>theirs</b>', b.firstChild.dataset.cleanX = '2', draw(row('a', 'A', {title: 'new tip'}), row('b', 'B3')), "
                                                   "[at(2) === b, b.textContent, b.firstChild.children.length, b.firstChild.dataset.cleanX ?? null, took.length])"}))
-        self.assertEqual(got["other"], [None, "new tip", True, "1", "clean-y"])
+        self.assertEqual(got["other"], ["1", "new tip", True, "1", "clean-y"])   # only the tooltip changed: the mark is not of it
         self.assertEqual(got["inside"], [True, "1", None, "B2 tail"])       # the words of the inner element changed, not of the button
         self.assertEqual(got["rewritten"], [True, "B3 tail", 0, None, 0])
 
@@ -98,13 +100,117 @@ class Parts(PageInChrome):
         self.assertEqual(got["look"], [True, False, "B tail"])
         self.assertIn("one key: a", got["two"])
 
+    def test_a_control_says_what_the_build_says_except_the_field_being_typed_in(self):
+        # a tick the hub refused, a list picked and not taken, a button turned off by its action: the next build puts them right though
+        # its markup is the one of the build before; a text being typed stays until the cursor leaves it
+        form = ("window.form = (v) => P.live('form', () => { const f = document.createElement('div'), add = (tag, more) => { const n = Object.assign(document.createElement(tag), more); f.append(n); return P.on(n, 'change', tag + (more.type || ''), () => {}); };"
+                " add('input', {type: 'checkbox', checked: v.tick}); add('input', {type: 'text', value: v.text}); add('button', {disabled: v.off, textContent: 'go'});"
+                " const s = add('select', {}); for (const x of ['a', 'b']) s.append(new Option(x, x)); s.value = v.pick;"
+                " const d = P.keptOpen(document.createElement('details')); d.open = v.open; P.on(d, 'toggle', 'd', () => {}); f.append(d); const e = document.createElement('details'); P.on(e, 'toggle', 'e', () => {}); f.append(e); return f; }, [{}]);"
+                "window.now = () => { const [c, t] = host.querySelectorAll('input'), [d, e] = host.querySelectorAll('details'); return [c.checked, t.value, host.querySelector('button').disabled, host.querySelector('select').value, d.open, e.open]; };"
+                "window.was = {tick: false, text: 'one', off: false, pick: 'a', open: true}; draw(form(was)); 1")
+        person = ("(() => { const [c, t] = host.querySelectorAll('input'), [d, e] = host.querySelectorAll('details'); c.checked = true; t.value = 'mine'; host.querySelector('button').disabled = true;"
+                  " host.querySelector('select').value = 'b'; d.open = false; e.open = true; return 1; })()")
+        got = self.scratch({"eval": form}, {"eval": person}, ("changed", {"eval": "now()"}), ("same", {"eval": "(draw(form(was)), now())"}),
+                           {"eval": person}, {"eval": "host.querySelectorAll('input')[1].focus(), 1"},
+                           ("typing", {"eval": "(draw(form({...was, text: 'two'})), now())"}), {"eval": "document.activeElement.blur(), 1"},
+                           ("left", {"eval": "(draw(form({...was, text: 'two'})), now())"}))
+        self.assertEqual(got["changed"], [True, "mine", True, "b", False, True])
+        self.assertEqual(got["same"], [False, "one", False, "a", True, True])   # the last block is nobody's to remember: as the person left it
+        self.assertEqual(got["typing"], [False, "mine", False, "a", True, True])
+        self.assertEqual(got["left"], [False, "two", False, "a", True, True])
+
+    def test_a_switch_keeps_the_press_while_it_is_being_saved_and_goes_back_when_refused(self):
+        setup = ("window.sw = (on) => P.live('sw', () => P.on(Object.assign(document.createElement('input'), {type: 'checkbox', checked: on}), 'change', 'sw', (n) => {"
+                 " n.disabled = true; return new Promise((r) => { window.end = r; }); }), [{}]); draw(sw(false)); window.see = () => [at(0).checked, at(0).disabled]; 1")
+        again = "(draw(sw(%s)), see())"
+        got = self.scratch({"eval": setup}, {"eval": "at(0).click(), 1"}, ("saving", {"eval": again % "false"}), {"eval": "end(true), 1"}, {"sleep": 50},
+                           ("late", {"eval": again % "false"}), ("came", {"eval": again % "true"}), ("elsewhere", {"eval": again % "false"}),
+                           {"eval": "at(0).click(), 1"}, {"eval": again % "false"}, {"eval": "end(false), 1"}, {"sleep": 50}, ("refused", {"eval": again % "false"}))
+        self.assertEqual(got["saving"], [True, True])        # the hub has not answered: a build between leaves it as pressed
+        self.assertEqual(got["late"], [True, False])         # taken, the snapshot with it is on its way
+        self.assertEqual(got["came"], [True, False])
+        self.assertEqual(got["elsewhere"], [False, False])   # turned off from another device
+        self.assertEqual(got["refused"], [False, False])
+
+    def test_a_draw_inside_the_action_keeps_the_press_and_locks_the_control(self):
+        # the action draws the page itself before its request has gone (the note turns to "…"): the build has the old tick and the lock
+        setup = ("window.lock = false; window.sw = () => P.live('sw', () => P.on(Object.assign(document.createElement('input'), {type: 'checkbox', checked: false, disabled: lock}), 'change', 'sw', async (n) => {"
+                 " lock = true; draw(sw()); window.in = [n.checked, n.disabled]; await new Promise((r) => { window.end = r; }); lock = false; draw(sw()); }), [{}]);"
+                 # one that decides at once: what it draws holds
+                 " window.no = (v) => P.live('no', () => P.on(Object.assign(document.createElement('input'), {type: 'checkbox', checked: v}), 'change', 'no', () => { draw(sw(), no(false)); }), [{}]);"
+                 " draw(sw(), no(false)); 1")
+        got = self.scratch({"eval": setup}, {"eval": "at(0).click(), 1"}, ("inside", {"eval": "[...window.in, at(0).checked, at(0).disabled]"}),
+                           {"eval": "end(), 1"}, {"sleep": 50}, ("done", {"eval": "[at(0).checked, at(0).disabled]"}),
+                           {"eval": "draw(sw(), no(false)), 1"}, ("at once", {"eval": "(at(1).click(), at(1).checked)"}))
+        self.assertEqual(got["inside"], [True, True, True, True])
+        self.assertEqual(got["done"], [True, False])
+        self.assertEqual(got["at once"], False)
+
+    def test_blocks_opened_at_once_stay_open_when_the_first_one_draws_the_page(self):
+        # "toggle" comes a task after the press: the first block's draws the page while the second one's is still on its way
+        block = ("window.open_ = {}; window.two = () => P.live('two', () => ['a', 'b'].map((k) => { const d = document.createElement('details'); d.open = !!open_[k];"
+                 " return P.on(P.keptOpen(P.named(d, k)), 'toggle', k, (n) => { open_[k] = n.open; draw(two()); }); }), [{}]); draw(two()); 1")
+        see = "[at(0).open, at(1).open, open_.a, open_.b]"
+        got = self.scratch({"eval": block}, {"sleep": 50}, {"eval": "at(0).open = at(1).open = true, 1"}, {"sleep": 100}, ("both", {"eval": see}),
+                           {"eval": "open_ = {}, draw(two()), 1"}, {"sleep": 100}, ("folded", {"eval": see}))
+        self.assertEqual(got["both"], [True, True, True, True])
+        self.assertEqual(got["folded"][:2], [False, False])   # the builder's word still closes them
+
+    def test_a_themes_own_button_in_a_row_does_not_stop_the_controls_from_following_the_hub(self):
+        got = self.scratch({"eval": "window.r = (on) => P.live('r', () => { const l = document.createElement('label'), c = Object.assign(document.createElement('input'), {type: 'checkbox', checked: on}); l.append(c); P.on(c, 'change', 'c', () => {}); return l; }, [{}]);"
+                                    " draw(r(false)); at(0).prepend(Object.assign(document.createElement('button'), {__stays: true, textContent: 'mine'})); 1"},
+                           ("on", {"eval": "(draw(r(true)), [at(0).querySelector('input').checked, at(0).firstChild.textContent])"}))
+        self.assertEqual(got["on"], [True, "mine"])
+
+    def test_the_manual_window_waits_for_its_count_and_goes_when_the_hub_has_another_value(self):
+        setup = ("window.R = {key: 'codex.context_window', kind: 'enum', choices: ['auto', 'max', 'manual'], label: 'Window', value: 'auto', min: 50000};"
+                 " window.fetch = () => new Promise((r) => { window.end = (error) => r(new Response(JSON.stringify(error ? {error} : {ok: true}), {status: error ? 400 : 200, headers: {'Content-Type': 'application/json'}})); });"
+                 " import('/static/js/settingrow.js').then((m) => { window.dr = () => draw(P.live('w', () => m.settingRow(R), [{}])); dr(); window.ready = 1; }); 1")
+        see = "(dr(), [host.querySelector('select').value, host.querySelector('input').hidden])"
+        pick = "(() => { const s = host.querySelector('select'); s.value = '%s'; s.dispatchEvent(new Event('change')); return 1; })()"
+        count = "(() => { const c = host.querySelector('input'); c.focus(); c.value = '%s'; c.blur(); c.dispatchEvent(new Event('change')); return 1; })()"
+        got = self.scratch({"eval": setup}, {"until": "window.ready === 1", "ms": 8000}, {"eval": pick % "manual"}, ("chosen", {"eval": see}),
+                           {"eval": count % "1000"}, ("saving", {"eval": see}), {"eval": "end('too small'), 1"}, {"sleep": 100}, ("refused", {"eval": see}),
+                           {"eval": count % "90000"}, {"eval": "end(), 1"}, {"sleep": 100}, ("taken", {"eval": see}),
+                           {"eval": "R = {...R, value: 90000}, 1"}, ("came", {"eval": see}), {"eval": "R = {...R, value: 'max'}, 1"}, {"sleep": 50}, ("elsewhere", {"eval": see}),
+                           {"eval": pick % "manual"}, ("again", {"eval": see}), {"eval": "host.replaceChildren(), 1"}, ("left", {"eval": see}))
+        for k in ("chosen", "saving", "refused", "taken", "came", "again"):
+            self.assertEqual(got[k], ["manual", False], k)
+        for k in ("elsewhere", "left"):
+            self.assertEqual(got[k], ["max", True], k)
+
     def test_an_action_in_a_part_goes_through_on(self):
         # a listener put on a node by hand stays with the build it was made in: the standing node would do what it did before
         for name in DRAWN:
             with open(os.path.join(JS, name), encoding="utf-8") as f:
                 code = f.read()
-            self.assertNotIn("addEventListener(", code, name)
+            self.assertNotRegex(code, r"\b(?!window\b|document\b)\w+\.addEventListener\(", name)
             self.assertNotRegex(code, r"\.on(click|keydown|input|change)\s*=", name)
+
+
+class PluginSwitch(PageInChrome):
+    def test_a_second_press_before_the_snapshot_takes_the_first_one_back(self):
+        path, cfg = os.path.join(self.state, "plug-owl"), os.path.join(self.state, "hub.json")
+        os.makedirs(path)
+        with open(os.path.join(path, "hub-plugin.json"), "w") as f:
+            json.dump({"name": "owl", "description": "Owl", "web": "main.js", "hub": "^1.3"}, f)
+        with open(os.path.join(path, "main.js"), "w") as f:
+            f.write("export default function register(hub) {}\n")
+        with open(cfg, "w") as f:
+            json.dump({"extensions": {"owl": {"path": path, "web": "main.js", "source": "acme/owl", "hub": "^1.3", "disabled": True}}}, f)
+        self.enterContext(mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}))
+        self.ev("session.requested", "maps", session_id="s-m", cwd="/w")
+        # the core takes each request, the snapshot with the new state does not come
+        init = ("window.__sent = []; const f = window.fetch; window.fetch = (u, o) => (String(u).includes('/api/plugins/toggle')"
+                " ? (__sent.push(JSON.parse(o.body)), Promise.resolve(new Response('{\"ok\": true}', {headers: {'Content-Type': 'application/json'}}))) : f(u, o));")
+        sw = "[...document.querySelectorAll('.plugin-fold, .plugin-row, details, article')].filter((r) => r.querySelector('h4, .sp-lb')?.textContent === 'owl').map((r) => r.querySelector('input.switch')).find(Boolean)"
+        got = self.named({"go": f"http://127.0.0.1:{self.port}/#/settings/plugins", "init": init}, {"until": f"!!{sw}", "ms": 15000},
+                         {"eval": f"{sw}.click(), 1"}, {"sleep": 400}, ("on", {"eval": f"[{sw}.checked, {sw}.disabled]"}),
+                         {"eval": f"{sw}.click(), 1"}, {"sleep": 400}, ("off", {"eval": f"[{sw}.checked, {sw}.disabled]"}), ("sent", {"eval": "__sent"}))
+        self.assertEqual(got["on"]["eval"], [True, False])
+        self.assertEqual(got["off"]["eval"], [False, False])
+        self.assertEqual(got["sent"]["eval"], [{"name": "owl", "enabled": True}, {"name": "owl", "enabled": False}])
 
 
 class Header(PageInChrome):
@@ -130,7 +236,7 @@ class Header(PageInChrome):
         self.picking_board(parallel=3)
         self.ev("schedule.set", "maps-1", session="maps", every="1h", prompt="Walk the pier", channel="cli", owner=True)
         self.settle()
-        change = ("(() => { const S = __S; S.snap = {...S.snap, sessions: S.snap.sessions.map((s) => s.name === 'maps' ? {...s, %s} : s)}; __P.builtParts(); __m.render(); return __P.builtParts(); })()")
+        change = ("(() => { const S = __S; S.snap = {...S.snap, sessions: S.snap.sessions.map((s) => s.name === 'maps' ? {...s, %s} : s)}; __P.builtParts(); __m.render(); return __P.builtParts().filter((k) => !/^(row|f):|^limits$/.test(k)); })()")   # the header's; an action draws the list whole
         got = self.named({"go": f"http://127.0.0.1:{self.port}/#/s/maps"}, {"until": "!!document.querySelector('.head .chip.sched')", "ms": 15000},
                          {"eval": "Promise.all([import('/static/js/state.js'), import('/static/js/parts.js')]).then(([m, P]) => { window.__m = m; window.__S = m.S; window.__P = P; }), 1"},
                          {"until": "!!window.__P"}, ("nothing", {"eval": change % "gist: 'more'"}), ("state", {"eval": change % "state: 'busy', status: 'working'"}),
@@ -138,6 +244,32 @@ class Header(PageInChrome):
         self.assertEqual(got["nothing"]["eval"], [])
         self.assertEqual(sorted(got["state"]["eval"]), ["meta", "pill", "stop-turn"])   # meta: a session at work is not asked what it waits for
         self.assertEqual(got["folder"]["eval"], ["meta"])
+
+    def test_a_snapshot_builds_the_rows_of_the_sessions_it_changed_and_no_other(self):
+        for name in ("maps", "docs", "tiles"):
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", channel="cli", owner=True)
+            self.ev("session.started", name, session_id=f"s-{name}")
+        for name in ("tiles-x", "tiles-y"):
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", executor=True, raised_by="tiles")
+            self.ev("session.started", name, session_id=f"s-{name}")
+        self.settle()
+        rows = "__P.builtParts().filter((k) => /^(row|f):/.test(k)).sort()"
+        change = ("(async () => { const S = __S, now = S.snap.sessions; S.snap = {...S.snap, sessions: now.map((s) => %s)}; __P.builtParts(); __m.renderSoon(); await __steady.drawn(); window.__built = " + rows + "; })(), window.__built = null, 1")
+        built = {"until": "window.__built", "ms": 5000}
+        got = self.named({"go": f"http://127.0.0.1:{self.port}/#/s/maps"}, {"until": "document.querySelectorAll('#list li[data-s]').length === 3", "ms": 15000},
+                         {"eval": WATCH + "; Promise.all([import('/static/js/state.js'), import('/static/js/parts.js'), __steady.ready]).then(([m, P]) => { window.__m = m; window.__S = m.S; window.__P = P; }); 1"},
+                         {"until": "!!window.__P"}, {"eval": "document.querySelector('#list .fork-toggle').click(), 1"}, {"until": "document.querySelectorAll('#list li[data-f]').length === 2"},
+                         {"eval": change % "s"}, ("first", built), {"eval": change % "s"}, ("same", built),
+                         {"eval": change % "s.name === 'docs' ? {...s, label: 'busy with it'} : s"}, ("one", built),
+                         {"eval": change % "s.name === 'tiles-x' ? {...s, unread: true} : s"}, ("executor", built),
+                         ("said", {"eval": "document.querySelector('#list li[data-s=docs] .lb').textContent"}),
+                         {"eval": "(() => { const S = __S; const d = S.snap.sessions.find((s) => s.name === 'docs'); d.unread = true; return 1; })()"},   # what the page changes in a record itself
+                         {"eval": change % "s"}, ("own", built))
+        self.assertEqual(got["same"]["until"], [])
+        self.assertEqual(got["one"]["until"], ["row:docs"])
+        self.assertEqual(got["said"]["eval"], "busy with it")
+        self.assertEqual(got["executor"]["until"], ["f:tiles-x", "row:tiles"])   # its own row and the counter of whoever raised it
+        self.assertEqual(got["own"]["until"], ["row:docs"])
 
     def test_asking_a_silent_board_again_after_an_error_says_the_buttons_own_words(self):
         self.picking_board()
