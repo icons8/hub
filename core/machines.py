@@ -510,3 +510,9 @@ def decide(machine, current, event_type, check=None, name=None):
             return opt[0], list(opt[1]), None
         reason = why
     return None, None, reason
+
+
+def takes_recap(sess):
+    """A session /recap can be typed to: it has a process (a turn's result also comes after the session was let go to
+    sleep, or itself lets it go) and is not the operator."""
+    return bool(sess) and sess["state"] in LIVE and sess.get("kind") != "operator"

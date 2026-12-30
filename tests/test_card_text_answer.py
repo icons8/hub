@@ -11,7 +11,10 @@ fake Bot API → spool → journal → the real core reduction. Event shapes are
   "answered" / "question withdrawn" note in the card itself (or a result line, if the edit failed)."""
 import tests  # noqa: F401 — keep the machine's settings out
 import html
+import os
 import re
+import subprocess
+import sys
 import unittest
 
 from core import owner
@@ -192,6 +195,43 @@ class CardTextAnswer(Flow):
             st, _, why = reducer.reduce(st, e)
         self.assertIn("q999", why or "")
         self.assertEqual(len(self.asks()), 1)
+
+    def test_about_with_for_and_card_answers_the_card_with_the_whole_text(self):
+        # 29.12: `hub send w --about dN --for mN -` delivered the line "--for mN -" instead of the text on stdin
+        self.ask("r1", PUBLISH)
+        (card,) = self.asks()
+        mid, _ = self.owner_says("yes, and add the note")
+        did = f"d{self.j.append('delegation.created', None, {'session': 'w', 'for': mid, 'context': 'x', 'channel': 'session', 'owner': False, 'sender': 'hub'})['seq']}"
+        words = "Owner: «yes, and add the note»\n  to the release"
+        hub = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "hub")
+        env = {**os.environ, "HUB_STATE_DIR": self.state, "HUB_CLI_WAIT": "0", "HUB_SESSION": "hub", "PYTHONUTF8": "1"}
+        r = subprocess.run([sys.executable, hub, "send", "w", "--about", did, "--for", mid, "--card", card, "-"], env=env,
+                           input=words, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.ingest()
+        (msg,) = [m for m in self.core()[0]["messages"].values() if "to the release" in m["text"]]
+        self.assertIn(words, msg["text"])
+        self.assertEqual((msg["about"], msg["answers_question"], msg["re"]), (did, card, mid))
+        self.assertEqual(self.asks(), [])
+
+    def test_the_answer_to_a_card_stays_with_its_session_when_the_task_is_an_executors(self):
+        """An addition sent through the parent follows the task to its executor; the owner's answer to the parent's own
+        card went along, and the card stayed open."""
+        self.ask("r1", PUBLISH)
+        (card,) = self.asks()
+        mid, _ = self.owner_says("yes, publish it")
+        self.j.append("session.requested", "w-1", {"cwd": "/w", "session_id": "w-1", "executor": True, "raised_by": "w",
+                                                   "channel": "web", "owner": True})
+        self.j.append("session.started", "w-1", {})
+        did = self.j.append("delegation.created", None, {"session": "w-1", "for_session": "w", "context": "x",
+                                                         "channel": "session", "owner": False, "sender": "w"})["seq"]
+        said = {"to": "w", "about": f"d{did}", "for": mid, "channel": "session", "sender": "hub", "owner": False}
+        plain = self.j.append("message.received", None, {**said, "text": "an addition"})["seq"]
+        named = self.j.append("message.received", None, {**said, "text": "Owner: «yes, publish it»", "card": card})["seq"]
+        msgs = self.core()[0]["messages"]
+        self.assertEqual(msgs[f"m{plain}"]["session"], "w-1")
+        self.assertEqual((msgs[f"m{named}"]["session"], msgs[f"m{named}"].get("answers_question")), ("w", card))
+        self.assertEqual(self.asks(), [])
 
     def test_words_relayed_without_card_do_not_close_the_only_open_card(self):
         # 10.10: hub task new / hub send --for mN without --card is a new request, not an answer; the only open card
