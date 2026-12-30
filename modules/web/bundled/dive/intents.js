@@ -59,7 +59,7 @@ function named(all, words, ways = [...WHOLE, ...PART]) {
   return null;
 }
 const steps = (got, make) => (got?.c ? { steps: [make(got.c)] } : got);
-const say = () => t("web.dive.press_only");
+const say = () => t("web.dive.stopped");   // what the page is told of a write that was kept back
 // a button by its words, as the screen in words gave them; want - the state a switch is wanted in
 export function pressing(words, want = null) {
   const all = controls().filter((c) => want === null || stateOf(c) !== null), own = theirs();

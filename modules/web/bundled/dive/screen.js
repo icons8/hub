@@ -7,7 +7,7 @@
 // middle or an address without its beginning is known to the mask no more.
 import { t } from "/static/js/i18n.js";
 import { S, sessionName } from "/static/js/state.js";
-import { aside, askedBy, choices, closed, controls, fields, folds, inView, over, secrets, stateOf, theirs, valueOf } from "./controls.js";
+import { aside, askedBy, choices, closed, controls, fields, folds, inView, outside, over, secrets, stateOf, valueOf } from "./controls.js";
 import { places } from "./intents.js";
 import { menus } from "/static/js/menu.js";
 import { headings } from "./travel.js";
@@ -75,14 +75,14 @@ function gathered(list) {
 }
 // a closed menu: its items; the lists of its items (the levels of a model) once, after the name of the item
 function menuSaid({ key, title: name }) {
-  const items = (menus.get(key) || []).filter((it) => it.label && it.onClick && !it.disabled && !it.danger && !askedBy({ item: it, names: [it.label] })), subs = new Set(items.flatMap((it) => (it.sub?.items || []).map((x) => x.label).filter(Boolean)));
+  const items = (menus.get(key) || []).filter((it) => it.label && it.onClick && !it.disabled && !askedBy({ item: it, names: [it.label] })), subs = new Set(items.flatMap((it) => (it.sub?.items || []).map((x) => x.label).filter(Boolean)));
   return items.length ? `${name}: ${items.map((it) => it.label + (it.checked === undefined ? "" : it.checked ? " (on)" : " (off)")).join(", ")}${subs.size ? `; after such a name may stand one of: ${[...subs].join(", ")}` : ""}` : "";
 }
 // the fields with what stands in them: each value a part of its own, whole - it is cut after the mask of keys
 const WRITTEN = 80;
 function written() {
   const all = fields().sort((a, b) => inView(b.node) - inView(a.node)).slice(0, 40), rows = [];
-  for (let i = 0; i < all.length; i += 12) rows.push(["Fields to write in: ", ...all.slice(i, i + 12).flatMap((c) => [raw(c.title, 80), " = \u00ab", raw(valueOf(c.node), WRITTEN), "\u00bb, "])]);
+  for (let i = 0; i < all.length; i += 12) rows.push(["Fields to write in: ", ...all.slice(i, i + 12).flatMap((c) => [raw(c.title, 80), " = \u00ab", raw(secrets() ? "" : valueOf(c.node), WRITTEN), "\u00bb, "])]);
   return rows;
 }
 // what there is to press, by its kind: everything, what is seen now before what is further down. A line for each kind, in
@@ -90,11 +90,11 @@ function written() {
 function captions() {
   const all = controls().filter((c) => !c.item && !c.node.closest(".md, .ask-card") && (!c.loose || inView(c.node))), inList = (c) => !!c.node.closest("#list");
   const seenFirst = (list) => [...list.filter((c) => inView(c.node)), ...list.filter((c) => !inView(c.node))];
-  const rows = [["Buttons: ", gathered(seenFirst(all.filter((c) => !inList(c) && !folds(c) && !aside(c))))],
+  const rows = [["Buttons: ", gathered(seenFirst(all.filter((c) => !inList(c) && !folds(c) && !aside(c) && !outside(c))))],
     ["What folds and unfolds: ", gathered(seenFirst(all.filter((c) => !inList(c) && folds(c))))],
     ["Lists to choose from: ", seenFirst(choices()).map((c) => `${c.title} = ${c.node.selectedOptions[0]?.textContent.trim() || ""}${c.options.length > OPTIONS ? " (a long list)" : ` [${c.options.join(" | ")}]`}`)],
     ["Menus, their items are pressed as buttons. ", [...closed().map(menuSaid), `\u2630: ${all.filter(aside).map((c) => c.title).join(", ")}`].filter((x) => x && !x.endsWith(": "))],
-    ["Only by the person's own press; press such a one and the page shows it to them: ", gathered(theirs().filter((c) => !c.item && !c.node.closest(".ask-card, form.composer")))],
+    ["They open another site, which only the person's own press does; press such a one and the page shows it to them: ", gathered(all.filter((c) => !inList(c) && outside(c)))],
     ["In the list of sessions: ", gathered(seenFirst(all.filter(inList)))]].filter(([, list]) => list.length);
   let left = CAPTIONS;
   const out = [];
@@ -112,7 +112,8 @@ function captions() {
 }
 const MENUS = () => `A session's row has a menu (${[t("web.groups.move_to"), t("web.groups.icon_item")].join(", ")}), a group's head too (${[t("web.groups.rename"), t("web.groups.ungroup")].join(", ")})`;
 function screen(gathers) {
-  if (secrets()) return [["SCREEN"], ["On the screen: the secrets. It is not read."], ["Places to open: ", raw(places().map(([id, name_]) => `${id} (${name_})`).join(", "), 1500)]];
+  // the names of the secrets and the buttons, no text of the page and nothing that stands in a field
+  if (secrets()) return [["SCREEN"], ["On the screen: the secrets. Their values are not read to you, and a value, a password or a PIN is typed only by hand: everything else here can be pressed."], ...written(), ...captions(), ["Places to open: ", raw(places().map(([id, name_]) => `${id} (${name_})`).join(", "), 1500)]];
   const window_ = over(), name = shown(), heads = name && !window_ ? [] : headings();
   return [["SCREEN"], gathers && ["REMARKS are being gathered by voice: what they say now is the next remark, until they hand the list to a session"],
     window_ && ["A window over the page: ", title(window_), ". ", words(window_, 500)],

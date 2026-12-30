@@ -47,7 +47,7 @@ class Rights(unittest.TestCase):
             self.assertEqual([(p, got) for p, got in zip(some, self.weigh(*[[f"/api/{p}", {}] for p in some])) if got != want], [])
 
     def test_any_setting_and_any_switch_is_changed_at_once(self):
-        # the owner, 2026-12-30: any setting can be pressed by voice. Those that open the hub or spend too: the same control takes them back
+        # those that open the hub or spend too: the same control takes them back
         self.assertEqual({*self.weigh(*[["/api/settings/set", {"key": k, "value": True}] for k in sorted(settings.KEYS)])}, {""})
         self.assertEqual({*self.weigh(*[["/api/modules/toggle", {"id": i, "enabled": on}] for i in sorted(modinfo.TOGGLES) for on in (True, False)])}, {""})
 

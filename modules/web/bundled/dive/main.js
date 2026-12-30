@@ -22,9 +22,10 @@ import { attachErrands } from "./errands.js";
 import { attachWatch } from "./follow.js";
 import { WAIT, createHold, waiting } from "./hold.js";
 import { tabSends } from "./waitview.js";
-import { GUARD, release as unguard } from "./guard.js";
+import { GUARD, keptBy, release as unguard, waits as writes } from "./guard.js";
+import { heldOf } from "./held.js";
 import { parse, told } from "./decide.js";
-import { own as pressed } from "./deeds.js";
+import { asked as asking_, own as pressed, passage } from "./deeds.js";
 import { doing, hubName, opening, reader, session } from "./intents.js";
 import { again, createPhrases, holds, madeOf, plain } from "./phrases.js";
 import { asked } from "./asks.js";
@@ -42,6 +43,7 @@ const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"])
 const LOOK = 120;            // ms the light stands on the target before the step, so that the eye finds it: the pointer lands over what is done already
 const POINT = 6000;          // ms the light stands on what is the person's own press
 const LATER = 2500;          // ms a control may take to come after what the same answer has opened
+const PASSES = 30_000;       // ms the page may take to ask its "are you sure" after a press: it reads the rights of a plugin first
 const LOOKS = 3;             // times a phrase is given to the model anew with the screen as its lines have made it
 const SILENT = 37_000;       // ms the text of a sound is waited for when the ears do not say how long they take (they tell of every sound, in time of their own)
 const ANSWER = 32_000;       // ms the model may be silent about a phrase (the server ends a stuck one sooner)
@@ -76,7 +78,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // what is about to leave the page stands on the plate first, and waits while the person goes on speaking: their next words may
   // add to it or take it back (hold.js). no - the phrase it comes from, a - the answer to it, name, text - for whom and what:
   // { kind: "pass", to, said, gist, errand } — words for a session; { kind: "answer", card, step } — an answer to a card;
-  // { kind: "send", d } — what stands in the field; { kind: "ask", go, over, label } — something asked of the core (asks.js); moved - they have asked for another place since: the window stays there
+  // { kind: "send", d } — what stands in the field; { kind: "ask", go, over, label } — something asked of the core (asks.js), or what a
+  // press was about to write (held.js: drop - the page is told that it did not go); moved - they have asked for another place since: the window stays there
   const hold = createHold({ go: depart, changed: () => { draw(); if (!hold.busy()) for (const p of attached) p.settled?.(); bye(); }, wait, grace: swap, over: (h) => (h.kind === "answer" ? !h.step.open() : h.kind === "ask" ? h.over() : h.kind === "send" && !sender()?.mine(h.d)), dropped: gone,
     // the time to read it runs while nobody speaks, nothing they said since is with the model, and nothing else is being done
     ready: (h) => !speaking() && !unended && !runner.busy() && !h.opening && !pending(h.no), heard: () => mic.until?.() ?? performance.now() });
@@ -93,6 +96,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   const free = (n, a) => { const w = fate.get(n); return !w || w.by === a.no; };
   const worded = new Map();    // phrase → its text, of the phrases of the talk
   let offSoon = 0;             // they asked to be turned off, and something of theirs is still to leave: the phrase they asked it by
+  let doer = null;             // the answer whose line is being done on the page: what its press writes is told of with it
   let lastAsk = null;          // what was asked of the core last (asks.js): { what, at }
   let silent = 0, sending = 0, stoppedAt = 0, doneAt = 0, draft = null;
   const named = (name) => NAME + name + NAME;
@@ -442,14 +446,43 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // they have asked to be elsewhere: the window does not go after the words that wait (a scroll, a press ask for no other place)
     const were = ["open", "back"].includes(x.do) ? [...hold.items, ...(hold.leaving ? [hold.leaving] : [])].map((h) => [h, !!h.moved]) : [];
     for (const [h] of were) h.moved = got.about !== (h.to || h.name);
-    const st = await ran(got.steps), ok = st.mode === "done", refused = st.results.find((r) => r.step.refused);
+    const before = asking_();
+    doer = a;
+    const st = await through(a, await ran(got.steps), before), ok = st.mode === "done", refused = st.results.find((r) => r.step.refused), end_ = st.results.at(-1)?.step;
     if (!ok) for (const [h, was] of were) h.moved = was;
     a.moved ||= ok && ["open", "menu", "press", "fold", "back"].includes(x.do);
     const to = (refused || st.results.at(-1))?.step.shown?.();
     if (to) { shownWhole(to); cloud.aim(to, refused ? { stay: POINT } : {}); }
-    const same = ok && st.results.at(-1)?.step.same;
-    did.push(same ? `${what}: it is so already, nothing was pressed` : ok ? `done: ${what}` : refused ? `${what}: only the person's own press can do this, it is shown to them` : `not done: ${what}`);
-    if (a.no > closed) fact(a, refused ? t("web.dive.press_only") : same ? t("web.dive.nothing") : lineOf(st));
+    if (ok && end_.held) return;   // it stands on the plate: what comes of it is told then (askNow)
+    const same = ok && end_.same, site = refused?.step.refused === "outside", left = !ok && !refused && (end_?.stood || end_?.why || "");
+    if (ok && document.querySelector("#confirm-dlg[open]") && !before.size) {   // the page asks for something to be filled in
+      did.push(`done: ${what}: a window has opened that waits for something to be written or chosen, the screen shows it`);
+      if (anew(a)) return;
+    }
+    did.push(same ? `${what}: it is so already, nothing was pressed` : ok ? `done: ${what}` : refused ? `${what}: ${site ? "it opens another site, and only the person's own press does that" : "only the person's own press can do this"}: it is shown to them` : `not done: ${what}${left ? `: ${left}` : ""}`);
+    if (end_?.stood && !a.missed && anew(a, { missed: true })) return;
+    if (a.no > closed) fact(a, refused ? t(site ? "web.dive.press_site" : "web.dive.press_only") : same ? t("web.dive.nothing") : [lineOf(st), end_?.why].filter((x, i) => x && (!i || left)).join(". "));
+  }
+  // what the page asks once more before it does it is gone through: the plate asks already (deeds.js passage)
+  async function through(a, st, before) {
+    const from = st.results.at(-1)?.step.about, end = Date.now() + PASSES;
+    for (let last = !from; st.mode === "done" && a.no > closed && on;) {
+      const next = from && passage(before, from, t("web.dive.stopped"));
+      if (next) { before = asking_(); st = await ran([next]); last = false; continue; }
+      if (last || Date.now() > end) break;
+      last = !writes();   // (its answer is in: the page draws what it asks in a moment)
+      await nap(last ? 60 : 100);
+    }
+    return st;
+  }
+  // a press of the voice was about to write what the same control does not take back: onto the plate with it
+  function keptOn(deed, write) {
+    const a = doer, mine = hold.items.find((h) => h.deed === deed);
+    if (!on || deed.off || (a && a.no <= closed)) return write.drop();
+    if (mine) { mine.more(write); return hold.grown(mine, mine.asks); }
+    const h = heldOf(deed, write), same = hold.items.find((x) => x.deed && x.what === h.what);   // (said once more, it is one)
+    same?.drop();
+    hold.add({ kind: "ask", no: a?.no ?? no, a, asks: !!a && a.no <= unsure, ...h }, same);
   }
   // the phrase goes to the model once more, with the screen as it is now: what this answer has done stays done, what stands
   // after this line is not. why - what is kept with it. false - it has been given often enough
@@ -480,7 +513,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   // something of the core's for a session: it stands on the plate and goes as words do
   function asking(a, x) {
-    const whom = ["dismiss", "away"].includes(x.what) ? x.whom : session(x.whom) || (x.whom ? "" : onScreen()), what = `act ${x.what} ${x.whom || whom}`.trim(), got = asked(x.what, whom, a.cards);
+    const whom = ["dismiss", "away", "restart"].includes(x.what) ? x.whom : session(x.whom) || (x.whom ? "" : onScreen()), what = `act ${x.what} ${x.whom || whom}`.trim(), got = asked(x.what, whom, a.cards);
     if ((a.went ||= new Set()).has(what)) return;
     a.went.add(what);
     if (got.why) { did.push(`${what}: ${got.why}`); if (a.no > closed && !a.kinds.includes("say")) fact(a, t("web.dive.nothing")); return; }
@@ -489,7 +522,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   async function askNow(h) {
     unguard();   // it has stood on the plate for their "no"
     const r = await h.go(), ok = !r?.error;
-    if (ok) lastAsk = { what: h.what, at: Date.now() };
+    if (ok && !h.deed) lastAsk = { what: h.what, at: Date.now() }; else if (ok) doneAt = Date.now();   // (a switch of the page goes back by itself: runner.undo)
     if (r?.data?.queued) { did.push(`${h.what}: the hub has it and has not decided yet`); return came(h.a, r.data.text || t("web.dive.press_unknown", { name: h.label || h.text })); }
     did.push(ok ? `done: ${h.what}` : `not done: ${h.what}: ${r.error}`);
     came(h.a, ok ? outcome(t, [{ id: "press", result: "done", step: { id: "press", name: h.label || h.text } }]) : [t("web.dive.press_not", { name: h.label || h.text }), r.error].join(". "));
@@ -641,7 +674,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // the press on the sign, and Esc: what waits on the plate is kept back, the one that is read now; else all is stopped
   function halt() { if (!hold.head() || pending() || runner.busy() || !keepBack()) stop(); }
   function stop() {
-    const was = busy(), kept = hold.clear().filter((h) => h.kind === "pass");
+    const was = busy(), kept = dropped().filter((h) => h.kind === "pass");
     for (const n of [...kept.flatMap((h) => h.said.no),...[...asks.values()].filter((a) => a.no > closed && !a.done).map((a) => a.no), ...(unended ? [unended.no] : [])]) fate.set(n, {});
     shelveBegun();
     closed = no; offSoon = 0; stoppedAt = Date.now(); carry = null;
@@ -654,6 +687,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (sending) return say({ line: t("web.dive.too_late") });
     if (was) say({ line: t("web.dive.stopped") }); else draw();
   }
+  const dropped = () => { const all = hold.clear(); for (const h of all) h.drop?.(); return all; };
   // what stands on the plate is kept back, by its "Cancel", Esc or a word: → true. The rest that waits comes up after it
   function keepBack() {
     const h = hold.take();
@@ -662,6 +696,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   // a - the answer that took it back: its phrases may be given to another. The words may still be sent by the press
   function back_(h, a = null, several = false) {
+    h.drop?.();
     did.push(h.kind === "pass" ? `the words for ${h.to} were taken back before they left` : h.kind === "answer" ? `the answer to the card ${h.card} was taken back before it went` : h.kind === "ask" ? `${h.what} was taken back before it was done` : "the send was taken back before it went");
     if (h.kind !== "pass") { const line = t(h.kind === "answer" ? "web.dive.wait_kept" : h.kind === "ask" ? "web.dive.stopped" : "web.dive.send_not_line"); return a && a.no > closed ? fact(a, line) : say({ line }); }
     for (const n of h.said.no) fate.set(n, a ? { by: a.no } : {});
@@ -682,6 +717,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const line = (text) => (a && a.no > closed ? fact(a, text) : say({ line: text }));
     if (hold.items.length) { const all = hold.clear(); return all.forEach((h) => back_(h, a, all.length > 1)); }   // by the model: "no, don't" is about all that waits
     if (runner.busy()) runner.stop();
+    doer = a;
     // what the core has done by their word is newer than the last change of the page: that one is not what they mean
     if (lastAsk && lastAsk.at > doneAt && Date.now() - lastAsk.at < FRESH) return unask(line);
     const r = runner.undo();
@@ -728,6 +764,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
 
   function up() {
     going.add(leave);
+    keptBy(keptOn);
     addEventListener("hashchange", moved);
     addEventListener("keydown", keys, true);
     addEventListener("click", click, true);
@@ -753,7 +790,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // model, those that stood under the plate — lie down in the field of the session they were for, as a draft. → those that
   // found no free field
   function laid() {
-    const all = [...unsent.splice(0), ...hold.clear().filter((h) => h.kind === "pass"),
+    const all = [...unsent.splice(0), ...dropped().filter((h) => h.kind === "pass"),
       ...(unended && carry?.no === unended.no ? [{ text: carry.text, to: reader(onScreen() || hubName()) }] : []),   // a phrase whose end was waited for
       ...[...asks.values()].filter((a) => a.no > closed && !a.done && !a.kinds.length).map((a) => ({ text: saidOf(a), to: reader(onScreen() || hubName()) }))];
     const by = new Map();

@@ -1,5 +1,5 @@
-// What a press by voice may write to the hub at once, and what stands on the plate first (spec d4704025; the owner's word,
-// 2026-12-30: whatever can be pressed can be said). The voice is the person's: nothing is refused for what it does. But the hub
+// What a press by voice may write to the hub at once, and what stands on the plate first (spec d4704025:
+// whatever can be pressed can be said). The voice is the person's: nothing is refused for what it does. But the hub
 // does not tell voices apart, so what the same control cannot take back, what stops work, lets another's code in or gives rights
 // waits five seconds on the plate, where it can be kept back (hold.js, held.js). A press is looked at by what it writes, so a new
 // button is the voice's from its first day.

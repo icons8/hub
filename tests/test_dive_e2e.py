@@ -459,8 +459,15 @@ class Dive(E.PageInChrome):
         self.assertEqual(got, [[["done: open billing"], ["SCREEN"], True, True]])
 
     def test_the_secrets_are_not_read_to_the_model(self):
-        got = self.evals(js("location.hash = '#/settings/secrets'"), {"sleep": 500}, js("phrase('what is here')"), {"eval": "[sees.screen.slice(0, -1), sees.screen.at(-1)[0]]"})
-        self.assertEqual(got, [[[["SCREEN"], ["On the screen: the secrets. It is not read."]], "Places to open: "]])   # (where they may go from here is no secret)
+        # their names and the buttons are, for any of them can be pressed by voice; a value is typed by hand, and none is read,
+        # not one that is being typed either
+        vault = js("""(window.f3 = window.fetch, window.fetch = (u, o) => (String(u).endsWith('/api/secrets') && o?.method !== 'POST' ? Promise.resolve(new Response(JSON.stringify({ state: 'ok', pin: 'open', values: true, fields: true,
+          items: [{ name: 'tiles-key', note: 'of the old map', value: true, rev: '1', sites: [], commands: false, prev: [], fields: [{ key: 'password', kind: 'secret', value: true, main: true }] }] }), { status: 200 })) : f3(u, o)))""")
+        seen = "sees.screen.flat(3).join(' ')"
+        got = self.evals(vault, js("location.hash = '#/settings/secrets'"), {"until": "!!document.querySelector('.sec-card')", "ms": 6000}, js("phrase('what is here')"), {"eval": f"[{seen}.includes('tiles-key'), {seen}.includes('old map'), {seen}.includes('Add a secret')]"},
+                         js("document.querySelector('.sec-more-btn').click()"), {"until": "!!document.querySelector('.sec-dlg[open] .sec-fields input')", "ms": 4000}, js("[...document.querySelectorAll('.sec-dlg input:not([type=checkbox]), .sec-dlg textarea')].forEach((n) => { n.value = 'hunter2'; n.dispatchEvent(new Event('input', { bubbles: true })); })"), {"sleep": 700},
+                         js("phrase('and now')"), {"eval": f"[{seen}.includes('hunter2'), {seen}.includes('Remove')]"}, js("line('type Password | swordfish\\ntype Value | swordfish')"), {"sleep": 900}, {"eval": "[[...document.querySelectorAll('.sec-dlg input')].some((n) => n.value === 'swordfish')]"})
+        self.assertEqual(got, [[True, False, True], [False, True], [False]])
 
     def test_send_said_alone_sends_the_field_without_the_model(self):
         got = self.page(*self.at("billing"), js("D.runner.start([D.acts.write('billing', 'check the refunds')])"), {"until": "document.getElementById('msg').value !== ''", "ms": 4000}, {"sleep": 300},
