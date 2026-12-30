@@ -278,6 +278,17 @@ sys.stdout.buffer.write(json.dumps({"is_error": False, "result": said}, ensure_a
             got = prompts.ask("system", None, "a dash — and «quotes»", "m", "", self.dir, {})
         self.assertEqual(got["text"], "a dash — and «quotes»")
 
+    def test_a_failure_told_in_another_code_page_is_an_error_row(self):
+        """A .cmd shim says why it failed in the machine's code page: decoded strictly, it ended the whole run."""
+        claude = script(os.path.join(self.dir, "shim"), r'''
+import sys
+sys.stderr.buffer.write(b"no such file: \xe1\xe2 end")
+sys.exit(1)
+''')
+        with mock.patch.dict(os.environ, {"EVAL_CLAUDE": claude}), self.assertRaises(RuntimeError) as cm:
+            prompts.ask("system", None, "hi", "m", "", self.dir, {})
+        self.assertIn("no such file", str(cm.exception))
+
     def test_both_versions_get_their_prompt_and_the_table_counts_passes(self):
         repo = os.path.join(self.dir, "repo")
         os.makedirs(repo)

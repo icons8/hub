@@ -338,7 +338,8 @@ def ask(system, schema, user, model, tools, cwd, env, effort=None, trace=False, 
         cmd += ["--effort", effort]
     elif schema:
         cmd += QUICK_ARGS
-    r = subprocess.run(cmd, input=user, capture_output=True, encoding="utf-8", timeout=limit, cwd=cwd,
+    # replace: a failure told in the machine's code page (a .cmd shim) is an error row, not the end of the whole run
+    r = subprocess.run(cmd, input=user, capture_output=True, encoding="utf-8", errors="replace", timeout=limit, cwd=cwd,
                        env={**os.environ, **env})
     events = []
     try:
