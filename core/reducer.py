@@ -8237,6 +8237,7 @@ def _net_resume(st, ev):
     if sess["state"] not in NET_CONTINUABLE or sess.get("limit_cut") or sess.get("cut_turn"):
         sess.pop("net_cut")
         return
+    netcut.goes_on(st, sess, ev["ts"], delegations.TIMEOUT_SECONDS)
     _continue_cut(st, ev, sess, LOGIN_CUT if sess["net_cut"].get("login") else NET_CUT, mark="net_cut")
 
 

@@ -9,7 +9,7 @@ the report the executor leaves (retiring below); whoever raised it gets "add the
 import re
 import uuid
 
-from core import askexpired, coretext, forms, langdata, minihub, owner, sessionrows, specmode, tools
+from core import askexpired, coretext, forms, langdata, minihub, netcut, owner, sessionrows, specmode, tools
 from core.coretext import T
 from core.tools import Rejected
 from core.machines import LIVE, SLEEP
@@ -784,7 +784,7 @@ def _asks(st, s, now):
     (askexpired.holds), so its stale card does not keep it from removal. One whose account was refused waits for another
     sign-in (core/trouble.py), one the network cut - for the API to answer: the core goes on with it (core/netcut.py), and
     asleep it would not."""
-    return bool(s.get("trouble") or s.get("net_cut") or owner.open_asks(s, now) or askexpired.holds(s, now, st["delegations"]))
+    return bool(s.get("trouble") or netcut.waits(s) or owner.open_asks(s, now) or askexpired.holds(s, now, st["delegations"]))
 
 
 def worktrees_to_clean(st, now=None):

@@ -7,7 +7,7 @@ import tests  # noqa: F401 — ignore the machine's settings
 import tempfile
 import unittest
 
-from core import executors, netcut, reducer
+from core import delegations, executors, netcut, reducer
 from core.daemon import Hub
 
 OWNER = {"channel": "cli", "owner": True}
@@ -15,6 +15,7 @@ DIRECT = "API Error: Can't reach the API server — check your internet or DNS (
 # what Claude Code 2.1.358 says of the 502 of the accounts gateway (a run against a fake API)
 GATEWAY = ("API Error: 502 the hub's gateway: upstream unreachable (gaierror). This is a server-side issue, usually temporary — "
            "try again in a moment. If it persists, check your inference gateway (127.0.0.1:18472).")
+NO_ROUTE = "Failed to authenticate. API Error: 403 Request not allowed"
 NAMES = ("maps-a", "maps-b", "maps-c")
 STEP = 10
 
@@ -118,6 +119,16 @@ class Outage(unittest.TestCase):
         self.assertEqual(self.state("maps-a"), "retired", "it holds its place no longer")
         self.assertEqual(len(self.told("maps-a")), 1)
 
+    def test_the_raiser_writes_before_the_core_goes_on(self):
+        self.run_for(300, lambda: self.state("maps-a") == "busy")
+        self.online = False
+        self.run_for(60)
+        self.rec("message.received", None, to="maps-a", text="the network is back, go on", channel="session", owner=False, sender="maps")
+        self.online = True
+        self.run_for(60)
+        self.assertEqual(self.task("maps-a")["state"], "replied")
+        self.assertEqual(len(self.told("maps-a", "is drawn")), 1)
+
 
 class ThroughTheGateway(Outage):
     TEXT = GATEWAY
@@ -192,6 +203,46 @@ class Kept(unittest.TestCase):
         seq = self.seq + 1
         self.ev("turn.result", "maps", text="The map is drawn: nine tiles of the south and four of the north, all of them checked twice. " * 3, turns=1)
         self.assertEqual(self.st["sessions"]["maps"].get("owner_out"), seq)
+
+    def letter(self, name, text, sender):
+        self.ev("message.received", None, to=name, text=text, channel="session", owner=False, sender=sender)
+        return f"m{self.seq}"
+
+    def turn(self, name, marker, text, **extra):
+        self.ev("turn.started", name, marker=marker)
+        self.ev("turn.stopped", name)
+        self.ev("turn.result", name, text=text, turns=1, **extra)
+
+    def resume(self):
+        self.ev("timer.fired", netcut.NET_TIMER + "maps", attempt=0)
+        return [m["id"] for m in self.st["messages"].values() if m["session"] == "maps" and m["state"] == "typing"][-1]
+
+    def test_nothing_to_continue_is_no_result_the_reminder_asks_for_one(self):
+        self.cut(**{netcut.MARK: 1})
+        self.turn("maps", self.resume(), "nothing to continue")
+        self.assertEqual((self.task["state"], self.task.get("reply")), ("working", None))
+        self.assertIsNotNone(delegations.nudge_at(self.st, self.task))
+        reminder = self.letter("maps", "Task: answer with a result", "hub")
+        self.st["messages"][reminder]["for_delegation"] = self.did
+        self.turn("maps", reminder, "the map is drawn")
+        self.assertEqual((self.task["state"], self.task["reply"]), ("replied", "the map is drawn"))
+
+    def test_the_term_starts_anew_when_it_goes_on(self):
+        self.cut(**{netcut.MARK: 1})
+        self.task["timed_out"], self.task["deadline"] = True, 0   # the hub was told once, in a long outage
+        self.resume()
+        self.assertFalse(self.task["timed_out"])
+        self.assertGreaterEqual(self.task["deadline"], 1000 + self.seq + 90 * 60)
+
+    def test_a_refusal_again_with_the_network_let_in_is_told_at_once(self):
+        # the API says the same words of a plan with no Claude Code in it (core/trouble.py)
+        self.cut(NO_ROUTE, **{netcut.MARK: 1})
+        self.assertEqual((self.task["state"], self.stopped()), ("working", []))
+        self.assertTrue(netcut.waits(self.st["sessions"]["maps"]))
+        self.turn("maps", self.resume(), NO_ROUTE, is_error=True)
+        self.assertEqual((self.task["state"], len(self.stopped())), ("stopped", 1))
+        self.assertTrue(self.st["sessions"]["maps"]["net_cut"], "the core still tries")
+        self.assertFalse(netcut.waits(self.st["sessions"]["maps"]), "but holds no place for it")
 
 
 class Words(unittest.TestCase):

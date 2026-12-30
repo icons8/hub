@@ -3,13 +3,15 @@
 Claude Code retries for minutes and gives up; the core marks the session (net_cut), hubd fires the n: timer once the
 Claude API answers again (core/netprobe.py) and the session goes on with the same matter (reducer._net_resume). Until then
 the turn is not over: its task stays in work (_keep), so whoever set it is not told "stopped" about work that goes on, and
-the core does not put the executor to sleep (executors._asks): it keeps its place, and the queue behind it does not rise
+the core does not put the executor to sleep (executors._asks, waits): it keeps its place, and the queue behind it does not rise
 into the same outage one request after another. After NET_TRIES cuts in a row the core goes on no more: the last cut ends
 the task as any failed turn does.
 
 _keep holds by a core that says so in core.started (MARK): a task in work refuses the sleep an earlier core's journal has
 right after such a cut, so that journal folds as it was written."""
 import re
+
+from core import taskcarry
 
 MARK = "net_kept"   # core.started and the state: the task of a turn the network cut stays in work
 
@@ -83,6 +85,7 @@ def follow(sess, data, ts, address, taken):
     elif not data.get("is_error") and data.get("turns") != 0:   # (a built-in command is not a turn that went through)
         sess.pop("net_tries", None)   # a turn went through: the next network cut starts from the short pause again
         sess.pop("race_tries", None)
+        sess.pop("route_cuts", None)
 
 
 def _mark(sess, data, ts, address, race):
@@ -91,14 +94,53 @@ def _mark(sess, data, ts, address, race):
     if tries >= most:
         return   # the core goes on no more: the turn ends as any failed one
     sess[count] = tries + 1
-    sess["net_cut"] = {"ts": ts, "due": ts + waits[min(tries, len(waits) - 1)], **address, **({"login": True} if race else {}),
-                       # the API refused the network: hubd asks a request it would refuse (netprobe.allowed)
-                       **({"route": True} if NO_ROUTE_TEXT.search(data.get("text") or "") else {})}
+    sess["net_cut"] = {"ts": ts, "due": ts + waits[min(tries, len(waits) - 1)], **address, **({"login": True} if race else {})}
+    if NO_ROUTE_TEXT.search(data.get("text") or ""):
+        sess["net_cut"]["route"] = True   # the API refused the network: hubd asks a request it would refuse (netprobe.allowed)
+        sess["route_cuts"] = sess.get("route_cuts", 0) + 1
+
+
+def spent(sess, data):
+    """The network cut the turn and the core goes on with it no more: its tries are over."""
+    return net_cut(data) and not sess.get("net_cut") and sess.get("net_tries", 0) >= NET_TRIES
+
+
+def waits(sess):
+    """The session waits for the network, and its task and its place with it. Not over a "403 Request not allowed" that came
+    again after the probe was let in: that is likely the account's plan (core/trouble.py), so whoever set the task hears
+    of it at once, though the core still tries."""
+    cut = sess.get("net_cut")
+    return bool(cut) and not (cut.get("route") and sess.get("route_cuts", 0) > 1)
 
 
 def over(st, sess, tasks, ev, term):
-    """Of the turn's tasks (ids), those its result ends one way or another; the one kept in work over a cut is left out."""
-    return [did for did in tasks if not _keep(st, sess, st["delegations"].get(did), ev, term)]
+    """Of the turn's tasks (ids), those its result ends one way or another. Left out: the one kept in work over a cut
+    (_keep), and the one whose session finds "nothing to continue" after it: the work was done as the network went, its
+    result reached nobody — that line is no result, the core's reminder asks for one."""
+    out = []
+    for did in tasks:
+        d = st["delegations"].get(did)
+        cut = broke_at(d) if d and d["state"] == "working" else None
+        if _keep(st, sess, d, ev, term):
+            continue
+        if cut and _nothing(ev):
+            taskcarry.empty_result(st, sess, did)
+        else:
+            out.append(did)
+    return out
+
+
+def _nothing(ev):
+    from core.delegations import nothing   # it imports this module
+    return nothing((ev.get("data") or {}).get("text"))
+
+
+def goes_on(st, sess, ts, term):
+    """The core says "continue" (reducer._net_resume): the task's term counts from here, a TIMEOUT told while the network
+    was gone is not the last word on it."""
+    d = st["delegations"].get(sess["net_cut"].get("for_delegation") or "")
+    if d and d["state"] == "working":
+        d["deadline"], d["timed_out"] = ts + term, False
 
 
 def _keep(st, sess, d, ev, term):
@@ -109,7 +151,7 @@ def _keep(st, sess, d, ev, term):
         return False
     d.pop("cut_at", None)
     if d["state"] not in ("working", "waiting-owner") or not (ev.get("data") or {}).get("is_error") or MARK not in st \
-            or st[MARK] != st.get("started_seq") or (sess.get("net_cut") or {}).get("for_delegation") != d["id"]:
+            or st[MARK] != st.get("started_seq") or not waits(sess) or sess["net_cut"].get("for_delegation") != d["id"]:
         return False
     d["cut_at"], d["deadline"] = ev["ts"], max(d["deadline"], ev["ts"] + term)
     return True
@@ -120,6 +162,11 @@ def broke_at(d):
     if not d:
         return None
     return d["since"] if d["state"] == "stopped" else d.get("cut_at") if d["state"] == "working" else None
+
+
+def between_turns(d):
+    """In work with no turn on it, its last one ended all the same: held for its background, or cut by the network."""
+    return d["state"] == "working" and bool(d.get("bg_held") or d.get("cut_at"))
 
 
 def resumable(d):
