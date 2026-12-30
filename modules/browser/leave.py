@@ -1,6 +1,7 @@
 """The agents' Chrome goes with its hub (`hub uninstall`, core/uninstall.halt). It is started apart from hub-up and
 outlives it on purpose — a restart of the hub keeps its tabs and sign-ins; a hub taken off the machine left it running
 for good, on its port, and it made its profile's folder again after --purge had deleted the state."""
+import http.client
 import os
 import re
 import time
@@ -10,6 +11,13 @@ from modules.browser import browsers, run
 from platforms import listing
 
 PORT = re.compile(r"--remote-debugging-port=(\d+)")
+LAUNCHED = re.compile(r"(?:(?!\s--?\w).)*?\s\"?--user-data-dir=")   # browsers.chrome_command: the profile is the first argument
+
+
+def launched(cmd):
+    """The main process of a Chrome the hub started: the program, then its profile. A shell, ssh or a script whose text
+    names such a profile somewhere is no Chrome (`sh -c "… --user-data-dir=…; hub uninstall"` runs this command)."""
+    return run._main_chrome(cmd) and LAUNCHED.match(cmd) is not None
 
 
 def _inside(cmd, roots):
@@ -18,17 +26,32 @@ def _inside(cmd, roots):
     return any(os.path.normcase(f"--user-data-dir={os.path.join(root, '')}") in fold for root in roots)
 
 
+def _away(state, cfg):
+    """The configured browsers by (profile, port), as patterns of a command line."""
+    try:
+        conf = browsers.configured(cfg)
+    except (ValueError, TypeError, AttributeError):   # a wrong entry of hub.json: the supervisor started none of them
+        return []
+    return [(run._flag("user-data-dir", browsers.profile_dir(state, name, b)), run._flag("remote-debugging-port", b["port"]))
+            for name, b in conf.items() if b.get("kind") == "local" and not b.get("problem")]
+
+
 def chromes(state, cfg, procs):
     """{pid: command line} of this hub's Chromes: the main process of each whose profile lies in the state folder, and of
     a configured browser with a profile elsewhere — only with its port too, a person may open that profile themselves."""
-    roots = {state, os.path.realpath(state)}
-    away = [(run._flag("user-data-dir", browsers.profile_dir(state, name, b)), run._flag("remote-debugging-port", b["port"]))
-            for name, b in browsers.configured(cfg).items() if b.get("kind") == "local" and not b.get("problem")]
-    return {pid: cmd for pid, cmd in procs if run._main_chrome(cmd) and pid != os.getpid()
+    roots, away = {state, os.path.realpath(state)}, _away(state, cfg)
+    return {pid: cmd for pid, cmd in procs if launched(cmd)
             and (_inside(cmd, roots) or any(d.search(cmd) and p.search(cmd) for d, p in away))}
 
 
-def ask(ours, procs, close=browsers.close_browser):
+def _close(url):
+    try:
+        return browsers.close_browser(url)
+    except (OSError, ValueError, http.client.HTTPException):   # a Chrome on its way out, or no Chrome at the port
+        return False
+
+
+def ask(ours, procs, close=_close):
     """Ask each to close itself (its tabs and cookies are written then) — by its port, so not where another program's
     Chrome was started on the same one: the request would reach that."""
     others = {m.group(1) for pid, cmd in procs if pid not in ours and run._main_chrome(cmd) for m in [PORT.search(cmd)] if m}

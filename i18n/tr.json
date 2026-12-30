@@ -1953,6 +1953,7 @@
  "cli.uninstall.branch_kept": "kalıyor: {repo} içindeki {branch} dalı — hiçbir yere birleştirilmemiş commit'leri var",
  "cli.uninstall.bundle": "{path} başlatıcısını Mac'in uygulama listesinden çıkar",
  "cli.uninstall.cancelled": "hiçbir şey değişmedi",
+ "cli.uninstall.chrome_left": "Ajanların Chrome'u hâlâ açık olabilir: kendiniz kapatın",
  "cli.uninstall.codex_logout": "{path} içinde Codex oturumunu kapat",
  "cli.uninstall.command": "{path} komutunu sil",
  "cli.uninstall.config": "{path} ayarlarını sil",

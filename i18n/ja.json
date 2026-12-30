@@ -1937,6 +1937,7 @@
  "cli.uninstall.branch_kept": "残します: {repo} のブランチ {branch} — どこにもマージされていないコミットがあります",
  "cli.uninstall.bundle": "ランチャー {path} を Mac のアプリ一覧から外す",
  "cli.uninstall.cancelled": "何も変更していません",
+ "cli.uninstall.chrome_left": "エージェントの Chrome がまだ開いている可能性があります。ご自身で閉じてください",
  "cli.uninstall.codex_logout": "{path} で Codex からサインアウト",
  "cli.uninstall.command": "コマンド {path} を削除",
  "cli.uninstall.config": "設定 {path} を削除",

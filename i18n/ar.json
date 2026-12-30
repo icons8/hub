@@ -2017,6 +2017,7 @@
  "cli.uninstall.branch_kept": "باقٍ: الفرع {branch} في {repo} — فيه إيداعات غير مدمجة في أي مكان",
  "cli.uninstall.bundle": "إزالة المشغّل {path} من قائمة تطبيقات Mac",
  "cli.uninstall.cancelled": "لم يتغير شيء",
+ "cli.uninstall.chrome_left": "قد يكون Chrome الخاص بالوكلاء ما زال مفتوحًا: أغلقوه بأنفسكم",
  "cli.uninstall.codex_logout": "تسجيل الخروج من Codex في {path}",
  "cli.uninstall.command": "حذف الأمر {path}",
  "cli.uninstall.config": "حذف الإعدادات {path}",

@@ -1953,6 +1953,7 @@
  "cli.uninstall.branch_kept": "bleibt: der Branch {branch} in {repo} — er enthält Commits, die nirgends gemergt sind",
  "cli.uninstall.bundle": "Starter {path} aus der App-Liste des Mac entfernen",
  "cli.uninstall.cancelled": "nichts geändert",
+ "cli.uninstall.chrome_left": "Chrome der Agenten ist vielleicht noch offen: bitte selbst schließen",
  "cli.uninstall.codex_logout": "von Codex in {path} abmelden",
  "cli.uninstall.command": "Befehl {path} löschen",
  "cli.uninstall.config": "Einstellungen {path} löschen",

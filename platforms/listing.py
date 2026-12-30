@@ -20,8 +20,9 @@ def processes():
             return None
     cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command", WINDOWS] if os.name == "nt" \
         else ["ps", "-axww", "-o", "pid=,command="]
-    try:
-        r = subprocess.run(cmd, capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+    try:   # a program opened from the Dock has no LANG, and ps of macOS escapes every other letter in the C locale
+        r = subprocess.run(cmd, capture_output=True, timeout=60, stdin=subprocess.DEVNULL,
+                           env={**os.environ, "LC_ALL": "en_US.UTF-8"})
     except (OSError, subprocess.SubprocessError):
         return None
     rows = [line.strip().partition(" ") for line in r.stdout.decode("utf-8-sig", "replace").splitlines()]

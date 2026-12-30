@@ -1545,6 +1545,7 @@
  "cli.tools.remove_copy": "a copy of the entry, to put it back: {path}",
  "cli.tools.remove_owner_only": "hub tools remove is the owner's command from a terminal: removed and imported again from the hub, an entry would come back with a lower risk; the hub raises a risk with hub tools risk",
  "cli.tools.risk_held": "  held already by {names}: they keep it at the new risk; take it back — hub tools revoke <session> <id>",
+ "cli.uninstall.chrome_left": "the agents' Chrome may still be open: close it yourself",
  "cli.uninstall.codex_logout": "sign out of Codex in {path}",
  "cli.version.own": "working copy of the core: {path} (release {version}), own commits on local: {count}",
  "cli.version.own_build": "{release} · {commit} + your edits of the core ({count}), the build {build}",

@@ -2,6 +2,7 @@
 outlives it, and a hub taken off with its data left it running for good — on its port, making the profile's folder again
 in the deleted state. Another hub's Chrome and a person's own stay."""
 import tests  # noqa: F401 - keeps the machine's settings out
+import http.client
 import os
 import subprocess
 import sys
@@ -10,7 +11,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from core import uninstall
+from core import i18n, uninstall
 from modules.browser import leave
 from platforms import listing
 from tests import waiting
@@ -32,12 +33,15 @@ class Goes(unittest.TestCase):
         os.makedirs(os.path.join(self.state, "hub-home"))
         with open(os.path.join(self.state, "hub-home", "CLAUDE.md"), "w") as f:
             f.write("x\n")
+        self.fake = os.path.join(self.tmp, "chrome.py")
+        with open(self.fake, "w") as f:
+            f.write(CHROME)
         cfg = mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": os.path.join(self.tmp, "config")})
         cfg.start()
         self.addCleanup(cfg.stop)
 
     def chrome(self, profile, *more):
-        p = platforms.current.popen_detached([sys.executable, "-c", CHROME, f"--user-data-dir={profile}", *more],
+        p = platforms.current.popen_detached([sys.executable, self.fake, f"--user-data-dir={profile}", *more],
                                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(p.wait, 30)
         self.addCleanup(lambda: p.poll() is None and platforms.current.kill_detached(p, hard=True))
@@ -70,6 +74,7 @@ class Whose(unittest.TestCase):
                 (15, "/opt/chrome --user-data-dir=/home/x/profile --remote-debugging-port=9240"),
                 (16, "/opt/chrome --user-data-dir=/home/x/profile"),                 # a person opened that profile
                 (17, "/opt/chrome --remote-debugging-port=9250"),                    # a tunnel's end, another machine's
+                (19, "sh -c /opt/chrome --user-data-dir=/st/maps/browsers/mac --version; hub uninstall --purge --yes"),
                 (18, '"C:\\x\\chrome.exe" "--user-data-dir=/st/maps/my browsers/mac"')])
         self.assertEqual(sorted(got), [11, 14, 15, 18])
 
@@ -93,9 +98,32 @@ class Whose(unittest.TestCase):
                 self.assertEqual(leave.stop("/st/maps", {}, wait=0.3), [])
             self.assertEqual(stopped, [11] if stays else [])
 
-    def test_processes_that_cannot_be_listed_stop_nothing(self):
+    def test_a_wrong_browser_in_the_settings_does_not_hide_the_profiles_of_the_state_folder(self):
+        cfg = {"browsers": {"mac": {"kind": "local"}, "x": {"kind": "local", "port": "abc"}}}
+        self.assertEqual(list(leave.chromes("/st/maps", cfg, [(11, "/opt/chrome --user-data-dir=/st/maps/browsers/mac")])), [11])
+
+    def test_a_port_that_answers_no_http_is_not_asked_and_breaks_nothing(self):
+        with mock.patch.object(leave.browsers, "close_browser", side_effect=http.client.BadStatusLine("x")):
+            self.assertEqual(leave.ask({11: "/opt/chrome --user-data-dir=/st/a --remote-debugging-port=9231"}, []), [])
+
+    def test_processes_that_cannot_be_listed_stop_nothing_and_it_is_said(self):
+        state = tempfile.mkdtemp(prefix="hub-leave-")
+        self.addCleanup(platforms.current.rmtree, state)
         with mock.patch.object(listing, "processes", lambda: None):
-            self.assertIsNone(leave.stop("/st/maps", {}))
+            self.assertIsNone(leave.stop(state, {}))
+            self.assertEqual(uninstall.stop_browsers(state), [])   # this hub never had a browser
+            os.makedirs(os.path.join(state, "browsers"))
+            self.assertEqual(uninstall.stop_browsers(state), [i18n.t("cli.uninstall.chrome_left")])
+
+    def test_a_second_hub_does_not_take_the_default_hubs_settings_for_its_own(self):
+        got = []
+        with mock.patch.object(leave, "stop", lambda state, cfg: got.append(cfg) or []), \
+                mock.patch.object(uninstall, "standard_settings", lambda folder, home: True), \
+                mock.patch("core.catalog.load_config", lambda state: {"browsers": {"mac": {}}}):
+            for default in (False, True):
+                with mock.patch.object(uninstall, "_is_default", lambda state, home, d=default: d):
+                    uninstall.stop_browsers("/st/maps")
+        self.assertEqual(got, [{}, {"browsers": {"mac": {}}}])
 
 
 class Listing(unittest.TestCase):
