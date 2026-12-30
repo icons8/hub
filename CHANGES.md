@@ -85,6 +85,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   week refused it silently, and the notice that the phones' server does not answer too. Works after `hub restart web`
 - The page no longer stops at a letter from another hub whose files did not come in time. The list and the chats stood
   still from that letter on, and a restart of the hub could leave the page empty for minutes. Works after `hub restart web`
+- Executors live through an outage of the internet. One whose turn the network cut waits for the network awake, keeps its
+  place and goes on by itself once Claude answers again; it used to fall asleep two minutes later, the next in the queue took
+  its place and fell the same way, one after another, and nobody went on afterwards. Whoever gave the task is no longer told
+  that it stopped while the hub is about to go on with it; if the turns still fail with the network back, they are told so
+  after the last try. The hub now also knows an outage by the words of its accounts gateway and by a request that timed
+  out. Works after `hub restart`
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

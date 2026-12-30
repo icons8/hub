@@ -22,7 +22,7 @@ import platforms
 from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexshared, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, resumejob, specmode, spool, \
     statemark, system, taskrec, workspace, zones
-from core import archivepass, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs, sessionrows, startsnap
+from core import archivepass, fyifree, keptcopies, keptfiles, machines, netcut, ownclaude, questions, routes, runjobs, sessionrows, startsnap
 from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
@@ -2303,9 +2303,9 @@ class Hub:
         control (core/errands.py); resume_on: "Continue" of the first run (core/resume.py); bus_files_once: a letter of
         another hub held for its files goes to its reader once (core/busfilesfold.file_fact); hub_batch: the hub's queue
         goes in batches (core/queuebatch.py); fyi_flow: the note that carries an "FYI" relaunches no session with
-        background work, a turn on a long command takes what waits (core/fyifree.py, core/fyistep.py); first_run: a hub with nothing in it is new (core/firstrun.py)."""
+        background work, a turn on a long command takes what waits (core/fyifree.py, core/fyistep.py); net_kept: the task of a turn the network cut stays in work (core/netcut.py); first_run: a hub with nothing in it is new (core/firstrun.py)."""
         rel = self.app_release()
-        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "voice_word": 1, firstrun.MARK: 1, "errands_on": 1, "resume_on": 1, "bus_files_once": 1, "hub_batch": 1, fyifree.MARK: 1,
+        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "voice_word": 1, firstrun.MARK: 1, "errands_on": 1, "resume_on": 1, "bus_files_once": 1, "hub_batch": 1, fyifree.MARK: 1, netcut.MARK: 1,
                 "host": getattr(self.host, "kind", "stream"), "tool_suggest": int((getattr(self, "config", None) or {}).get("tool_suggest") is not False), **busgate.started(getattr(self, "config", None)),   # bus_gate: hub.json bus.gate
                 **({"release": rel[0]} if rel else {}), **({"release_base": rel[1]} if rel and rel[1] != rel[0] else {})}
 
