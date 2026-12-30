@@ -185,7 +185,7 @@ function group(g, rows, forks = [], total = rows.length) {
   const bare = g.id === NONE.id;   // outside groups — rows on top, with no heading
   const shut = !bare && (searchMatches ? searchShut.has("g:" + g.id) : !isOpen(g.id));   // folded ones — by id (fold.js), shared with plugins (1.31)
   const inside = [];
-  if (!bare) inside.push(part("head", { id: g.id, title, shut, total, editing: renaming === g.id, dot: shut ? foldDot(rows.concat(kidsOfAll(rows, forks))) : "", still: calm() }, groupHead));
+  if (!bare) inside.push(part("head", { id: g.id, title, shut, total, editing: renaming === g.id, dot: shut ? foldDot(rows.concat(kidsOfAll(rows, forks))) : "", still: calm() && !layout().custom }, groupHead));
   if (!shut) inside.push(box("rows", "ul", "", groupRows(g, rows, forks, bare)));
   return box("g:" + g.id, "section", "sgroup" + (bare ? " bare" : ""), inside, { g: g.id });
 }
