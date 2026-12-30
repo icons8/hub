@@ -157,6 +157,18 @@ class Parts(PageInChrome):
         self.assertEqual(got["both"], [True, True, True, True])
         self.assertEqual(got["folded"][:2], [False, False])   # the builder's word still closes them
 
+    def test_a_link_and_an_option_are_never_written_into_another_one(self):
+        # a press that began on the link of A would open B; a list would say another choice than the one made
+        links = "window.links = (l) => P.live('l', () => { const d = document.createElement('div'); for (const [h, x] of l) { const a = document.createElement('a'); a.href = '#/' + h; a.textContent = x; d.append(a); } return d; }, [{}]); draw(links([['a', 'A 1'], ['b', 'B 1']])); window.a = at(0).children[0]; 1"
+        pick = ("window.list = (l, v) => P.live('s', () => { const s = document.createElement('select'); for (const x of l) { const o = document.createElement('option'); o.value = x; o.textContent = x + l.length; s.append(o); } s.value = v; return P.on(s, 'change', 's', () => {}); }, [{}]);"
+                " draw(list(['x', 'y'], 'y')); at(0).focus(); 1")
+        got = self.scratch({"eval": links}, ("links", {"eval": "(draw(links([['b', 'B 2'], ['c', 'C 1'], ['a', 'A 1']])), [a.isConnected && a.textContent, [...at(0).children].map((n) => n.hash + n.textContent)])"}),
+                           ("gone", {"eval": "(draw(links([['b', 'B 3'], ['c', 'C 2']])), a.isConnected)"}),
+                           {"eval": pick}, ("list", {"eval": "(draw(list(['n', 'x', 'y'], 'y')), [at(0).value, at(0).selectedOptions[0].textContent, document.activeElement === at(0)])"}))
+        self.assertEqual(got["links"], ["A 1", ["#/bB 2", "#/cC 1", "#/aA 1"]])
+        self.assertEqual(got["gone"], False)
+        self.assertEqual(got["list"], ["y", "y3", True])
+
     def test_a_themes_own_button_in_a_row_does_not_stop_the_controls_from_following_the_hub(self):
         got = self.scratch({"eval": "window.r = (on) => P.live('r', () => { const l = document.createElement('label'), c = Object.assign(document.createElement('input'), {type: 'checkbox', checked: on}); l.append(c); P.on(c, 'change', 'c', () => {}); return l; }, [{}]);"
                                     " draw(r(false)); at(0).prepend(Object.assign(document.createElement('button'), {__stays: true, textContent: 'mine'})); 1"},
@@ -213,6 +225,21 @@ class PluginSwitch(PageInChrome):
         self.assertEqual(got["sent"]["eval"], [{"name": "owl", "enabled": True}, {"name": "owl", "enabled": False}])
 
 
+class FilesView(PageInChrome):
+    def test_a_picture_written_over_is_a_new_one_and_the_others_stay(self):
+        lib = ("window.items = (ts) => [['pier.png', ts], ['bay.png', 1000]].map(([n, at]) => ({key: n, name: n, path: '/w/' + n, api: '/w/' + n, kind: 'image', agent: 'maps', ts: at, size: 5}));"
+               " window.at = 900; const f = window.fetch; window.fetch = (u, o) => (String(u).startsWith('/api/library') ? Promise.resolve(new Response(JSON.stringify({items: items(window.at), counts: {all: 2, image: 2},"
+               " groups: {all: 2, sent: 0, agents: [{name: 'maps', n: 2}]}, page: 0, more: false, changed: 0}), {headers: {'Content-Type': 'application/json'}})) : f(u, o));")
+        self.ev("session.requested", "maps", session_id="s-m", cwd="/w")
+        img = "document.querySelectorAll('.flib-tile .flib-img')"
+        got = self.named({"go": f"http://127.0.0.1:{self.port}/#/x/files", "init": lib}, {"until": f"{img}.length === 2", "ms": 15000},
+                         {"eval": f"(window.was = [...{img}].map((i) => [i, i.src]), window.row = document.querySelector('.flib-group'), window.at = 901, 1)"},
+                         {"eval": "(document.querySelector('.flib-tab').click(), document.querySelectorAll('.flib-tab')[1].click(), 1)"}, {"sleep": 700},
+                         ("now", {"eval": f"[...{img}].map((i, k) => [i.isConnected && i === was[k][0], i.src === was[k][1]])"}), ("row", {"eval": "row.isConnected"}))
+        self.assertEqual(got["now"]["eval"], [[False, False], [True, True]])
+        self.assertTrue(got["row"]["eval"])
+
+
 class Header(PageInChrome):
     CHROME_FLAGS = MOUSE
 
@@ -236,7 +263,7 @@ class Header(PageInChrome):
         self.picking_board(parallel=3)
         self.ev("schedule.set", "maps-1", session="maps", every="1h", prompt="Walk the pier", channel="cli", owner=True)
         self.settle()
-        change = ("(() => { const S = __S; S.snap = {...S.snap, sessions: S.snap.sessions.map((s) => s.name === 'maps' ? {...s, %s} : s)}; __P.builtParts(); __m.render(); return __P.builtParts().filter((k) => !/^(row|f):|^limits$/.test(k)); })()")   # the header's; an action draws the list whole
+        change = ("(() => { const S = __S; S.snap = {...S.snap, sessions: S.snap.sessions.map((s) => s.name === 'maps' ? {...s, %s} : s)}; __P.builtParts(); __m.render(); return __P.builtParts().filter((k) => !/^(row|f|msg):|^limits$/.test(k)); })()")   # the header's; an action draws the list whole
         got = self.named({"go": f"http://127.0.0.1:{self.port}/#/s/maps"}, {"until": "!!document.querySelector('.head .chip.sched')", "ms": 15000},
                          {"eval": "Promise.all([import('/static/js/state.js'), import('/static/js/parts.js')]).then(([m, P]) => { window.__m = m; window.__S = m.S; window.__P = P; }), 1"},
                          {"until": "!!window.__P"}, ("nothing", {"eval": change % "gist: 'more'"}), ("state", {"eval": change % "state: 'busy', status: 'working'"}),

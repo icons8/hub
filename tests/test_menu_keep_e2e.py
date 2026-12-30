@@ -18,7 +18,7 @@ FINE = "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointer
 # every frame: is the item the same node, has it the fill it had when the mouse came to rest on it
 WATCH = """(() => { const sel = %s, first = document.querySelector(sel), bg = (n) => getComputedStyle(n).backgroundColor;
   const r = window.__rec = { frames: 0, swapped: 0, off: 0, draws: 0, want: bg(first) };
-  new MutationObserver(() => { r.draws++; }).observe(document.querySelector('main .feed'), { childList: true, subtree: true, characterData: true });
+  addEventListener('hub-drawn', () => { r.draws++; });   // a redraw that changed something (parts.js)
   const step = () => { const n = document.querySelector(sel); r.frames++; if (n !== first) r.swapped++; if (!n || bg(n) !== r.want) r.off++;
     if (!window.__stop) requestAnimationFrame(step); }; requestAnimationFrame(step); return 1; })()"""
 # a menu of the test's own, by the page's module: draw(names) — the page asks for it with these items, each says which draw it is of

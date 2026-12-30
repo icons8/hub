@@ -44,6 +44,7 @@ export function on(node, type, key, fn, { capture = false } = {}) {
   const slot = type + (capture ? " capture" : "");
   const acts = node.__acts ||= new Map(), had = acts.has(slot);
   acts.set(slot, { key, fn });
+  making?.add(node);
   if (!had) node.addEventListener(type, (e) => {
     if (type === "toggle") {
       if (!node.isConnected) return;   // a block made open says so by itself, one of a build thrown away too
@@ -77,6 +78,13 @@ function holding(node, act) {
   out.then(end, () => end(false));
   return out;
 }
+// what a node knows that its markup does not say (the entry a row shows, whom "Reply" answers): it goes with the build to the node
+// that stands on the page, as its actions do
+export const carry = (node, data) => { node.__data = { ...node.__data, ...data }; making?.add(node); return node; };
+let making = null;   // the nodes of the build under way that do or know something: written() need not look for them
+export const alsoKnown = (nodes) => { for (const n of nodes) making?.add(n); };   // built before it (ahead.js)
+export function tracked(make) { const outer = making, known = making = new Set(); try { return [make(), [...known]]; } finally { making = outer; } }
+export const carried = (node) => node?.__data || {};
 const actOf = (n) => (n.__acts ? [...n.__acts].map(([slot, a]) => slot + "=" + a.key).join("&") : "");
 
 // --- what a person changes in a control with no word of it in the markup: a tick, a chosen option, a typed text, an opened
@@ -121,16 +129,23 @@ function own(n) {
   if (n.nodeType === 3) n.__said = n.nodeValue;
   if (n.nodeType !== 1) return n;
   if (n.__keptOpen) n.__told = n.open;
-  const html = n.outerHTML, kids = [...n.childNodes].map((c) => { const o = own(c); if (o !== c) c.replaceWith(o); return o; });
+  const html = n.outerHTML;
+  if (n.__whole) {   // nobody looks inside
+    for (const m of n.querySelectorAll("i[data-stay]")) if (m.standFor) m.replaceWith(m.standFor);
+    n.__put = { html };
+    return n;
+  }
+  const kids = [...n.childNodes].map((c) => { const o = own(c); if (o !== c) c.replaceWith(o); return o; });
   n.__put = { attrs: attrsOf(n), kids, html };
   return n;
 }
 const kidsNow = (n) => [...n.childNodes].filter((c) => !c.__stays);
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-// the actions of a build that says the same go to the nodes that stay
+// the actions of a build that says the same go to the nodes that stay, and what they know
 function takeActs(old, n) {
-  const fresh = [...n.querySelectorAll("*")].filter((x) => x.__acts);
+  const all = [...n.querySelectorAll("*")], fresh = all.filter((x) => x.__acts), know = all.filter((x) => x.__data);
+  if (know.length) { const had = [...old.querySelectorAll("*")].filter((x) => x.__data); if (had.length === know.length) know.forEach((x, i) => { had[i].__data = x.__data; }); }
   if (!fresh.length) return;
   const live = [...old.querySelectorAll("*")].filter((x) => x.__acts);
   for (const x of fresh) { const i = live.findIndex((o) => actOf(o) === actOf(x)); if (i >= 0) live.splice(i, 1)[0].__acts = x.__acts; }
@@ -139,13 +154,21 @@ function takeActs(old, n) {
 // the node of `had` that takes the place of n: of the same kind and, when it does something, doing the same
 // (a button or a field that does what no record says stands for itself: it is put in anew)
 const PRESSED = "button, input, select, textarea";
+// (its style starts an animation part way: a node that stands is already in it, and goes on as it was)
+export const timed = (node) => { node.__timed = true; return node; };
+// (a whole one — a block that finishes itself later, a diagram, a link that waits for its title — is never written into: another one goes in)
+export const whole = (node) => { node.__whole = true; return node; };
+// (a link leads where it led, an option is the value it was: a press that began on one is never another's)
+const LEADS = { A: "href", OPTION: "value" };
+const leads = (o, n) => { const a = LEADS[n.tagName]; return !a || (o.__key !== undefined && o.__key === n.__key) || (a === "value" ? o.value === n.value : (o.__put?.attrs?.[a] ?? null) === n.getAttribute(a)); };
 const alike = (o, n) => o.nodeType === n.nodeType && (n.nodeType !== 1 || (o.tagName === n.tagName && !!o.__put && actOf(o) === actOf(n)
-  && (!!n.__acts || !n.matches(PRESSED)) && o.__key === n.__key));
+  && !o.__whole && !n.__whole && (!!n.__acts || !n.matches(PRESSED)) && o.__key === n.__key && leads(o, n)));
+const sameWhole = (o, n) => o.__put?.html === n.outerHTML && !!o.__whole === !!n.__whole && actOf(o) === actOf(n) && o.__key === n.__key;
 
 function pair(had, nodes) {
   const left = had.filter((o) => o.nodeType === 1), take = (i) => (i < 0 ? null : left.splice(i, 1)[0]);
   // first the ones that say the same as before, then the ones that changed
-  const same = nodes.map((n) => { if (n.nodeType !== 1 || n.standFor) return null; const html = n.outerHTML; return take(left.findIndex((o) => o.__put?.html === html && alike(o, n))); });
+  const same = nodes.map((n) => { if (n.nodeType !== 1 || n.standFor) return null; const html = n.outerHTML; return take(left.findIndex((o) => o.__put?.html === html && (alike(o, n) || (o.__whole && sameWhole(o, n))))); });
   return nodes.map((n, i) => {
     const o = same[i] || (n.nodeType === 1 && !n.standFor ? take(left.findIndex((x) => alike(x, n))) : null);
     return o ? morph(o, n) : own(n);
@@ -156,6 +179,7 @@ function pair(had, nodes) {
 function morph(old, n) {
   const put = old.__put, html = n.outerHTML;
   if (n.__acts) old.__acts = n.__acts;   // of the same key (alike): what it does now
+  if (n.__data || old.__data) old.__data = n.__data;
   if (put.html === html) { takeActs(old, n); return old; }
   const attrs = attrsOf(n), kids = kidsNow(old), fresh = [...n.childNodes];
   // its own words: the text right in it, not in the elements inside (those are looked at one by one)
@@ -165,7 +189,8 @@ function morph(old, n) {
   // value a theme gave an attribute stays, and so do the attributes of its own
   const anew = rewritten || words(put.kids) !== words(fresh);
   for (const a of anew ? [...old.attributes].map((x) => x.name) : Object.keys(put.attrs)) if (!(a in attrs)) old.removeAttribute(a);
-  for (const a of Object.keys(attrs)) if ((anew || put.attrs[a] !== attrs[a]) && old.getAttribute(a) !== attrs[a]) old.setAttribute(a, attrs[a]);
+  for (const a of Object.keys(attrs)) if (!(a === "style" && old.__timed && n.__timed) && (anew || put.attrs[a] !== attrs[a]) && old.getAttribute(a) !== attrs[a]) old.setAttribute(a, attrs[a]);
+  old.__timed = n.__timed;
   let next = fresh;
   if (rewritten) next = next.map(own);
   else {
@@ -176,6 +201,41 @@ function morph(old, n) {
   place(old, next);
   old.__put = { attrs, kids: next, html };
   return old;
+}
+
+// one node for its owner's own list (a row of a chat, keptturns.js): had — the one on the page, n — its fresh build; -> the node of the row
+// known — its nodes that do or know something (making)
+const STATES = /<(?:input|select|textarea|details)|disabled/;
+export function written(had, n, known = null) {
+  if (!had || !alike(had, n)) { changed = moved = true; const node = own(n); node.__known = known; return node; }
+  const html = n.outerHTML, said = STATES.test(html) ? stateOf(n) : null;
+  if (had.__put.html !== html) { changed = moved = true; morph(had, n); had.__known = null; }
+  else if (known) had.__known = handed(had, n, known);
+  else morph(had, n);
+  if (said) align(had, said);
+  return had;
+}
+// the row says the same: what the nodes of its build do and know goes to the ones that stand. -> those, in the order of known
+function handed(old, n, known) {
+  let mine = old.__known;
+  if (!mine || mine.length !== known.length || !known.every((x, i) => actOf(x) === actOf(mine[i]))) {
+    const all = (r) => [r, ...r.querySelectorAll("*")].filter((x) => x.__acts || x.__data), was = all(old), now = all(n);
+    if (was.length !== now.length) { takeActs(old, n); return null; }
+    mine = known.map((x) => was[now.indexOf(x)]).filter(Boolean);
+    if (mine.length !== known.length) { takeActs(old, n); return null; }
+  }
+  known.forEach((x, i) => { mine[i].__acts = x.__acts; mine[i].__data = x.__data; });
+  return mine;
+}
+// a place of a plugin's own view: what it shows now is written into what stands there
+export const redraw = (host, nodes) => drawParts(host, [live("all", () => nodes, [{}])]);
+// the page itself wrote on a node a build has made (a class for a moment): the next build is compared with what is there now
+export function wrote(node) { if (node.__put) node.__put = { ...node.__put, attrs: attrsOf(node), html: "" }; }
+// and put nodes in the place of one, as the next build will have them
+export function swap(node, nodes) {
+  const kids = node.parentNode?.__put?.kids, i = kids ? kids.indexOf(node) : -1;
+  if (i >= 0) kids.splice(i, 1, ...nodes.map((n) => (n.__put || n.nodeType !== 1 ? n : own(n))));
+  node.replaceWith(...nodes);
 }
 
 // --- the order. which of the nodes not to move: the longest chain that goes on in the old order (pos — the old place, -1 — new)
@@ -250,6 +310,7 @@ function drawn(p, was, host) {
 }
 // what was built since the last look at it, by key: for the tests and the measure
 let built = [];
+export const builtNow = (key) => { built.push(key); };   // by the owner of a list of its own
 export const builtParts = () => { const list = built; built = []; return list; };
 
 // a theme that follows the core's parts by more than new nodes hears of a drawing that changed something, once a task

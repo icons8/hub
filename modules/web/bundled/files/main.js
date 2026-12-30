@@ -3,6 +3,7 @@
 // plugin: a view of the ☰ menu (#/x/files), on the place of the feed; the groups by agent on the left (on a phone — a
 // choice above the tiles), the tabs by type with their counts, the page's search field, tiles or a list.
 import * as lib from "./lib.js";
+import { on, place, redraw, stay, written } from "/static/js/parts.js";   // what changed is written into what stands
 import registerPanel from "./panel.js";   // a chat's "Files" panel, from the chat's "More" menu
 
 let hub = null;
@@ -104,8 +105,7 @@ function groupRow(id, label, n, icon) {
   if (icon) b.append(hub.icon(icon));
   b.append(el("span", "flib-gname", label));
   if (n != null) b.append(el("span", "flib-n", String(n)));
-  b.addEventListener("click", () => setQ("group", id));
-  return b;
+  return on(b, "click", "group:" + id, () => setQ("group", id));
 }
 
 function groupList(g) {
@@ -147,8 +147,7 @@ function groupSelect(g) {
     const [kind, name] = q.group.split(/:(.*)/);
     add(q.group, kind === "executors" ? `${name}: ${hub.t("web.library.executors")}` : name || q.group);
   }
-  s.addEventListener("change", () => setQ("group", s.value));
-  return s;
+  return on(s, "change", "group", (n) => setQ("group", n.value));
 }
 
 // the way out, back to where the section was opened from (a chat, the list; the page keeps it — open's ctx.close):
@@ -163,8 +162,7 @@ function exitButton(cls, icon, label) {
   b.setAttribute("aria-label", label);
   b.title = label;
   b.append(hub.icon(icon));
-  b.addEventListener("click", leave);
-  return b;
+  return on(b, "click", "leave", leave);
 }
 const FIELD = "input, textarea, select, [contenteditable], [role=menu], .menu, dialog";
 function onKey(e) {
@@ -185,7 +183,7 @@ function headTools() {
     o.selected = q.sort === k;
     sort.append(o);
   }
-  sort.addEventListener("change", () => setQ("sort", sort.value));
+  on(sort, "change", "sort", (n) => setQ("sort", n.value));
   const toggle = (v, icon, label) => {
     const b = el("button", "flib-ib");
     b.type = "button";
@@ -193,8 +191,7 @@ function headTools() {
     b.setAttribute("aria-label", label);
     b.title = label;
     b.append(hub.icon(icon));
-    b.addEventListener("click", () => { view = v; localStorage.setItem("hub.files.view", v); paint(); });
-    return b;
+    return on(b, "click", "view:" + v, () => { view = v; localStorage.setItem("hub.files.view", v); paint(); });
   };
   box.append(sort, toggle("grid", "board", hub.t("web.library.view_grid")), toggle("list", "menu", hub.t("web.library.view_list")));
   return box;
@@ -255,16 +252,14 @@ function paint() {
     more.observe(parts.sentinel);
   }
   const g = data?.groups;
-  parts.side.replaceChildren(...groupList(g));
+  redraw(parts.side, groupList(g));
   const title = el("h2", "flib-title", hub.t("web.library.title"));
-  parts.head.replaceChildren(exitButton("flib-back", "back", hub.t("web.menu.back")), title, typed?.node || "",
-    headTools(), exitButton("flib-close", "close", hub.t("web.library.close_viewer")));
+  redraw(parts.head, [exitButton("flib-back", "back", hub.t("web.menu.back")), title, typed ? stay(typed.node) : "",
+    headTools(), exitButton("flib-close", "close", hub.t("web.library.close_viewer"))]);
   // no "All 0" before the count; a new query keeps the last counts while it is asked. The group choice (a phone's) stands in
   // one row with the tabs
-  const at = parts.tabs.querySelector(".flib-tabs")?.scrollLeft || 0;   // the row stays where it was scrolled
-  parts.tabs.replaceChildren(groupSelect(g), waiting() && !data?.counts ? "" : lib.tabs(hub, data?.counts, q.type, (k) => setQ("type", k)));
-  if (at) parts.tabs.querySelector(".flib-tabs")?.scrollTo({ left: at });
-  parts.notes.replaceChildren(...notes());
+  redraw(parts.tabs, [groupSelect(g), waiting() && !data?.counts ? "" : lib.tabs(hub, data?.counts, q.type, (k) => setQ("type", k))]);
+  redraw(parts.notes, notes());
   const shown = status() || grid();
   if (parts.body.firstChild !== shown || parts.body.childNodes.length !== 1) parts.body.replaceChildren(shown);
 }
@@ -280,10 +275,10 @@ function grid() {
   const next = items.map((it) => {
     const sig = JSON.stringify(it) + lib.ago(hub, it.ts);
     const d = old.get(it.key);
-    return d?.sig === sig ? d : { key: it.key, sig, node: lib.tile(hub, it, { list, row: view === "list" }) };
+    return d?.sig === sig ? d : { key: it.key, sig, node: written(d?.node, lib.tile(hub, it, { list, row: view === "list" })) };
   });
   if (next.length >= drawn.length && drawn.every((d, i) => next[i] === d)) shelf.append(...next.slice(drawn.length).map((d) => d.node));
-  else shelf.replaceChildren(...next.map((d) => d.node));
+  else place(shelf, next.map((d) => d.node));
   drawn = next;
   return shelf;
 }

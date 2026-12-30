@@ -1,5 +1,5 @@
 // The session feed is a document, like a Claude Code transcript: › you, ● model, ● Tool(argument) ⎿ result.
-import { MISS_RECHECK, missed, pictureFrom, pics, players, recheck, tidySoon } from "./medianodes.js";
+import { MISS_RECHECK, missWait, picture, pictureFrom, pics, players, recheck, tidySoon } from "./medianodes.js";
 import { fileNames, quotedBy } from "./quotefind.js";
 import { $, el, icon, time, kb, elapsed, SPIN, REASONS, CHANNELS, stamp, kit, avatarNode, stepNode, chevron, svcButton, OWN, marked } from "./dom.js";
 import { S, renderPane, renderLive, foldOn, runningStep, msgOf } from "./state.js";
@@ -15,16 +15,23 @@ import { sentFileLink, verQuery } from "./sentfile.js";
 import { castOf, castClock } from "./cast.js";
 import { busRow, joinBus } from "./busthread.js";
 import { picked } from "./cards.js";
-import { again, byTurns } from "./keptturns.js";
+import { again, byTurns, keptRow } from "./keptturns.js";
 import { withoutAsides } from "./asides.js"; import { lent } from "./lent.js"; import { switchLine } from "./connectswitch.js";
-import { cutAt } from "./cutat.js"; import { answerLine } from "./firstwords.js";
+import { answerLine } from "./firstwords.js";
 import { row as rowOf } from "./ahead.js";
+import { clamped, replyBottom } from "./feedfold.js";
+import { carry, carried, keptOpen, named, on, timed, whole } from "./parts.js";
 
 // a session reply with file paths — links into "Files"; relative ones resolve from this session's folder; task numbers link to Jira
 const cwdOf = (name) => (S.snap.sessions.find((s) => s.name === name) || {}).cwd;
 // files the session itself opened and edited, newest first: `hub.json` in a reply refers to them
-const knownOf = (name) => (S.snap.timelines[name] || []).filter((x) => x.kind === "tool" && x.input)
-  .map((x) => x.input.file_path || x.input.notebook_path).filter((p) => typeof p === "string" && p.startsWith("/")).reverse();
+let files = { of: null, n: 0, list: [] };   // asked by every text of the chat
+const knownOf = (name) => {
+  const all = S.snap.timelines[name] || [];
+  if (files.of !== all || files.n !== all.length) files = { of: all, n: all.length, list: all.filter((x) => x.kind === "tool" && x.input)
+    .map((x) => x.input.file_path || x.input.notebook_path).filter((p) => typeof p === "string" && p.startsWith("/")).reverse() };
+  return files.list;
+};
 const mdIn = (text, session, ver) => thumbs(linkAll(md(text), cwdOf(session), knownOf(session), session, S.snap.jira,
   S.snap.sessions.map((s) => s.name)), cwdOf(session), ver);  // paths both in `code` and in text
 
@@ -99,7 +106,7 @@ function thumbs(root, cwd, ver) {
   for (const path of seen) {
     // a guess already known to be missing — no preview and no three requests on every snapshot: its placeholder
     // flickered and pushed the text around (the chat text jumped); the file may appear — a background recheck, at most once per MISS_RECHECK
-    if (pictureFrom.get(path) === "none") { again(root, MISS_RECHECK); if (guessed.has(path)) { recheck(path); continue; } }
+    if (pictureFrom.get(path) === "none") { again(root, missWait(path)); if (guessed.has(path)) { recheck(path); continue; } }
     const img = pic("thumb:" + path, ver, () => {
       const img = el("img");
       img.alt = path.split("/").pop();
@@ -109,7 +116,7 @@ function thumbs(root, cwd, ver) {
       // "screenshot.png" from another repo) is removed entirely: it was a path guess, not a sent image. The box is
       // wherever the node is now
       picture(img, path, ver, () => {
-        again(img.closest(".md") || img, MISS_RECHECK); if (!guessed.has(path)) return img.classList.add("broken");
+        again(img.closest(".md") || img, missWait(path)); if (!guessed.has(path)) return img.classList.add("broken");
         img.dataset.gone = "1";   // removed — if the file appears, the next re-render takes a new node (pic)
         const box = img.parentElement;
         img.remove();
@@ -121,42 +128,6 @@ function thumbs(root, cwd, ver) {
   }
   if (box.children.length) root.append(box);
   return root;
-}
-
-// the image comes from the page (/api/file: files the session showed to the owner; "Files" serves remote tailnet
-// clients only the project folders); if that fails — from "Files", as before (on this machine it sees the whole disk)
-// A second error after the src swap may be a late one from the first address (the image from "Files" is loading
-// meanwhile) — "not found" only if the fallback address does not load in a probe either
-// The page remembers where the image loaded from: the feed is rebuilt on every snapshot, and without this each
-// re-render would ask /api/file again and flicker until the swap
-// the address of a picture carries the number of its message's event (sentfile.js verQuery); the number is part of the
-// node's key too: one message keeps its node across re-renders, a later one loads anew
-function picture(img, path, ver, failed = null) {
-  const own = "/api/file?path=" + encodeURIComponent(path) + verQuery(ver), raw = `${FILES()}/raw?path=${encodeURIComponent(path)}${verQuery(ver)}`;
-  img.addEventListener("load", () => {
-    img.classList.remove("broken");
-    pictureFrom.delete(path);
-    pictureFrom.set(path, img.dataset.raw ? "raw" : "own");
-    if (pictureFrom.size > 500) pictureFrom.delete(pictureFrom.keys().next().value);
-  });
-  img.addEventListener("error", () => {
-    if (!img.dataset.raw) {
-      img.dataset.raw = "1";
-      img.src = raw;
-    } else if (failed && !img.dataset.checked) {
-      img.dataset.checked = "1";
-      const probe = new Image();
-      probe.onerror = () => { missed(path); failed(); };
-      probe.src = raw;
-    }
-  });
-  // already known missing — a badge at once and a single request, in case it has appeared
-  if (failed && pictureFrom.get(path) === "none") {
-    img.classList.add("broken");
-    img.dataset.raw = img.dataset.checked = "1";
-  }
-  if (pictureFrom.get(path) === "raw") img.dataset.raw = "1";
-  img.src = img.dataset.raw ? raw : own;
 }
 
 // a feed image is the same node between re-renders: the feed is rebuilt on every snapshot (during a turn — once a
@@ -312,7 +283,7 @@ function pasteHead(href) {
 // the paste in the feed is a card of the apps' FeedTile: its first words and its size on a fill, a click gets the file;
 // aria-busy while its words are read
 function pasteTile(a, f) {
-  a.classList.add("paste-tile");
+  whole(a).classList.add("paste-tile");   // it takes its title when that is read
   const head = el("span", "pt-title", t("web.feed.pasted_text")), size = el("span", "pt-size", kb(f.size || 0));
   const name = (words) => a.setAttribute("aria-label", `${t("web.feed.pasted_text")}: ${words ? words + ", " : ""}${kb(f.size || 0)}`);
   a.title = f.name || "";
@@ -418,7 +389,7 @@ function toolDetails(it) {
   } else if (it.result != null) {
     full.append(it.name === "Read" && it.status !== "error" ? readEl(it.result, file) : linkAbsPaths(el("pre", null, it.result), S.cur?.name));
   }
-  full.addEventListener("click", (e) => e.stopPropagation());
+  on(full, "click", "inside", (n, e) => e.stopPropagation());
   return full;
 }
 
@@ -443,7 +414,7 @@ function subSteps(it) {
   const box = el("div", "sub-steps"), shown = subOpen.has(it.id);
   const btn = el("button", "linkbtn", (shown ? "▾ " : CLOSED + " ") + t("web.feed.sub_steps"));
   btn.type = "button";
-  btn.addEventListener("click", (e) => { e.stopPropagation(); shown ? subOpen.delete(it.id) : subOpen.add(it.id); renderPane(); });
+  on(btn, "click", "sub", (n, e) => { e.stopPropagation(); shown ? subOpen.delete(it.id) : subOpen.add(it.id); renderPane(); });
   box.append(btn);
   if (!shown) return box; if (it.status === "running") again(box, 3000);
   const c = subCache.get(it.id);
@@ -459,9 +430,12 @@ function subSteps(it) {
     st.dataset.st = x.status;
     sm.append(st, el("b", null, toolName(x.name)), el("span", "arg", arg ? ` (${arg})` : ""));
     d.append(sm);
-    const fill = () => { if (d.open && d.childElementCount === 1) d.append(toolDetails({ ...x, session: it.session || S.cur?.name })); };
-    d.addEventListener("toggle", () => { d.open ? subStepOpen.add(x.id) : subStepOpen.delete(x.id); fill(); });
-    fill();
+    if (d.open) d.append(toolDetails({ ...x, session: it.session || S.cur?.name }));
+    on(keptOpen(d), "toggle", "step:" + x.id, (n) => {
+      if (subStepOpen.has(x.id) === n.open) return;
+      n.open ? subStepOpen.add(x.id) : subStepOpen.delete(x.id);
+      renderPane();   // what is in it
+    });
     list.append(d);
   }
   if (!c.data.items.length) list.append(el("div", "hint", t("web.feed.sub_none")));
@@ -472,26 +446,23 @@ function subSteps(it) {
 // "Reply": the target is remembered together with the feed where it was pressed (view) — that feed's input field will show what is being replied to
 // a reply takes the field off a question card (dock.js S.cardAim): the words go where the owner pointed last
 export function replyTo(target) { S.replyTarget = { ...target, view: S.cur?.name }; S.cardAim = null; renderPane(); $("msg")?.focus(); }
-function replyBtn(label, target, cls = "reply-btn") {
+export function replyBtn(label, target, cls = "reply-btn") {
   const btn = el("button", `linkbtn ${cls}`, label);
   btn.type = "button";
-  btn.addEventListener("click", () => replyTo(target));
-  btn.__reply = target;   // ⌘↑/⌘↓ pick a row to reply to by its button (js/msgkeys.js)
-  return btn;
+  on(btn, "click", "reply", () => replyTo(target));
+  return carry(btn, { reply: target });   // ⌘↑/⌘↓ pick a row to reply to by its button (js/msgkeys.js)
 }
 // "Copy" next to "Reply": the whole message; for a moment it says it copied (a theme shows its own sign), as the app's row does
 function copyBtn(text) {
   const label = t("web.quote.copy"), btn = el("button", "linkbtn copy-btn", label);
   btn.type = "button";
   btn.title = label;
-  let back = 0;
-  btn.addEventListener("click", () => copyText(text).then(() => {
-    btn.textContent = btn.title = t("web.markdown.copied");
-    btn.classList.add("done");
-    clearTimeout(back);
-    back = setTimeout(() => { btn.textContent = btn.title = label; btn.classList.remove("done"); }, 1400);
-  }, () => banner(t("web.markdown.copy_failed"))));
-  return btn;
+  return on(btn, "click", "copy", (n) => { copyText(text).then(() => {
+    n.textContent = n.title = t("web.markdown.copied");
+    n.classList.add("done");
+    clearTimeout(n.__back);
+    n.__back = setTimeout(() => { n.textContent = n.title = label; n.classList.remove("done"); }, 1400);
+  }, () => banner(t("web.markdown.copy_failed"))); });
 }
 
 // emoji reactions (as in Telegram): on the owner's own message the core sets 👀 "taken" → 👍 "replied"; on a session's
@@ -556,7 +527,7 @@ function reactions(it, target, quote) {
     // one press, one action: such a 👍 always goes to the answer; the reaction changes with "Reaction", as anywhere.
     // The link is read at the press: a row whose markup did not change keeps its node across snapshots (main.js), and
     // the link's row number is not in the markup
-    chip.addEventListener("click", () => { const to = answerOf(it); return to ? S.jumpAnswer(it, to) : flip(key); });
+    on(chip, "click", "react", () => { const to = answerOf(it); return to ? S.jumpAnswer(it, to) : flip(key); });
     box.append(chip);
     // next to such a 👍 "Reaction" changes the reaction (the press on the 👍 is taken): here, beside the badge, so it never
     // wraps the time row on a phone. Classic only: Clean hides it (clean.css), there an own message carries the badge alone
@@ -565,7 +536,7 @@ function reactions(it, target, quote) {
   for (const e of open ? reactionSet() : []) {
     const b = emojiBtn("react-pick", e, e === cur ? t("web.feed.react_remove") : t("web.feed.react_pick", { emoji: e }));
     b.setAttribute("aria-pressed", String(e === cur));
-    b.addEventListener("click", () => set(e === cur ? "" : e));
+    on(b, "click", "react:" + e, () => { set(e === cur ? "" : e); });
     box.append(b);
   }
   return box.childNodes.length ? box : null;
@@ -575,7 +546,7 @@ function reactBtn(target) {
   const add = el("button", "linkbtn react-add", t("web.feed.react_add"));
   add.type = "button";
   add.setAttribute("aria-expanded", String(S.openSteps.has("r" + target)));
-  add.addEventListener("click", () => flip("r" + target));
+  on(add, "click", "react-add", () => flip("r" + target));
   return add;
 }
 
@@ -597,7 +568,7 @@ function toolRow(it) {
       a.target = "_blank";
       a.rel = "noopener";
       a.title = t("web.feed.open_in_files", { path });
-      a.addEventListener("click", (e) => e.stopPropagation());
+      on(a, "click", "file", (n, e) => e.stopPropagation());
       argEl.replaceChildren("(", a, ")");
     }
     call.append(el("b", null, toolName(it.name)), argEl);
@@ -618,79 +589,9 @@ function toolRow(it) {
   r.setAttribute("aria-expanded", String(open));
   r.setAttribute("aria-label", t("web.feed.tool_label", { name: toolName(it.name), action: open ? t("web.feed.collapse") : t("web.feed.show_io") }));
   const toggle = () => { open ? S.expanded.delete(it.id) : S.expanded.add(it.id); renderPane(); };
-  r.addEventListener("click", toggle);
-  r.addEventListener("keydown", (e) => { if (e.target === r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(); } });
+  on(r, "click", "step", toggle);
+  on(r, "keydown", "step", (n, e) => { if (e.target === n && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(); } });
   return r;
-}
-
-// a long message from another participant: whole while it fits two thirds of the feed's height, taller — cut to half that
-// bar with "more". Decided once, on the page at first show (foldTall): a message shown whole stays whole when new ones
-// come or the window gets smaller, an opened one stays open. An answered one (fold, the "Fold the answered" checkbox) is
-// gray, two lines: so there is no guessing whether the owner has replied to it
-const FOLD = 140;
-const cuts = new Map();   // message key → the height it is cut to, px; 0 — shown whole
-// a second "Reply" under a message taller than the feed's visible area: there is no wish to scroll back up having read it to
-// the end. It is not drawn until the page has measured the message (foldTall, together with the fold): the text node is marked
-// data-tall and carries what the button needs. Once the message was taller it keeps the button; one that was not is measured
-// again at the next render
-const talls = new Set();   // keys of the messages that were taller than the feed
-function replyBottom(it, body, label, target, after) {
-  const id = it.id ?? it.seq, key = "t" + it.kind + id;
-  if (id == null) return null;
-  if (talls.has(key)) return replyBtn(label, target, "reply-btn-bottom");
-  body.dataset.tall = key;
-  body.lowReply = { label, target, after };
-  return null;
-}
-function clamped(it, body, fold = false) {
-  const text = String(it.text || ""), lines = text.split("\n").length;
-  // short — below the bar on any screen, not measured
-  if (fold ? !(text.length > FOLD || lines > 2) : text.length < 500 && lines < 10) return body;
-  const key = "m" + (it.id ?? it.seq), open = S.openSteps.has(key), cut = fold ? null : cuts.get(key);
-  if (cut === 0) return body;
-  const box = el("div", open ? "" : fold ? "clamp-2" : "clamp");
-  box.append(body);
-  const more = el("button", "linkbtn clamp-more", open ? t("web.feed.show_less") : t("web.feed.show_all"));
-  more.type = "button";
-  more.setAttribute("aria-expanded", String(open));
-  more.addEventListener("click", () => { open ? S.openSteps.delete(key) : S.openSteps.add(key); renderPane(); });
-  const wrap = el("div");
-  if (!fold && cut == null) { wrap.dataset.cut = key; more.hidden = true; }   // not decided yet: whole, foldTall measures it
-  else if (!fold && !open) box.style.maxHeight = cut + "px";
-  wrap.append(box, more);
-  return wrap;
-}
-
-// the feed is on the page: messages not decided yet are measured against two thirds of its height (not less than half the
-// window, so an open keyboard does not cut everything short) — "more" only for very long messages, as in the app; the cut
-// ends on a whole line. All measured first, then all written: one layout, not one per message
-export function foldTall(feed) {
-  if (!feed?.clientHeight) return;
-  const bar = Math.max(feed.clientHeight, window.innerHeight / 2) * 2 / 3;
-  const todo = [], tall = [];
-  for (const body of feed.querySelectorAll(`[data-tall]${OWN}`)) {
-    if (body.getClientRects().length) tall.push([body, body.getBoundingClientRect().height > feed.clientHeight]);
-  }
-  for (const wrap of feed.querySelectorAll(`[data-cut]${OWN}`)) {
-    const box = wrap.firstElementChild;
-    if (!box.getClientRects().length) continue;   // in a closed step: measured when shown
-    todo.push([wrap, box, box.scrollHeight > bar ? cutAt(box, bar / 2) : 0]);
-  }
-  for (const [wrap, box, cut] of todo) {
-    const key = wrap.dataset.cut;
-    cuts.set(key, cut);
-    delete wrap.dataset.cut;
-    if (!cut) { wrap.replaceWith(...box.childNodes); continue; }   // whole: as the next build makes it (clamped)
-    if (!S.openSteps.has(key)) box.style.maxHeight = cut + "px";
-    wrap.lastElementChild.hidden = false;
-  }
-  for (const [body, high] of tall) {
-    if (!high) continue;   // not tall now: stays marked and is measured again at the next render (the feed may have changed its size)
-    const { label, target, after } = body.lowReply;
-    talls.add(body.dataset.tall);
-    delete body.dataset.tall;
-    after.after(replyBtn(label, target, "reply-btn-bottom"));
-  }
 }
 
 // the words in a thread with another hub: rendered and folded like any message of another participant (the "Fold long
@@ -763,7 +664,7 @@ function letterRow(it, status) {
         btn.setAttribute("aria-label", `${t("web.feed.agent_letter", { name: it.agent })}: ${gist}`);
         btn.append(chevron(false, "chat-chev"), el("span", "chat-preview", gist));
       }
-      btn.addEventListener("click", () => {
+      on(btn, "click", "letter", () => {
         S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key);
         renderPane();
         document.querySelector(`[data-key="${CSS.escape(keyOf(it))}"]${OWN} .letter-head`)?.focus();
@@ -819,7 +720,7 @@ function svcFold(it) {
   const key = "s" + (it.id ?? it.seq), open = S.openSteps.has(key) !== (S.compact && S.brief.task);
   const svc = el("div", "hubth-svc");
   const btn = svcButton(open);
-  btn.addEventListener("click", () => { flip0(key); renderPane(); });
+  on(btn, "click", "service", () => { flip0(key); renderPane(); });
   svc.append(btn);
   if (open) svc.append(el("pre", null, String(it.text || "")));
   return svc;
@@ -843,7 +744,7 @@ function groupRow(g) {
     // "N messages" can be turned off with a checkbox: the group can be expanded without it
     if (!S.compact || S.brief.count) head.append(el("span", "chat-count", t("web.feed.messages", { count: n })));
     head.append(chevron(open, "chat-chev"));
-    head.addEventListener("click", () => { S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key); renderPane(); });
+    on(head, "click", "group", () => { S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key); renderPane(); });
     b.append(head);
     if (open) { const body = el("div", "chat-body"); body.append(...g.items.map((x) => shownAs(KINDS.in(x), x))); b.append(body); }
   });
@@ -851,7 +752,7 @@ function groupRow(g) {
 }
 
 // what can be done with a selected fragment of a row (js/quotesel.js): reply — the "Reply" target without a quote, react — the row for a reaction
-const quotable = (r, q) => { if (q) r.__quote = q; return r; };
+const quotable = (r, q) => (q ? carry(r, { quote: q }) : r);
 // who "Reply" goes to for a row: a session's reply — to it, another session's reply (reply) — to that one, with its delegation
 const replyOf = (it) => (it.kind === "reply" ? { session: it.from, delegation: it.delegation } : { session: S.cur.name });
 // who "Reply" goes to for a row that is not a session reply: a message from another session — to it, if it exists in
@@ -948,12 +849,12 @@ function inReply(it) {
   }
   line.setAttribute("role", "button");
   line.tabIndex = 0;
-  const go = () => {
+  const go = (n) => {
     if (!document.getSelection()?.isCollapsed) return;   // the quote text was being selected, not pressed
-    if (S.jumpQuote?.(it) === false) line.classList.toggle("open");
+    if (S.jumpQuote?.(it) === false) n.classList.toggle("open");
   };   // without a feed — as before: expand
-  line.addEventListener("click", go);
-  line.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+  on(line, "click", "quote", go);
+  on(line, "keydown", "quote", (n, e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(n); } });
   return note ? [line, el("div", "hint quote-note", t(NOTES[note]))] : [line];
 }
 
@@ -1066,7 +967,7 @@ const KINDS = {
       return;
     }
     // a document opens its source in "Files", a picture from the page (sentfile.js: a card's "Result" opens it the same way)
-    const box = el("div", "attach-list"), a = sentFileLink(it, who);
+    const box = el("div", "attach-list"), a = named(sentFileLink(it, who), "file");   // it leads to where its picture has loaded from
     if (it.image) {
       const img = sized(pic("sent:" + it.path, it.seq, () => {
         const img = el("img");
@@ -1169,7 +1070,7 @@ KINDS.outgoing = (it) => {
     // the head keeps the core's line, unseen (the same width and height as that row's), with the word over it
     const w = el("span", "outgoing-sending", t(it.kept ? "web.feed.outgoing_kept" : "web.feed.outgoing_sending"));   // kept: no hub yet
     const late = Math.max(0, 400 - Math.round(Date.now() - (it.left || Date.now())));
-    if (late < 400) w.style.animationDelay = late + "ms";
+    timed(w).style.animationDelay = late < 400 ? late + "ms" : "";
     b.firstElementChild.classList.add("outgoing-head");
     b.firstElementChild.append(w);
   } else {
@@ -1187,19 +1088,20 @@ function detailed(list, first, last, prev) {
   let group = null;
   for (const it of list) {
     const sys = service(it);
-    if (sys && group) { group.append(el("div", null, `${it.text}, ${time(it.ts)}`)); continue; }
-    const node = item(it);
-    group = sys ? node.querySelector(".b") : null;
-    if (it.kind === "in" && (out.length || !first)) node.classList.add("turn");  // a new message is a new turn: top margin
-    if (it.kind === "out" && prev !== "out") authored(node);
+    if (sys && group) { group.more.push(it); continue; }
+    const d = rowIt(it);
+    group = sys ? d : null;
+    if (it.kind === "in" && (out.length || !first)) d.turn = true;  // a new message is a new turn: top margin
+    if (it.kind === "out" && prev !== "out") d.by = author();
     prev = it.kind;
-    out.push(node);
+    out.push(d);
   }
   return out;
 }
 
 // the author's name at the start of a session's prose: whose remark it is is visible without the page header
-function authored(node, name = S.cur && (S.cur.kind === "hub" ? "hub" : S.cur.name)) {
+const author = () => S.cur && (S.cur.kind === "hub" ? "hub" : S.cur.name);
+function authored(node, name) {
   const b = node.querySelector(":scope > .b");
   if (b && name) { b.prepend(byline(name)); marked(b, node); } return node;
 }
@@ -1254,9 +1156,9 @@ function stepsRow(mid, live) {
   const g = el("span", "g" + (live ? " spin" : ""), live ? SPIN[0] : open ? "▾" : CLOSED);
   g.setAttribute("aria-hidden", "true");
   b.append(g, el("span", null, stepsLabel(mid, live)));
-  b.addEventListener("click", () => { S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key); renderPane(); });
+  on(b, "click", "steps", () => { S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key); renderPane(); });
   wrap.append(b);
-  if (open) { const inner = el("div", "steps-body"); inner.append(...detailed(mid, true)); wrap.append(inner); }
+  if (open) { const inner = el("div", "steps-body"); inner.append(...detailed(mid, true).map(rowNode)); wrap.append(inner); }
   return wrap;
 }
 
@@ -1301,10 +1203,10 @@ export function items(list, compact = S.compact, running = false) {
   list = withoutAsides(joinBus(list), compact);
   markResolved(list, compact);
   for (const x of list) if (x.kind === "ask" && x.request_id) remember(x);   // what an answer row chose from
-  // turn by turn: one that has not changed keeps its rows (keptturns.js)
-  if (!compact) return byTurns(list.filter((x) => !silent(x)), (x) => !service(x), running, detailed);   // here an entry is a turn
+  // the rows are described turn by turn, and drawn: one that has not changed stays as it is (keptturns.js)
+  if (!compact) return byTurns(list.filter((x) => !silent(x)), (x) => !service(x), running, (...a) => detailed(...a).map(drawRow));   // here an entry is a turn
   return byTurns(groupRuns(unidle(unrelay(list), running)), (x) => x.kind === "in" && !x.relayed && !x.command && ownerAsk(x), running,
-    (part, first, last) => briefTurn(part, first, last && running));
+    (part, first, last) => briefTurn(part, first, last && running).map(drawRow));
 }
 // the rows of one turn in "Brief"; first — nothing stands above it
 function briefTurn(list, first, running) {
@@ -1314,7 +1216,7 @@ function briefTurn(list, first, running) {
   // which steps are drawn: without the "Steps of a finished turn" checkbox, only while the turn runs; a row reached via a
   // quote is among the steps: its steps row is drawn even without the checkbox
   const stepsOf = (part, live) => (part.length && (S.brief.steps ? part.some((x) => ["tool", "out", "in"].includes(x.kind)) || live
-    : live || part.some((x) => jump.reveal.has(keyOf(x)))) ? stepsRow(part, live) : null);
+    : live || part.some((x) => jump.reveal.has(keyOf(x)))) ? { mid: part, live, inline: false } : null);
   const close = (last) => {
     const live = last && running;
     // a row of the hub's turn on an away card (the core marks it `quiet`, whatever it wrote before its "—") is never a
@@ -1323,7 +1225,7 @@ function briefTurn(list, first, running) {
     const hush = outs.length && silent(outs[outs.length - 1]);   // the turn ended with "—": no reply
     mid = mid.filter((x) => !silent(x));
     const errors = mid.filter((x) => x.kind === "out" && x.error);
-    for (const e of errors) out.push(item(e));
+    for (const e of errors) out.push(rowIt(e));
     let rest = mid.filter((x) => !errors.includes(x));
     // every reply of the turn stays in view, each with the steps before it above it: a reply the owner has started
     // reading is not hidden in the steps when a later one ("saved to memory") comes, the running turn included
@@ -1331,10 +1233,9 @@ function briefTurn(list, first, running) {
       let from = 0;
       rest.forEach((x, i) => {
         if (x.kind !== "out" || x.quiet) return;
-        const node = item(x), steps = stepsOf(rest.slice(from, i), false);
-        if (steps) { steps.classList.add("inline"); node.querySelector(".b").prepend(steps); }  // steps go above the reply
-        if (!from || steps) authored(node);   // a reply right under the previous one: the name is already above
-        out.push(node);
+        const steps = stepsOf(rest.slice(from, i), false);
+        if (steps) steps.inline = true;
+        out.push(rowIt(x, { steps, by: !from || steps ? author() : undefined }));   // a reply right under the previous one: the name is already above
         from = i + 1;
       });
       rest = rest.slice(from);
@@ -1350,14 +1251,10 @@ function briefTurn(list, first, running) {
       // the turn is running: its steps and reply come below, in one piece; words passed to the mini-hub start no turn
       // here — after a finished turn its reply is drawn above them (they are not a request it answered)
       if (!it.midturn) close(false);
-      const node = item(it);
-      if (!it.midturn && (out.length || !first)) node.classList.add("turn");
-      out.push(node);
+      out.push(rowIt(it, { turn: !it.midturn && (out.length > 0 || !first) }));
     } else if (it.command) {
       close(false);
-      const node = item(it);
-      if (it.kind === "in" && (out.length || !first)) node.classList.add("turn");
-      out.push(node);
+      out.push(rowIt(it, { turn: it.kind === "in" && (out.length > 0 || !first) }));
     } else if (ANCHORS.has(it.kind) && ownerAsk(it) && !serviceNote(it)) {
       close(false);
       const prev = out[out.length - 1];
@@ -1369,21 +1266,14 @@ function briefTurn(list, first, running) {
         else { chats.add(it); out.push(it); }
         continue;
       }
-      const node = item(it);
-      if (it.kind === "in" && (out.length || !first)) node.classList.add("turn");
-      out.push(node);
+      out.push(rowIt(it, { turn: it.kind === "in" && (out.length > 0 || !first) }));
     } else {
       if (it.kind === "in") close(false);  // someone else's message is a new turn: the previous reply stays in view
       mid.push(it);
     }
   }
   close(true);
-  return out.map((x, i) => {
-    if (!chats.has(x)) return x;
-    const node = item(x);
-    if (i || !first) node.classList.add("turn");
-    return node;
-  });
+  return out.map((x, i) => (chats.has(x) ? rowIt(x, { turn: i > 0 || !first }) : x));
 }
 
 // a text block is an entry row, except tool steps and service rows (an answer to a question counts as text); the
@@ -1391,15 +1281,14 @@ function briefTurn(list, first, running) {
 export const textBlock = (n) => !!n.dataset?.key && !n.matches(".row.tool, .row.sys:not(.answer)");
 
 // which entry a feed row shows: hub.messageAt (ext.js, Plugin API 1.36) reads a row's message from it
-const shown = new WeakMap();
-const shownAs = (node, it) => { if (node?.nodeType === 1) shown.set(node, it); return node; };
+const shownAs = (node, it) => (node?.nodeType === 1 ? carry(node, { entry: it }) : node);
 // a feed row (or a node inside one) → the facts of its message for a plugin, or null (not a feed row). session — whose
 // feed it is; kind — the feed kind ("in" a message to the session, "out" its reply...); mine — the owner's own words;
 // target — what POST /api/react takes for this row (null: the row takes no reaction), as the feed's own reactions do;
 // text — the message as it was written (markdown), null when the row has none
 export function messageOf(node) {
   const r = node?.closest?.(".feed .row");
-  const it = r && shown.get(r);
+  const it = r && carried(r).entry;
   if (!it || !S.cur || !KINDS[it.kind]) return null;   // a service line (a restart, "in the schedule…") is not a message
   const mine = it.kind === "in" && !it.sender && !it.to && !it.agent && !it.hubbus && memberOf(it) === null;
   // as the feed's own reactions: only while the "Reactions" module is on
@@ -1408,31 +1297,40 @@ export function messageOf(node) {
   return Object.freeze({ session: S.cur.name, kind: it.kind, mine, target, text: typeof it.text === "string" ? it.text : null });
 }
 
-// a row kept on the page instead of its fresh build (main.js mergeFeed: the same markup) takes from the build what the
-// markup does not show — the entry it stands for (hub.messageAt) and the target of a reply to a quote of it — for itself
-// and the rows inside it (the same markup: the same rows in the same order)
-export function adopt(old, fresh) {
-  const was = [old, ...old.querySelectorAll(".row")], now = [fresh, ...fresh.querySelectorAll(".row")];
-  now.forEach((n, i) => {
-    const o = was[i];
-    if (!o) return;
-    if (shown.has(n)) shown.set(o, shown.get(n));
-    if (n.__quote) o.__quote = n.__quote; else delete o.__quote;
-  });
-}
-
+// what finishes itself after it was built (a link that waits for its path, a diagram, a picture that may not be there) or has a button of its
+// own: a changed one is another one
+const WHOLE = ".md > *, .tool .full > :not(.sub-steps)";
 export const item = (it) => rowOf(it, build);
+// a row of the chat: d — {it — its entry, turn — a new message stands above it, by — whose words: the name goes before them, steps — the
+// steps above a reply, more — the service lines after this one}. Only the row something of which has changed is built (keptturns.js)
+const rowIt = (it, more = {}) => ({ it, turn: false, by: undefined, steps: null, more: [], ...more });
+const stepsKey = (d) => "steps:" + keyOf(d.mid[0]);
+function drawRow(d) {
+  if (d.mid) return keptRow(stepsKey(d), d.mid, [d.live, d.inline], () => stepsNode(d));
+  const { it } = d, list = [...(it.items || [it]), ...(d.steps?.mid || []), ...d.more];
+  return keptRow(keyOf(it), list, [d.turn, d.by, d.steps?.live, d.more.length], () => rowNode(d), it);
+}
+const stepsNode = (d) => { const n = stepsRow(d.mid, d.live); if (d.inline) n.classList.add("inline"); return n; };
+function rowNode(d) {
+  const node = item(d.it), b = d.more.length || d.steps ? node.querySelector(".b") : null;
+  for (const x of d.more) b.append(el("div", null, `${x.text}, ${time(x.ts)}`));
+  if (d.steps) b.prepend(stepsNode(d.steps));   // steps go above the reply
+  if (d.by !== undefined) authored(node, d.by);
+  if (d.turn) node.classList.add("turn");
+  return node;
+}
 function build(it) {
   const make = KINDS[it.kind];
   const node = make ? make(it) : row(it.code === "stopped" ? "sys stopped" : "sys", it.code === "stopped" ? "●" : "", (b) => { b.textContent = `${it.text}, ${time(it.ts)}`; });
   if (node?.dataset) node.dataset.key = keyOf(it);   // the feed uses it to keep the reading position (main.js)
   // a message the touch screen's menu serves (js/msgmenu.js): its buttons under the message are hidden there
   if (make && node?.matches && !node.matches(".tool, .sys:not(.answer), .chat-group, .outgoing")) node.dataset.msg = "";
+  for (const n of node?.querySelectorAll?.(WHOLE) || []) whole(n);
   if (node?.dataset && it.news) node.dataset.news = "1";   // a result that is new for the owner (the core): the "New" count and the mark go by it
   if (node?.classList && jump.flash === keyOf(it) && Date.now() < jump.until) node.classList.add("flash");
   if (node?.classList && jump.arrive === keyOf(it) && Date.now() - jump.arriveAt < ARRIVE_MS) {   // the "To the latest" button led here: the highlight goes on from where it was
     node.classList.add("arrive"); again(node, ARRIVE_MS - (Date.now() - jump.arriveAt));   // and goes off when it is over
-    node.style.animationDelay = `-${Date.now() - jump.arriveAt}ms`;
+    timed(node).style.animationDelay = `-${Date.now() - jump.arriveAt}ms`;
   }
   if (it.mod && node?.querySelector) modBadge(node, it.mod);
   return shownAs(node, it);

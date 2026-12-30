@@ -5,6 +5,7 @@
 // plates have the live sizes. The look is in clean/clean.css; everywhere else the old lines stay.
 import { el } from "./dom.js";
 import { t } from "./i18n.js";
+import { timed } from "./parts.js";
 
 export const WAIT_MS = 300;
 const FADE_MS = 200;   // the plates' fade-in after the wait (clean.css .sk-late)
@@ -41,7 +42,7 @@ export function feedSkeleton(name) {
   const root = el("div", "feed-loading sk-feed" + (late ? " sk-late" : ""));
   root.setAttribute("role", "status");
   root.setAttribute("aria-label", t("web.main.feed_loading"));
-  if (late) root.style.setProperty("--sk-wait", `${Math.round(left)}ms`);
+  if (late) timed(root).style.setProperty("--sk-wait", `${Math.round(left)}ms`);
   const art = el("div", "sk-art");
   art.setAttribute("aria-hidden", "true");
   for (const [kind, lines, width] of SHAPE) {
@@ -61,7 +62,7 @@ export function feedSkeleton(name) {
   // the band goes on from where it was: the feed is rebuilt on every snapshot, and a new element would start its sweep over
   const shine = el("span", "sk-shine");
   const sweep = sweepMs();
-  if (sweep) shine.style.animationDelay = `-${Math.round((performance.now() - began.get(name)) % sweep)}ms`;
+  if (sweep) timed(shine).style.animationDelay = `-${Math.round((performance.now() - began.get(name)) % sweep)}ms`;
   root.append(art, shine);
   return root;
 }

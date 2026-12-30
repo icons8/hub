@@ -4,6 +4,7 @@
 // ☰ menu next to "Flow" (#/x/usage); the server is queried only while the view is drawn, at most once a minute.
 // A hub with Codex sessions (experiment): Codex gives tokens, not dollars — a hub with both gets a second block, "other",
 // of the same form in the other unit; a hub only on Codex — the whole page in tokens (unit).
+import { named, on, redraw } from "/static/js/parts.js";   // what changed is written into what stands
 import { phonePage } from "./phone.js";   // the layout of a narrow screen
 
 let hub = null;
@@ -183,11 +184,10 @@ function daysChart(v, key) {
     f.style.height = `${Math.max(d.total ? 3 : 0, (d.total / max) * 100)}%`;
     track.append(f);
     b.append(val, track, dayLabel(d.day, i, days.length));
-    b.addEventListener("click", () => { period[key] = i === days.length - 1 ? "today" : `day:${d.day}`; paint(); });
-    row.append(b);
+    row.append(on(b, "click", `day:${key}:${d.day}`, () => { period[key] = i === days.length - 1 ? "today" : `day:${d.day}`; paint(); }));
   });
+  row.dataset.block = key;   // watched once it is on the page (paint)
   wrap.append(row);
-  watchDays(row, key);
   return wrap;
 }
 
@@ -237,8 +237,7 @@ function periods(v, key) {
     t.type = "button";
     t.setAttribute("role", "tab");
     t.setAttribute("aria-selected", String(p === id));
-    t.addEventListener("click", () => { period[key] = id; paint(); });
-    tabs.append(t);
+    tabs.append(on(t, "click", `period:${key}:${id}`, () => { period[key] = id; paint(); }));
   }
   if (p.startsWith("day:")) {
     const d = v.days.findIndex((x) => x.day === p.slice(4));
@@ -246,7 +245,7 @@ function periods(v, key) {
     t.type = "button";
     t.setAttribute("role", "tab");
     t.setAttribute("aria-selected", "true");
-    tabs.append(t);
+    tabs.append(on(t, "click", `period:${key}:${p}`, () => {}));
   }
   return tabs;
 }
@@ -284,7 +283,7 @@ function sessionsTable(v, key) {
   const table = el("div", "us-rows");
   const max = list[0].total || 1;
   for (const g of list) {
-    const row = el("div", "us-row");
+    const row = named(el("div", "us-row"), g.name);
     const name = nameLink(g.name);
     const main = el("div", "us-main");
     main.append(name);
@@ -293,7 +292,7 @@ function sessionsTable(v, key) {
       const more = el("button", "us-kids", `${open.has(id) ? "▾" : "▸"} ${hub.t("web.usage.executors", { count: g.kids.length })}`);
       more.type = "button";
       more.setAttribute("aria-expanded", String(open.has(id)));
-      more.addEventListener("click", () => { open.has(id) ? open.delete(id) : open.add(id); paint(); });
+      on(more, "click", "kids:" + id, () => { open.has(id) ? open.delete(id) : open.add(id); paint(); });
       main.append(more);
     }
     const bar = el("span", "us-rbar");
@@ -364,7 +363,7 @@ function paint() {
   page.append(head);
   if (!data) {
     page.append(el("p", "us-empty", failed ? hub.t("web.usage.load_failed", { error: failed }) : hub.t("web.usage.loading")));
-    box.replaceChildren(page);
+    redraw(box, [page]);
     return;
   }
   // a hub with Claude and Codex: each its own block under its heading — dollars and tokens never go into one sum
@@ -385,8 +384,10 @@ function paint() {
     page.append(el("p", "us-note", hub.t(v.unit === "tokens" ? "web.usage.cx_f_note_tokens" : "web.usage.note")));
   }
   if (failed) page.append(el("p", "us-warn", hub.t("web.usage.refresh_failed", { error: failed })));
-  box.replaceChildren(page);
+  redraw(box, [page]);
+  for (const row of box.querySelectorAll(".us-days .us-cols")) if (seenRows[row.dataset.block] !== row) watchDays(seenRows[row.dataset.block] = row, row.dataset.block);
 }
+const seenRows = {};   // the rows of days on the page: a changed one is the same node
 
 export default function register(h) {
   hub = h;

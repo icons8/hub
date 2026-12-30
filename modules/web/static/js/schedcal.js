@@ -2,12 +2,13 @@
 // week and the month are one grid of days with the jobs by name. What does not tell one day from another — the daily jobs of a
 // full week, the ones that run many times a day — stands above the grid as one line each that unfolds.
 // The runs come from the core (schedruns.js). The page is redrawn with every snapshot: the calendar keeps its nodes and replaces
-// only those whose content changed (keep), so a hover, a tooltip, the scroll and an open row stay.
-import { el, placeNodes, lookSig } from "./dom.js";
+// only what changed in them (keep), so a hover, a tooltip, the scroll and an open row stay.
+import { el, lookSig } from "./dom.js";
 import { S, render, renderLive } from "./state.js";
 import { clock } from "./clock.js";
 import { dir, locale, t } from "./i18n.js";
 import { setOpen } from "./keepopen.js";
+import { on, place, written } from "./parts.js";
 import { focusOn, goTo, moved, onPhone, onWidth, settle, turnTo, viewNow, VIEWS, visit, wanted } from "./schedaddr.js";
 import { dayIn, dayNo, dayShort, daysOf, dayTitle, firstDay, monthOf, shift, title, weekday, weekdayFull, zoneOk } from "./caldays.js";
 import { runsFor, zoneNow } from "./schedruns.js";
@@ -40,22 +41,22 @@ export function viewSwitch() {
 }
 onWidth(() => { if (S.selected === ":schedule") render(); });
 
-function button(cls, focus, on, text) {
+function button(cls, focus, act, text) {
   const b = el("button", cls || null, text);
   b.type = "button";
   if (focus) b.dataset.focus = focus;
-  b.addEventListener("click", on);
-  return b;
+  return on(b, "click", focus, act);
 }
 
-// ---- nodes kept across the redraws: by a key, made again when what they show (sig) changed; one not asked for in a draw goes
+// ---- nodes kept across the redraws: by a key; when what one shows (sig) has changed, it is written into the node that stands
+// (parts.js written); one not asked for in a draw goes
 const kept = new Map();
 let used = new Set();
 function keep(key, sig, make) {
   used.add(key);
   const was = kept.get(key);
   if (was?.sig === sig) return was.node;
-  const node = make();
+  const node = written(was?.node, make());
   kept.set(key, { sig, node });
   return node;
 }
@@ -88,7 +89,7 @@ export function calendar({ jobs, overview, sig, row, name }) {
     all: (got.data?.jobs || []).map((r) => ({ ...r, j: byId.get(r.id) })).filter((r) => r.j && (r.j.state === "active" || r.j.state === "done")) };
   sortOut(c, jobs);
   const focus = feed.contains(was) ? was.dataset.focus : "";
-  placeNodes(feed.firstChild, [keep("overview", [sig, v, locale, lookSig()].join("|"), overview), ...head(c), ...body(c)]);
+  place(feed.firstChild, [keep("overview", [sig, v, locale, lookSig()].join("|"), overview), ...head(c), ...body(c)]);
   if (focus && document.activeElement !== was) focusOn(focus);   // its node was made anew
   for (const k of [...kept.keys()]) if (!used.has(k)) kept.delete(k);
   settle(change, !c.net);
@@ -138,18 +139,18 @@ function head(c) {
     lines.push(b);
   }
   const box = top.lastChild;
-  placeNodes(box, lines);
+  place(box, lines);
   box.hidden = !lines.length;
   return [top, ...(!c.net && folds[open.fold]?.length ? [list("folded", folds[open.fold].map((r) => folded(r, c)))] : [])];
 }
-function line(cls, key, text, on) {
-  const b = keep(key, cls, () => button(cls, key, on));
+function line(cls, key, text, act) {
+  const b = keep(key, cls, () => button(cls, key, act));
   say(b, text);
   return b;
 }
 function list(key, rows) {
   const ul = keep(key, "", () => el("ul", "jobs"));
-  placeNodes(ul, rows);
+  place(ul, rows);
   return ul;
 }
 // a row of an unfolded line: with today in the period — its next run, as in the list; otherwise the first one there, with its date
@@ -194,13 +195,15 @@ function dayRows(c) {
   if (gone.length) {
     const b = line("cal-fold", "passed", t("web.schedule.passed_n", { count: gone.length }), () => { open.past = !open.past; render(); }), li = keep("passed-li", "", () => el("li", "cal-passed"));
     put(b, "aria-expanded", String(open.past));
-    placeNodes(li, [b]);
+    place(li, [b]);
     rows.push(li, ...(open.past ? gone.map(row) : []));
   }
   const at = keep("now", "", () => { const li = el("li", "cal-now"); li.append(el("span")); return li; });
   say(at.firstChild, hm(c.now));
   put(at, "aria-label", t("web.schedule.now", { time: hm(c.now) }));
-  rows.push(...since.map(row), at, ...rest.map(row));
+  rows.push(...since.map(row));
+  if (at.previousSibling !== (rows.at(-1) || null)) at.remove();   // a run has come: the line goes under its row, not the row over the line
+  rows.push(at, ...rest.map(row));
   return [list("day", rows), ...(rest.length ? [] : [none("day_rest_empty")])];
 }
 // a phone's month: under the grid — the rows of the chosen day
@@ -219,9 +222,8 @@ function grid(c) {
   const key = `grid:${c.v}`, box = keep(key, "", () => {
     const b = el("div", `cal-grid cal-${c.v}`);
     b.setAttribute("role", "grid");
-    b.addEventListener("keydown", (e) => arrows(e, b));
-    b.addEventListener("focusin", (e) => { const n = e.target.closest("button"); if (n) { open.grid = n.dataset.focus; rove(b); } });
-    return b;
+    on(b, "keydown", "walk", (g, e) => arrows(e, g));
+    return on(b, "focusin", "stop", (g, e) => { const n = e.target.closest("button"); if (n) { open.grid = n.dataset.focus; rove(g); } });
   }), rows = [];
   put(box, "aria-label", c.title);
   if (c.v === "month") rows.push(keep("names", c.days[0] + c.small, () => {
@@ -239,10 +241,10 @@ function grid(c) {
     const week = c.days.slice(i, i + 7), r = keep(`week:${i}`, "", () => { const n = el("div", "cal-row"); n.setAttribute("role", "row"); return n; });
     // a past week with no record is a low row
     r.classList.toggle("gone", c.v === "month" && week.every((d) => d < c.today && (c.net || !c.dated(d).length)));
-    placeNodes(r, week.map((d) => cell(d, c)));
+    place(r, week.map((d) => cell(d, c)));
     rows.push(r);
   }
-  placeNodes(box, rows);
+  place(box, rows);
   rove(box);
   return box;
 }

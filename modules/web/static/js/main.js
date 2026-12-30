@@ -3,7 +3,8 @@ import { $, el, kit, elapsed, SPIN, ago, dayTime, placeNodes, stepText, OWN } fr
 import { S, resting, onRender, render, renderLive, setScroll, ownerScrolled, layoutMoved, crewOf, notDelivered, sessionName, sessionOf, msgOf, pastRows } from "./state.js";
 import { isFolded, unfold } from "./askfold.js";
 import { banner, caughtUp, connect, post } from "./api.js";
-import { foldTall, item as feedItem, items as feedItems, jump, keyOf, textBlock, textsIn } from "./feed.js";
+import { foldTall } from "./feedfold.js";
+import { item as feedItem, items as feedItems, jump, keyOf, textBlock, textsIn } from "./feed.js";
 import { quoteSource } from "./quotefind.js";
 import { open as openSearch, painted, setup as setupSearch, trimmed as searchTrimmed } from "./feedsearch.js";
 import { dock, dockKey, ownerCards, refreshTodosAndStatus } from "./dock.js";
@@ -20,9 +21,10 @@ import { fadeIn, keepsSnapshots } from "./panefade.js";
 import { jumpDown } from "./jumpdown.js";
 import { found, lose, notePlace, placeTop, rowAt, savedPlace, stands } from "./readingplace.js";
 import { lending } from "./lent.js";
-import { mergeFeed, stamp } from "./feedmerge.js";
-import { again, standIn } from "./keptturns.js";
-import { ahead, collect, hasRows } from "./ahead.js";
+import { again, drawRows, keptRow } from "./keptturns.js";
+import { drawParts, given, on, timed, wrote } from "./parts.js";
+import { ahead, collect } from "./ahead.js";
+import { workRows } from "./workrows.js";
 import { endHold, newest, stillHeld } from "./newhold.js";
 import { boardFrame, boardOpen } from "./boards.js";
 import { extView, extHead, extToolbar, extHide, extHold, extLoading, focusSearch, loadExtensions, registerBuiltIn, slotNodes, viewBack } from "./ext.js";
@@ -403,12 +405,14 @@ function markNew(name, nodes, items) {
     const first = below.find((n) => n.dataset?.key), at = first && items.find((x) => x.seq === keySeq(first))?.ts;
     const label = m.count ? t("web.main.new_count", { n: m.count }) : t("web.main.new_label");
     const since = at ? t("web.main.new_since", { time: dayTime(at) }) : "";
-    const d = el("div", "row newdiv", "");
-    d.setAttribute("role", "separator");
-    d.setAttribute("aria-label", since ? `${label} ${since}` : label);
-    d.append(el("span", "nlab", label));
-    if (since) d.append(el("span", "nsince", since));
-    nodes.splice(cut, 0, d);
+    nodes.splice(cut, 0, keptRow("newdiv", [], [label, since], () => {
+      const d = el("div", "row newdiv", "");
+      d.setAttribute("role", "separator");
+      d.setAttribute("aria-label", since ? `${label} ${since}` : label);
+      d.append(el("span", "nlab", label));
+      if (since) d.append(el("span", "nsince", since));
+      return d;
+    }));
     m.shown = true;
   } else if (loaded(name)) {
     const o = older[name];
@@ -482,7 +486,7 @@ const jumper = jumpDown(() => {
     setScroll(f, top);
   }
   // the highlight is put on the row on the page (not on the second press: it leaves the answer): the next snapshot draws it anew
-  if (last && !inside && !second) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; again(last, 1200); }
+  if (last && !inside && !second) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); wrote(timed(last)); again(last, 1200); }
   if (m) m.ack = m.count;
   if (toEnd) delete shownBtn[name]; else shownBtn[name] = 2;   // pressed to the end: it has done its job; at the answer's start it stays, "to the end"
   syncNew(f, name);
@@ -514,25 +518,37 @@ function syncNew(f, name) {
   else { if (!f) delete shownBtn[name]; jumper.hide(); }
 }
 
-// live — the feed's .feed-inner already on the page (a redraw of the same session): question cards standing last in it
-// stay in it. A card pulled out of the page loses focus and a pressed mouse button: the browser does not send a click
-// to a node removed between press and release, and snapshots arrive every second — "the first click does nothing"
-function feed(s, live) {
-  const f = el("div", "feed"), inner = el("div", "feed-inner");
-  const ex = excerpt?.name === s.name ? excerpt : null;
-  if (!ex) inner.setAttribute("aria-live", "polite");   // a search excerpt has none: its entry would be read out in full
-  const loadedItems = feedList(s.name);
-  f.__items = loadedItems;   // the feed search (painted) gets the same list, no need to build it a second time
-  const items = ex ? ex.items : loadedItems;
+// The feed stays the same node, and so do its rows (keptturns.js): only what has changed is built, and written into the row that
+// stands. A row that does not come from an entry (the working lines, "Show earlier") is one too: its own key and what it says.
+// Question cards come last (in an excerpt too) and are given: a card pulled out of the page loses focus and a pressed mouse
+// button: the browser does not send a click to a node removed between press and release, and snapshots arrive every second
+// aria-live: an excerpt has none, set before its rows come: otherwise entering an excerpt would be read out in full
+function drawFeed(s, live) {
+  const f = live ? live.parentNode : el("div", "feed"), inner = live || el("div", "feed-inner"), items = feedList(s.name);
+  if (!live) {
+    f.append(inner);
+    // not while a page that has arrived waits to be drawn (renderLive holds off a redraw during a scroll): inertia would ask for the next pages meanwhile
+    // and not before the feed itself is here: an empty feed stands at the top, and "earlier than nothing" is the last 100 rows,
+    // drawn over the plates as the past and moved by the feed coming after them
+    f.addEventListener("scroll", () => { if (excerpt?.name !== s.name && f.scrollTop < 200 && anchorFor !== s.name && loaded(s.name) && (older[s.name] || olderKnown(s.name) !== false)) loadOlder(s.name); },
+      { passive: true });
+  }
+  if (excerpt?.name === s.name) inner.removeAttribute("aria-live"); else inner.setAttribute("aria-live", "polite");
+  const rows = lending(live, () => drawRows(() => feedRows(s, items)));
+  drawParts(inner, [given("feed", [...rows, ...ownerCards(s)])]);
+  return { f, items };   // the feed search (painted) gets the same list, no need to build it a second time
+}
+function feedRows(s, loadedItems) {
+  const ex = excerpt?.name === s.name ? excerpt : null, items = ex ? ex.items : loadedItems;
   const nodes = collect(() => feedItems(items, S.compact, !ex && ["busy", "starting", "dialog"].includes(s.state)));
   if (ex) {   // an excerpt: instead of "Show earlier" — where it comes from and the way back; the past is not loaded on scroll
-    const top = el("div", "row older excerpt-head");
-    const b = el("button", "btn quiet small", t("web.search.back_to_feed"));
-    b.type = "button";
-    b.addEventListener("click", () => leaveExcerpt(s.name));
-    top.append(el("span", "hint", t("web.search.excerpt", { when: dayTime(ex.ts) })), b);
-    inner.append(top, ...nodes.map(standIn));
-    return withCards(f, inner, s, live);
+    const top = keptRow("older", [], [ex], () => {
+      const row = el("div", "row older excerpt-head"), b = el("button", "btn quiet small", t("web.search.back_to_feed"));
+      b.type = "button";
+      row.append(el("span", "hint", t("web.search.excerpt", { when: dayTime(ex.ts) })), on(b, "click", "leave", () => leaveExcerpt(s.name)));
+      return row;
+    });
+    return [top, ...nodes];
   }
   if (!sought.has(s.name) && loaded(s.name)) {
     sought.add(s.name);
@@ -541,22 +557,18 @@ function feed(s, live) {
   seekStep(s.name, nodes);
   markNew(s.name, nodes, items);
   const o = older[s.name];
-  const top = el("div", "row older muted");
-  if (!o && olderKnown(s.name) === false) top.hidden = true;   // nothing earlier — no button
-  else if (o && !o.more) top.textContent = t("web.main.history_start");
-  else if (o?.seek) top.textContent = o.building ? t("web.main.archive_building") : t("web.main.seeking_earlier");
-  else {
-    const b = el("button", "btn quiet small", o?.building ? t("web.main.archive_building") : t("web.main.show_earlier"));
-    b.type = "button";
-    b.addEventListener("click", () => { seek(s.name, [...top.parentNode.children]); render(); });   // the rows on the page: this one stays across redraws (stamp), its build's do not
-    top.append(b);
-  }
-  inner.append(top);
-  // not while a page that has arrived waits to be drawn (renderLive holds off a redraw during a scroll): inertia would ask for the next pages meanwhile
-  // and not before the feed itself is here: an empty feed stands at the top, and "earlier than nothing" is the last 100 rows,
-  // drawn over the plates as the past and moved by the feed coming after them
-  f.addEventListener("scroll", () => { if (f.scrollTop < 200 && anchorFor !== s.name && loaded(s.name) && (older[s.name] || olderKnown(s.name) !== false)) loadOlder(s.name); },
-    { passive: true });
+  const out = [keptRow("older", [], [!o && olderKnown(s.name) === false, o?.more, !!o?.seek, !!o?.building], () => {
+    const top = el("div", "row older muted");
+    if (!o && olderKnown(s.name) === false) top.hidden = true;   // nothing earlier — no button
+    else if (o && !o.more) top.textContent = t("web.main.history_start");
+    else if (o?.seek) top.textContent = o.building ? t("web.main.archive_building") : t("web.main.seeking_earlier");
+    else {
+      const b = el("button", "btn quiet small", o?.building ? t("web.main.archive_building") : t("web.main.show_earlier"));
+      b.type = "button";
+      top.append(on(b, "click", "older", (n) => { seek(s.name, [...n.closest(".feed-inner").children]); render(); }));
+    }
+    return top;
+  })];
   let stale = null;
   // the owner's messages on their way (a voice one being transcribed, a typed one before the core has it): after the
   // feed (outgoing.js). One leaves when the core has its row — unless that row is still "typing" (being handed to the
@@ -564,86 +576,45 @@ function feed(s, live) {
   const outs = waitingOut(s.name, S.snap.timelines[s.name] || []);
   if (loaded(s.name)) feedSkeletonDone(s.name);   // its next wait counts its 300 ms anew
   if (failed(s.name)) {
-    // /api/timeline did not answer. The row is recreated with the feed — without role=alert (a screen reader would repeat
-    // it on every event). No feed at all — no error and no button: the same status as for the stream, "Connecting to the
+    // /api/timeline did not answer: a row without role=alert. No feed at all — no error and no button: the same status as for the stream, "Connecting to the
     // hub… · in N s" (backoff.js), the attempts go by themselves and a press tries at once; if the feed is already
     // there, it "did not refresh" and stays with its button
     if (loaded(s.name)) {
-      const r = el("p", "hint feed-failed"), b = el("button", "btn quiet small", t("web.main.feed_retry"));
-      b.type = "button";
-      b.addEventListener("click", () => retry(s.name));
-      r.append(document.createTextNode(t("web.main.feed_stale") + " "), b);
-      stale = r;   // the feed exists — the row goes at the bottom, where new content arrives and where people read
+      stale = keptRow("stale", [], [], () => {
+        const r = el("p", "hint feed-failed"), b = el("button", "btn quiet small", t("web.main.feed_retry"));
+        b.type = "button";
+        r.append(document.createTextNode(t("web.main.feed_stale") + " "), on(b, "click", "retry", () => retry(s.name)));
+        return r;
+      });   // the feed exists — the row goes at the bottom, where new content arrives and where people read
     } else {
-      const r = el("p", "hint feed-wait");
-      showWait(r, nextTry(s.name));
-      r.tabIndex = 0;
-      r.setAttribute("role", "button");
-      r.title = t("web.main.feed_retry");
-      r.addEventListener("click", () => retry(s.name));
-      r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); retry(s.name); } });
-      inner.append(r);
+      out.push(keptRow("wait", [], [nextTry(s.name)], () => {
+        const r = el("p", "hint feed-wait");
+        showWait(r, nextTry(s.name));
+        r.tabIndex = 0;
+        r.setAttribute("role", "button");
+        r.title = t("web.main.feed_retry");
+        on(r, "click", "retry", () => retry(s.name));
+        return on(r, "keydown", "retry", (n, e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); retry(s.name); } });
+      }));
     }
   } else if (!items.length && !loaded(s.name)) {
     // a phone in Clean: plates in the shape of the chat; the line stays where the page has no such look (js/skeleton.js)
-    inner.append(feedSkeleton(s.name) || el("p", "hint feed-loading", t("web.main.feed_loading")));
-  } else if (!saidIn(items) && !outs.length && !o?.seek) inner.append(standIn(askFirst(s)) || el("p", "hint", s.kind === "hub"
+    out.push(keptRow("loading", [], [], () => feedSkeleton(s.name) || el("p", "hint feed-loading", t("web.main.feed_loading"))));
+  } else if (!saidIn(items) && !outs.length && !o?.seek) out.push(askFirst(s) || keptRow("empty", [], [], () => el("p", "hint", s.kind === "hub"
     ? t("web.main.feed_empty_hub")
-    : t("web.main.feed_empty")));
+    : t("web.main.feed_empty"))));
   // a bubble after another row has the gap of a new message above it (feed.js: "turn"), as the core's row that takes its place
-  inner.append(...withFirst(s, nodes, items).map(standIn), ...outs.map((it, i) => { const n = feedItem(it); if (nodes.length || i) n.classList.add("turn"); return n; }));
-  inner.append(...(stale ? [stale] : []), ...troubleCard(s, inner.lastChild));
-  if (["busy", "starting"].includes(s.state)) {
-    const w = el("div", "row working"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
-    sp.setAttribute("aria-hidden", "true");
-    const tm = el("span", "muted elapsed", `, ${elapsed(s.since)}`);
-    tm.dataset.since = s.since;
-    // recap — what it is working on now, like the line next to the spinner in Claude Code
-    const recap = s.state === "busy" && s.recap && s.recap.ts >= s.since ? s.recap.text : "";
-    txt.append(document.createTextNode(recap || (s.state === "starting" ? t("web.main.starting") : t("web.main.working"))), tm,
-      el("span", "muted", s.state !== "busy" ? "" : (s.pending || []).some((r) => r.tool === "AskUserQuestion")
-        ? `, ${t("web.main.esc_close")}` : `, ${t("web.main.esc_stop")}`));   // Esc closes an open question first
-    w.append(sp, txt);
-    inner.append(w);
-  }
-  // the session's background commands and agents, as in Claude Code (otherwise it is unclear whether it is waiting or stuck)
-  for (const b of s.background || []) {
-    const w = el("div", "row working bg"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
-    sp.setAttribute("aria-hidden", "true");
-    const tm = el("span", "muted elapsed", `, ${elapsed(b.since)}`);
-    tm.dataset.since = b.since;
-    txt.append(el("span", "muted", (b.kind === "agent" ? t("web.main.bg_row_agent") : t("web.main.bg_row_command")) + " "),
-      document.createTextNode(b.title || b.id), tm);
-    txt.title = s.state === "idle" ? t("web.main.bg_idle_hint") : "";
-    w.append(sp, txt);
-    inner.append(w);
-  }
-  // executors work on behalf of an idle session — like "Working": shows who exactly, a click goes to them
-  const crew = crewOf(s);
-  if (crew.length) {
-    const w = el("div", "row working crew"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
-    sp.setAttribute("aria-hidden", "true");
-    txt.append(document.createTextNode((crew.length === 1 ? t("web.main.crew_one") : t("web.main.crew_many", { count: crew.length })) + " "));
-    crew.forEach((n, i) => {
-      const a = el("a", null, shortName(n, s.name));
-      a.href = "#/s/" + encodeURIComponent(n);
-      a.title = n;
-      txt.append(...(i ? [document.createTextNode(", "), a] : [a]));
-    });
-    w.append(sp, txt);
-    inner.append(w);
-  }
+  out.push(...withFirst(s, nodes, items), ...outs.map((it, i) => keptRow("out:" + it.id, [], [JSON.stringify({ ...it, left: 0 }), !!(nodes.length || i)], () => {
+    const n = feedItem(it);
+    if (nodes.length || i) n.classList.add("turn");
+    return n;
+  })));
+  if (stale) out.push(stale);
+  out.push(...troubleCard(s, out.at(-1)).map((n) => keptRow("trouble", [], [n.outerHTML], () => n)));
+  out.push(...workRows(s, crewOf(s)));
   // the queue now lives in the "Waiting for you" strip above the input field (strip.js), not at the end of the feed
   // a question to the owner comes last in the feed, inside its scroll
-  return withCards(f, inner, s, live);
-}
-// question cards come last in the feed (in an excerpt too); those already standing in the feed stay in place
-function withCards(f, inner, s, live) {
-  const cards = ownerCards(s);
-  if (live && cards.some((c) => c.parentNode === live)) f.__stay = cards;   // do not move them
-  else inner.append(...cards);
-  f.append(inner);
-  return f;
+  return out;
 }
 
 // an open session on a visible tab — its results count as read
@@ -1114,14 +1085,11 @@ function renderMain0() {
   const pin = same && !stick && !card && S.anchor == null && !back ? rowAt(same) : null;
   renderSide(s);   // before the header: it holds the panel button
   const liveInner = same?.querySelector(":scope > .feed-inner");
-  const fresh = board ? boardFrame(s.name, kept) : lending(liveInner, () => feed(s, liveInner), hasRows());
+  const drawn = board ? { f: boardFrame(s.name, kept) } : drawFeed(s, liveInner);
   // the same session — the feed stays the same node, only its content changes: scrolling (and trackpad inertia)
   // continues by itself, the position is neither read nor set anew. Previously every event of a working session
   // replaced the feed with a new node at a position read with a lag, and a step up was rolled back
-  if (same && liveInner) mergeFeed(liveInner, fresh.firstElementChild, fresh.__stay || [], ANCHORLESS);
-  else if (same) same.replaceChildren(...fresh.childNodes);
-  else if (!board) stamp(fresh.firstElementChild.children);   // a feed put in anew: its rows are matched from the next snapshot
-  const f = same || fresh, stay = kept || same;
+  const f = drawn.f, stay = kept || same;
   // the feed came while its plates were on the screen: its rows come in by a fade, once (rows merged in later do not)
   if (!board && takeReveal(s.name)) {
     const fi = f.querySelector(":scope > .feed-inner");
@@ -1178,7 +1146,7 @@ function renderMain0() {
     syncNew(f, s.name);   // after the scroll: until the feed settles, the end is "not shown" and the button would blink on every new answer
     if (f.dataset.restoring) setTimeout(() => { delete f.dataset.restoring; rememberScroll(f, s.name); }, 300);
   } else syncNew(null, s.name);   // a board instead of the feed — the "To the latest" button goes away
-  painted(board ? null : f, board ? null : s.name, fresh.__items);   // feed search: highlight matches in the new feed
+  painted(board ? null : f, board ? null : s.name, drawn.items);   // feed search: highlight matches in the new feed
   if (!board && (f.__pinned || !f.__row)) keepRow(f);   // the row is the reader's own (taken on a scroll); here only the first one
   S.anchor = null;
   const input = low.querySelector("textarea");
@@ -1192,7 +1160,7 @@ function renderMain0() {
 onRender(() => { renderMain(); firstDrawn(S.cur); renderList(); busNews(); landCard(); syncSwipeBack(); }, () => { renderMain(); firstDrawn(S.cur); }, {
   ahead: (done) => {
     const live = S.cur && $("main").dataset.for === S.cur.name && document.querySelector("main > .feed:not(.boards-body) > .feed-inner");
-    if (live) ahead(feedItem, (build, first) => lending(live, build, !first), done); else done();
+    if (live) ahead(feedItem, (build) => lending(live, build), done); else done();
   },
   chat: () => { renderMain(); firstDrawn(S.cur); landCard(); },
   rest: () => { renderList(); busNews(); syncSwipeBack(); },

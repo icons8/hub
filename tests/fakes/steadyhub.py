@@ -9,7 +9,7 @@ from tests.test_web_e2e import PageInChrome
 
 with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "e2e", "steady.js"), encoding="utf-8") as f:
     WATCH = f.read()
-EVENTS = ("nothing", "another", "said", "own", "turn", "minute", "later", "again")
+EVENTS = ("nothing", "another", "said", "grows", "step", "ended", "own", "turn", "minute", "later", "again")
 IN_MENU = ("nothing", "own", "minute")   # with a menu of the screen open
 CARDS = (("To Do", "Draw the pier"), ("In Progress", "Check the tiles"), ("Done", "Name the bays"))
 # a mouse whatever the machine says of itself (tests/test_web_e2e.py BoardKeepsCards)

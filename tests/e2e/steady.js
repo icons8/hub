@@ -68,6 +68,11 @@
     again: () => patch({}),   // what both of them built is built on every redraw, not once when an answer came
     another: () => { const o = S.snap.sessions.find((s) => s.name !== cur() && s.kind !== "hub"); if (o) patch({ sessions: S.snap.sessions.map((s) => (s === o ? { ...s, gist: "step " + seq, context: (s.context || 1000) + 700 } : s)) }); },
     said: () => { const n = cur(); if (n) patch({ timelines: { ...S.snap.timelines, [n]: [...(S.snap.timelines[n] || []), { kind: "out", seq: ++seq, ts: now() / 1000, text: "Noted: step " + seq }] } }); },
+    // the answer goes on, and a step of the session starts, then ends
+    grows: () => { const n = cur(), all = n && S.snap.timelines[n], last = all?.at(-1); if (last?.kind === "out") patch({ timelines: { ...S.snap.timelines, [n]: [...all.slice(0, -1), { ...last, text: last.text + "\n\nAnd more of it: " + seq }] } }); },
+    step: () => { const n = cur(), all = n && S.snap.timelines[n], last = all?.at(-1); if (!n) return;
+      patch({ timelines: { ...S.snap.timelines, [n]: last?.status === "running" ? [...all.slice(0, -1), { ...last, status: "ok", result: "done" }] : [...(all || []), { kind: "tool", id: "st" + seq, seq: ++seq, ts: now() / 1000, name: "Bash", input: { command: "ls" }, status: "running" }] } }); },
+    ended: () => EVENTS.step(),
     own: () => { const n = cur(); if (n) patch({ sessions: S.snap.sessions.map((s) => (s.name === n ? { ...s, gist: "step " + seq, context: (s.context || 1000) + 1300 } : s)) }); },
     // the open session starts a turn, or its turn ends: the words of the core's label follow (views.py)
     turn: () => { const n = cur(), busy = S.cur?.state === "busy"; if (n && ["idle", "busy"].includes(S.cur.state)) patch({ sessions: S.snap.sessions.map((s) => (s.name === n ? { ...s, state: busy ? "idle" : "busy", status: busy ? "idle" : "working" } : s)) }); },
@@ -106,11 +111,11 @@
   }
   // what stands on the page after all the events says what a build from nothing says: another look puts every part in anew. PARTS —
   // the places drawn by parts (js/parts.js), one more with each screen that comes over to them
-  const PARTS = ["main > .head", "#list", ".dock .status", ".dock .todos", "#setnav .setnav-groups", "main .set-page", "main .upd-list"];
+  const PARTS = ["main > .head", "#list", ".dock .status", ".dock .todos", "#setnav .setnav-groups", "main .set-page", "main .upd-list", "main .feed-inner"];
   // a theme's own marks are not compared: it puts them on when it gets to it
   const bare = (html) => html.replace(/ (?:data-clean[\w-]*|style|title|aria-description|data-tip[\w-]*)="[^"]*"/g, "").replace(/ class="([^"]*)"/g, (m, c) => ` class="${c.split(/\s+/).filter((x) => x && !/^clean-/.test(x)).sort().join(" ")}"`)
     .replace(/data-stay="\d+"/g, "").replace(/<use[^>]*>/g, "")
-    .replace(/<([\w-]+)((?: [^\s=>]+(?:="[^"]*")?)+)>/g, (m, tag, at) => `<${tag}${at.match(/ [^\s=>]+(?:="[^"]*")?/g).sort().join("")}>`).replace(/(<span class="elapsed"[^>]*>)[^<]*/g, "$1");
+    .replace(/<([\w-]+)((?: [^\s=>]+(?:="[^"]*")?)+)>/g, (m, tag, at) => `<${tag}${at.match(/ [^\s=>]+(?:="[^"]*")?/g).sort().join("")}>`).replace(/(<span class="(?:elapsed|ago)[^"]*"[^>]*>)[^<]*/g, "$1");
   async function stale() {
     const read = () => PARTS.map((s) => document.querySelector(s)).filter((n) => n?.__parts).map((n) => bare(n.outerHTML));
     const kept = read();
