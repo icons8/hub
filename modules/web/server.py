@@ -1863,13 +1863,13 @@ class Web:
         if fresh:
             key, full, parts, started = hit[4], hit[5], hit[6], hit[7]
         else:
-            started = time.monotonic()   # a build sees settings and files no earlier than its own start
+            started, icons = time.monotonic(), catalogicon.reads(self.state_dir)   # a build sees settings and files no earlier than its own start
             full = self.with_clock(snap, records, lang)
             # a stopped clock or one waiting for hubd is news too, and a reader of the journal that fails or comes back;
             # as are module keys and features: a module's readiness changes without an event (a pause ended, hubd
-            # removed the module)
+            # removed the module); and the marketplaces' icons read after a snapshot stopped waiting for them
             key, parts = (full["seq"], full["clock"]["state"], full["reader"]["ok"], tuple(full["features"]), tuple(full),
-                          rev), None
+                          icons, rev), None   # rev is the last: the stream's wait compares it (seen[-1])
         # a build older than the stream's connection: the key is marked (None in front — the stream does not wait for
         # an event with the same seq); equal timestamps (the Windows clock ticks in ~15.6 ms steps) count as older too
         mine = (None, *key) if fresh and since is not None and started <= since else key

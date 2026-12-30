@@ -99,7 +99,7 @@ const icons = new Map(), iconUses = new Map();   // key → nodes; key → how m
 function icon(p) {
   const src = p.icon_url || p.icon;
   if (!src) return letterIcon(el("div", "plugin-icon"), p);
-  const key = `${src} ${p.commit || p.version || ""}`, n = iconUses.get(key) || 0, list = icons.get(key) || [];
+  const key = `${src} ${p.commit || p.version || ""}${p.tile ? " tile" : ""}`, n = iconUses.get(key) || 0, list = icons.get(key) || [];
   iconUses.set(key, n + 1);
   if (!list[n]) {
     const box = el("div", p.tile ? "plugin-icon tile" : "plugin-icon"), img = el("img");   // tile: the hub's own shape, not clipped

@@ -181,6 +181,41 @@ class Installed(test_web.WebTest):
             self.assertTrue(done.wait(60))
             self.assertNotEqual(self.row()["icon"], before)
 
+    def test_a_failed_read_of_a_new_commit_keeps_the_icons_held_but_not_for_another_repo(self):
+        from modules.web import catalogicon
+        before = self.row()["icon"]
+        self.release(owl(icon="icons/owl.svg"), files={"icons/owl.svg": OLD.replace("8 8", "9 9")})
+        with mock.patch.object(catalogicon, "_git", side_effect=RuntimeError("git does not start")):
+            self.assertEqual(self.row()["icon"], before)
+            self.put("shop:owl", source="eve/owl")   # installed anew from elsewhere while git is down
+            self.assertOwn()
+
+    def test_no_thread_to_be_had_leaves_what_was_held_and_the_next_snapshot_reads(self):
+        from modules.web import catalogicon
+        with mock.patch.object(catalogicon.threading, "Thread", side_effect=RuntimeError("can't start new thread")):
+            self.assertOwn()
+        self.assertIn("icon_own", self.row())
+
+    def test_a_late_read_reaches_an_open_page_without_an_event(self):
+        def view(seen):
+            got = self.web._stream_view(self.web.tail.snapshot, self.web.tail.records, "en", seen, None, rev=7)
+            return got[0], got[1] is not None
+        from modules.web import catalogicon
+        self.web.plugins()
+        seen, _ = view(None)
+        self.assertEqual(seen[-1], 7)   # the stream's wait takes the reader's number from the end of the key
+        self.assertEqual(view(seen), (seen, False))
+        self.release(owl(icon="icons/owl.svg"), files={"icons/owl.svg": OLD.replace("8 8", "9 9")})
+        load, go = catalogicon._load, threading.Event()
+        self.addCleanup(go.set)
+        with mock.patch.object(catalogicon, "_load", side_effect=lambda *a: (go.wait(60), load(*a))[1]), \
+                mock.patch.object(catalogicon, "WAIT", 0.05):
+            self.assertEqual(view(seen), (seen, False))   # the read goes on
+            done = catalogicon._READING[self.state][0]
+            go.set()
+            self.assertTrue(done.wait(60))
+        self.assertTrue(view(seen)[1])
+
     def test_a_read_that_broke_leaves_the_plugins_own_icon_and_ends(self):
         from modules.web import catalogicon
         with mock.patch.object(catalogicon, "_load", side_effect=KeyError("shape")), mock.patch.object(threading, "excepthook"):

@@ -19,8 +19,9 @@ RETRY = 60        # seconds until a catalog that did not read is tried again
 WAIT = 1.0        # seconds a snapshot waits for a read, counted from its start: a hung git does not hold the page
 BATCH = 100       # icons per git call: a command line has a limit (32K characters on Windows)
 _LOCK = threading.Lock()
-_TILES_LOCK = threading.Lock()   # its own: opening the catalog does not hold up a snapshot
 _READING = {}     # state folder -> (set when the read is over, until when to wait for it)
+_READS = {}       # state folder -> how many reads have ended
+_NOTHING = {"rows": {}, "files": {}, "cats": {}, "exts": {}}
 _TILES = {}       # (state folder, catalog) -> {"key", "at", "failed", "names": the entries whose icon is a tile}
 _HELD = {}        # state folder -> {"key", "at", "failed", "rows": {plugin: (catalog, entry)}, "files": {(catalog, commit, entry): (bytes, ext)}}
 
@@ -88,19 +89,30 @@ def _tile(data, ext):
     return ext == ".svg" and bool(pluginicon.svg_source(data))
 
 
-def _load(state_dir, cats, exts):
-    """(rows, files, failed) of every catalog; one that does not read leaves its plugins their own icons."""
+def _kept(was, name, cats, exts):
+    """(rows, files) held of a catalog that did not read now: of the same source, for the installs that did not change."""
+    if (was["cats"].get(name) or {}).get("source") != cats[name]["source"]:
+        return {}, {}
+    rows = {k: r for k, r in was["rows"].items() if r[0] == name and k in exts and exts[k] == was["exts"].get(k)}
+    return rows, {f: icon for f, icon in was["files"].items() if (f[0], f[2]) in rows.values()}
+
+
+def _load(state_dir, cats, exts, was):
+    """(rows, files, failed) of every catalog; one that does not read keeps what was held of it, and with nothing held its
+    plugins have their own icons."""
     rows, files, failed = {}, {}, False
     for name, m in cats.items():
         try:
             cat, _ = marketplaces._read(state_dir, name, m)
-            if cat is None:
-                failed = True
-                continue
-            entries = _entries(name, m, cat, exts)
+            entries = _entries(name, m, cat, exts) if cat else {}
             icons = _icons(state_dir, name, m["commit"], list(entries.values()))
         except (RuntimeError, ValueError, OSError):
+            cat = None
+        if cat is None:
             failed = True
+            kept = _kept(was, name, cats, exts)
+            rows.update(kept[0])
+            files.update(kept[1])
             continue
         for key, e in entries.items():
             if e["name"] in icons:
@@ -109,16 +121,23 @@ def _load(state_dir, cats, exts):
     return rows, files, failed
 
 
-def _renew(state_dir, key, cats, exts, done):
+def _renew(state_dir, key, cats, exts, was, done):
     """The thread that reads: git runs here, never under the lock a snapshot takes."""
     rows, files, failed = {}, {}, True
     try:
-        rows, files, failed = _load(state_dir, cats, exts)
+        rows, files, failed = _load(state_dir, cats, exts, was)
     finally:
         with _LOCK:
-            _HELD[state_dir] = {"key": key, "at": time.monotonic(), "failed": failed, "rows": rows, "files": files}
+            _HELD[state_dir] = {"key": key, "at": time.monotonic(), "failed": failed, "rows": rows, "files": files,
+                                "cats": cats, "exts": exts}
             _READING.pop(state_dir, None)
+            _READS[state_dir] = _READS.get(state_dir, 0) + 1
         done.set()
+
+
+def reads(state_dir):
+    """How many reads have ended: part of the stream's key, for no journal event tells an open page of the new icons."""
+    return _READS.get(state_dir, 0)
 
 
 def _held(state_dir, cfg):
@@ -131,16 +150,20 @@ def _held(state_dir, cfg):
         got, reading = _HELD.get(state_dir), _READING.get(state_dir)
         if got and got["key"] == key and not (got["failed"] and time.monotonic() - got["at"] >= RETRY):
             return got
+        got = got or _NOTHING
         if not cats:   # nothing to read: no thread for a hub without plugins from catalogs
-            got = _HELD[state_dir] = {"key": key, "at": time.monotonic(), "failed": False, "rows": {}, "files": {}}
-            return got
+            return _NOTHING
         if not reading:
-            reading = _READING[state_dir] = (threading.Event(), time.monotonic() + WAIT)
-            threading.Thread(target=_renew, args=(state_dir, key, cats, exts, reading[0]), name="catalogicon", daemon=True).start()
+            reading = (threading.Event(), time.monotonic() + WAIT)
+            try:
+                threading.Thread(target=_renew, args=(state_dir, key, cats, exts, got, reading[0]), name="catalogicon", daemon=True).start()
+            except RuntimeError:   # no thread to be had: the next snapshot tries again
+                return got
+            _READING[state_dir] = reading
     done, until = reading
     done.wait(max(0.0, until - time.monotonic()))
     with _LOCK:
-        return _HELD.get(state_dir) or {"rows": {}, "files": {}}
+        return _HELD.get(state_dir) or _NOTHING
 
 
 def over(plugins, state_dir, cfg):
@@ -159,18 +182,17 @@ def over(plugins, state_dir, cfg):
 
 def _tiles(state_dir, name, m):
     """The names of the catalog's entries whose icon is a tile; a catalog that did not read has none until RETRY."""
-    key = json.dumps(m, sort_keys=True)
-    with _TILES_LOCK:
-        got = _TILES.get((state_dir, name))
-        if not got or got["key"] != key or got["failed"] and time.monotonic() - got["at"] >= RETRY:
-            try:
-                cat, _ = marketplaces._read(state_dir, name, m)
-                icons = _icons(state_dir, name, m["commit"], [e for e in (cat or {}).get("entries", []) if e.get("icon")])
-                names, failed = {n for n, i in icons.items() if _tile(*i)}, cat is None
-            except (RuntimeError, ValueError, OSError):
-                names, failed = set(), True
-            got = _TILES[(state_dir, name)] = {"key": key, "at": time.monotonic(), "failed": failed, "names": names}
-        return got["names"]
+    key, got = json.dumps(m, sort_keys=True), _TILES.get((state_dir, name))
+    # no lock: a git that hangs on one catalog holds nobody else, and two that read the same write the same
+    if not got or got["key"] != key or got["failed"] and time.monotonic() - got["at"] >= RETRY:
+        try:
+            cat, _ = marketplaces._read(state_dir, name, m)
+            icons = _icons(state_dir, name, m["commit"], [e for e in (cat or {}).get("entries", []) if e.get("icon")])
+            names, failed = {n for n, i in icons.items() if _tile(*i)}, cat is None
+        except (RuntimeError, ValueError, OSError):
+            names, failed = set(), True
+        got = _TILES[(state_dir, name)] = {"key": key, "at": time.monotonic(), "failed": failed, "names": names}
+    return got["names"]
 
 
 def entries(got, state_dir, cfg):
