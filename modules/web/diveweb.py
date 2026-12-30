@@ -125,6 +125,7 @@ _airs = {}    # ... -> what its page is told
 _traces = {}  # ... -> the owner's trace of it, where they have turned it on (modules/voice/trace.py)
 _streams = {} # ... -> its sound as one stream, and the text of it (modules/voice/stream.py)
 _files = {}   # ... -> a file the model asked to read, until the phrase it goes with: {name, text, cut}
+_warm = {}    # ... -> voice control's model, loaded for as long as the talk goes on (modules/voice/warm.py); None - what the dictation has hears
 _langs = {}   # ... -> the hub's language it began in: what hears is chosen by it to the talk's end (divemodel.lang)
 
 
@@ -138,6 +139,9 @@ def _quiet(run=None, why="other_tab"):
         flow = _streams.pop(r, None)
         if flow:
             flow.end()
+        held = _warm.pop(r, None)
+        if held:
+            held.stop()
         air = _airs.pop(r, None)
         if air:
             air.end(why)
@@ -232,14 +236,22 @@ def _start(web, body):
     head = _talks[run] = talk.Talk(open_, lambda: _feeds(web), air.tell, stamp, trace=kept)
     if kept:
         _traces[run] = kept
+    _langs[run] = divemodel.lang(web)
+    held = _warm[run] = divemodel.hold(web, _langs[run])   # now: the first words do not wait for the model
     # the page that went without a word (the browser fell, the network is gone) ends the conversation by its silence
     # (talk.py), and the stream with it: no sound is kept or made out for nobody
     flow = _streams[run] = stream.Stream(lambda pcm, cancel, until: _make_out(web, run, pcm, cancel, until), lambda event: _told(run, event),
-                                         lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT, dull=_dull(divemodel.lang(web)))
+                                         lead=_lead(web), gone=lambda: _left(head, held), most=MAKE_OUT, dull=_dull(_langs[run]))
     flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
     flow.heard = None   # the sample of the stream the next piece is to begin at; None - the sound has not begun, or had stopped
-    _langs[run] = divemodel.lang(web)
     return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}
+
+
+def _left(head, held):
+    """The talk is over with no word from its page: its model goes too."""
+    if head.over and held:
+        held.stop()
+    return head.over
 
 
 def _make_out(web, run, pcm, cancel, until):
@@ -252,7 +264,7 @@ def _make_out(web, run, pcm, cancel, until):
         raise stream.Cancelled()
     kept = _traces.get(run)   # the owner keeps the talks: the sound of the request as it went, and the whole of its answer
     try:
-        text = _recognise(web, pcm, cancel, until, _langs.get(run))
+        text = _recognise(web, pcm, cancel, until, _langs.get(run), _warm.get(run))
     except stream.Cancelled:
         raise
     except Exception as e:
@@ -264,7 +276,10 @@ def _make_out(web, run, pcm, cancel, until):
     return text
 
 
-def _recognise(web, pcm, cancel, until, said=None):
+def _recognise(web, pcm, cancel, until, said=None, held=None):
+    text = held.hear(pcm, cancel, until) if held else None
+    if text is not None:   # None - the loaded model gives nothing now: this request goes by the command, as one of no talk's model
+        return text
     out = io.BytesIO()
     with wave.open(out, "wb") as f:
         f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(pcm)
