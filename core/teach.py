@@ -482,34 +482,11 @@ def to_check(st):
     return w
 
 
-def _wrote_file(st, ev, data):
-    """A step of a new specialist that writes into its own CLAUDE.md (a template until then: its being there says nothing).
-    Reading it is none, a redirect somewhere else neither."""
-    w = record(st).get("write")
-    if not w or w["kind"] != "specialist" or ev.get("entity") != w["session"]:
-        return
-    from core import reducer
-    file = rf"agents/{re.escape(str(reducer.profile_of(st['sessions'].get(w['session']))))}/CLAUDE\.md"
-    text = re.sub(r"[\\/]+", "/", str(data.get("input") or {}))
-    shell = rf"(?:>>?|\btee(?: -a)?|\bsed -i[^|;&]*)\s*[\"']?[^\s\"'|;&<>]*{file}|apply_patch.*{file}"
-    if re.search(file if data.get("name") in EDITS else shell, text, re.S) and data.get("name") not in ("Read", "Grep", "Glob"):
-        w["step"] = data.get("id")
-
-
-EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
-
-
-def _step_over(st, ev, data):
-    w = record(st).get("write")
-    if w and w.get("step") and data.get("id") == w["step"] and ev.get("entity") == w["session"]:
-        w.pop("step")
-        if not data.get("error"):
-            w["done"] = True
-
-
 def _stopped(st, ev, data):
-    """A person stopped the turn: what they have just stopped is not asked again."""
-    if (record(st).get("write") or {}).get("session") == ev.get("entity"):
+    """The person stopped the very turn that writes it down: that is not asked again. A stop by the hub, or of a turn before it, is no answer."""
+    from core import reducer
+    w = record(st).get("write") or {}
+    if w and w["session"] == ev.get("entity") and not guards.from_owner_strict(st, data) and w["message"] in reducer._took(st["sessions"][w["session"]]):
         st["teach"].pop("write")
 
 
@@ -539,7 +516,7 @@ def _requested(st, ev, data):
             _written_on(st, st["sessions"].get(sess.get("in_feed") or ""))
 
 
-AFTER = {"session.requested": _requested, "delegation.created": _tasked, "message.received": _wrote, "turn.result": _case, "session.said": _said, "turn.tool": _wrote_file, "turn.tool_result": _step_over, "session.interrupt_requested": _stopped,
+AFTER = {"session.requested": _requested, "delegation.created": _tasked, "message.received": _wrote, "turn.result": _case, "session.said": _said, "session.interrupt_requested": _stopped,
          "task.backlog": _pressed, "session.role_set": _pressed}
 
 

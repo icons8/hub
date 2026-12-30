@@ -35,10 +35,21 @@ def make(hub, offer):
         said()
 
 
+def _own_file(hub, w):
+    """Has the CLAUDE.md of a new specialist changed since it took the request. A template until then, put there before that (hosts:
+    agent_file), so its being there says nothing; how it was written - by which tool, in which words - does not matter."""
+    took = (hub.state["messages"].get(w["message"]) or {}).get("delivered_at")
+    sess = hub.state["sessions"].get(w["session"]) or {}
+    try:
+        return took is not None and os.path.getmtime(os.path.join(hub.state_dir, "agents", str(reducer.profile_of(sess)), "CLAUDE.md")) > took
+    except OSError:
+        return False
+
+
 def written(hub, w):
     """Is anything there of what the session was asked to write down; None - it cannot be looked at now."""
     if w["kind"] == "specialist":
-        return bool(w.get("done"))
+        return _own_file(hub, w)
     from modules.directions import direction
     try:   # by the settings hubd holds: a hub.json broken meanwhile is no reason to fall
         path = direction.path_of(w["slug"], direction.root(getattr(hub, "config", None), hub.state_dir))

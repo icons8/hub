@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import platforms
-from core import teach, teachjob, views
+from core import reducer, teach, teachjob, views
 from core.daemon import Hub
 from modules.directions import direction
 from modules.web import teachweb
@@ -294,6 +294,20 @@ class Specialist(Live):
         sess = self.st["sessions"]["reviews-3"]
         self.assertEqual((sess["role"], sess["about"]), ("agent", "Make the catalog page"))
         self.assertEqual(self.boards(), [])
+
+    def test_its_rules_are_written_when_its_file_has_changed_since_it_was_asked(self):
+        w = {"kind": "specialist", "session": "reviews", "message": "m1"}
+        hub = SimpleNamespace(state_dir=self.dir, state={"messages": {"m1": {}}, "sessions": {"reviews": {"name": "reviews", "role": "agent", "profile": "p1"}}})
+        path = os.path.join(self.dir, "agents", reducer.profile_of(hub.state["sessions"]["reviews"]), "CLAUDE.md")
+        self.assertFalse(teachjob.written(hub, w))   # it has not taken the request
+        hub.state["messages"]["m1"]["delivered_at"] = 1000.0
+        self.assertFalse(teachjob.written(hub, w))   # no file at all
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("# Reviews")
+        for at, there in ((999.0, False), (1002.5, True)):   # the template of its launch; what it wrote, by whatever tool
+            os.utime(path, (at, at))
+            self.assertIs(teachjob.written(hub, w), there)
 
 
 class Names(unittest.TestCase):
