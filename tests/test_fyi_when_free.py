@@ -269,7 +269,7 @@ class WhenFree(Base):
         self.CORE = {fyifree.MARK: 1}
         self.setUp()
         self.st["started_seq"] += 1
-        self.assertFalse(fyifree.no_relaunch(self.st))
+        self.assertFalse(fyifree.marked(self.st))
 
     def test_on_the_old_account_while_its_background_runs_it_goes(self):
         # _pump types on the old account without a relaunch then: so does the note

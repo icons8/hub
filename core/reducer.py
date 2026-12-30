@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, calmlist, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
+                  keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, fyistep, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
@@ -534,6 +534,7 @@ def _apply(st, ev, actions):
 
 APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's commands and its check (core/errands.py)
 APPLY.on(prefix="resume.")(resume.apply)   # "Continue where you left off" of the first run (core/resume.py)
+APPLY.on("turn.tool", "turn.tool_result", "session.said")(fyistep.apply)   # the steps a session's turn stands on (core/fyistep.py)
 
 
 @APPLY.on("in_feed.dropped")
@@ -3019,7 +3020,7 @@ def _stop_requested(st, ev, data, actions, name, kind, ts, sess, current):
         # sign of reading an insertion inside the turn, so "not read" is "the turn that got it is still running". A line
         # typed into stdin of a free one goes back to its queue, as before (it comes when the executor is woken)
         # and a run outcome put into its Codex turn that no turn took yet, also when that turn already ended (run_unread)
-        unread = set(sess.pop("inserted_unread", None) or []) | set(sess.pop("run_unread", None) or [])
+        unread = set(fyistep.withdraw(st, sess, ts, _msg_move)) | set(sess.pop("run_unread", None) or [])
         for m in st["messages"].values():
             if m["session"] == name and m["state"] == "delivered" and m["id"] in unread:
                 _msg_move(m, "_stopped", ts)
@@ -3524,7 +3525,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
             sess.pop("turn_echo", None)   # what the liaison's previous turn sent and passed on (busstate.echo_of)
         if data.get("marker") or data.get("also"):
             # whose message started this turn's chain (core/chain.py): the result goes where the owner asked
-            root = chain.of_turn(st, data.get("marker"), data.get("also"))
+            root = fyistep.root(st, sess, data, fresh)
             # something inserted mid-turn (watchdog, --now) with no start of its own is the same turn: its start
             # stays (13.10: a message from one session in the middle of another's turn, on the owner's words, took the
             # result away from the owner); something read after the turn's end is already a new turn with its own chain
@@ -3724,7 +3725,7 @@ def _session_move(st, ev, data, actions, name, kind, ts, sess, current, to, todo
         # a new process or none: what the old one had in its stdin is gone with it; the turn ended (idle, or the process
         # let go: the owner took it into his terminal, it ended itself): Claude Code read the insertion inside it (an
         # insertion does not always get a turn with its mark), starts the next turn on it, or it went with the process
-        unread = sess.pop("inserted_unread", None)
+        unread = fyistep.over(st, sess, kind, data, to, ts, _msg_move)
         if kind == "session.exited" or kind == "session.started" and data.get("source") not in ("clear", "compact"):
             sess.pop("stdin_unread", None)   # a new process or none: no line of the old stdin is read any more
         elif unread:
@@ -8715,9 +8716,10 @@ def _fyi_free(st, ev, actions):
     """hub.json fyi_when_free (core/fyifree.py), after _pump: its pass has freed the rows of a carrier that did not
     arrive and moved those of an executor that handed in to its raiser. A note made now is typed at once by _pump over
     those sessions alone. A session the note would relaunch gets none (_fyi_held): the "FYI" waits for its next message
-    rather than spend a relaunch."""
+    rather than spend a relaunch. And a turn that stands on a long command takes what waits (core/fyistep.py)."""
     fyifree.give(st, ev, new_message, lambda given: _pump(st, ev, actions, given),
                  lambda sess: _fyi_held(st, sess, ev["ts"]))
+    fyistep.give(st, ev, injectable, queue_key, new_message, lambda m: _into_turn(st, m, ev["ts"], actions))
 
 
 def _fyi_held(st, sess, ts):
@@ -8726,7 +8728,7 @@ def _fyi_held(st, sess, ts):
     to the process that runs), or a move to the pool's current account, by _pump's own condition (on the old one it types
     without a relaunch)."""
     return bool(sess.get("dirty") or "respawn_minihub" in sess or sess.get("browser_stale")) \
-        and not (fyifree.no_relaunch(st) and _relaunch_waits(st, sess, (), ts)) or _account_stale(st, sess) \
+        and not (fyifree.marked(st) and _relaunch_waits(st, sess, (), ts)) or _account_stale(st, sess) \
         and (sess.get("limit_cut") or not restart.working(sess, ts) or _account_refuses(st, sess, ts))
 
 
@@ -9364,11 +9366,16 @@ def _inject(st, ev, data, actions):
         if msg and overtaken(data, {NOT_QUEUED: msg.get("since"), NOT_IN_TURN: sess.get("since")}.get(why)):
             return   # the message was already delivered or the turn ended while the watchdog weighed urgency
         raise Rejected(why)
-    _msg_move(msg, "_inject", ev["ts"])
-    msg["injected"], msg["delivered_at"] = True, ev["ts"]
+    _into_turn(st, msg, ev["ts"], actions)
+
+
+def _into_turn(st, msg, ts, actions):
+    """A queued message goes into the running turn: typed, delivered, not read yet."""
+    _msg_move(msg, "_inject", ts)
+    msg["injected"], msg["delivered_at"] = True, ts
     _ride(st, msg)
     _unread(st, msg)
-    _typed(msg, ev["ts"], actions, note=MID_TURN)
+    _typed(msg, ts, actions, note=MID_TURN)
 
 
 MID_TURN = "(came in the middle of your turn — take it into account now) "
@@ -9412,11 +9419,7 @@ def _fyi_now(st, ev, data, actions):
         return
     msg = new_message(st, f"m{ev['seq']}", sess["name"], FYI_NOW, ev["ts"], origin=forms.ORIGIN_CORE, fyi_now=True)
     if inject_refused(st, msg) is None and "dark" not in st:   # in a dark wake the turn hangs on the network: the queue
-        _msg_move(msg, "_inject", ev["ts"])
-        msg["injected"], msg["delivered_at"] = True, ev["ts"]
-        _ride(st, msg)
-        _unread(st, msg)
-        _typed(msg, ev["ts"], actions, note=MID_TURN)
+        _into_turn(st, msg, ev["ts"], actions)
 
 
 def _run_into_turn(st, msg, run, ts, actions):
@@ -10025,5 +10028,6 @@ def pending_timers(state, now=None):
                   + [(s["net_cut"]["due"], NET_TIMER + n, 0) for n, s in state.get("sessions", {}).items()
                      if s.get("net_cut") and n not in _awaited(state)]
                   + (restart.hold_timer(state) if "sessions" in state else []) + cutturn.timer(state)
-                  + (criticflow.pending(state) if state.get("critics") else []) + errands.pending(state, now),
+                  + (criticflow.pending(state) if state.get("critics") else []) + errands.pending(state, now)
+                  + fyistep.timers(state, now, injectable, queue_key),
                   key=lambda x: x[0])

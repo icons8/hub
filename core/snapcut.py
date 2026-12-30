@@ -38,6 +38,8 @@ def records(st, rows, labels, now=None):
     unread = {i for s in st["sessions"].values() for i in s.get("inserted_unread") or ()
               if (st["messages"].get(i) or {}).get("state") == "delivered"} if rows else set()
     return {m["id"]: {"state": m["state"], "inserted_unread": m["id"] in unread,
+                      # put there by the core itself while a command runs (core/fyistep.py): nobody hurried the session
+                      **({"in_step": True} if m.get("in_step") and m["id"] in unread else {}),
                       "label": labels.get("unread" if m["id"] in unread else m["state"], m["state"]),
                       "reason": m.get("reason"), "attempt": m["attempt"],
                       "delivered_at": m.get("delivered_at"),  # where the message takes its place in the timeline

@@ -27,9 +27,11 @@ from core import cutturn, forms, sessionrows
 from core.coretext import T
 
 KEY = "fyi_when_free"
-MARK = "fyi_no_relaunch"   # core.started and the state: the note that carries an "FYI" relaunches no session with background work
+MARK = "fyi_flow"   # core.started and the state: the note relaunches no session with background work; fyistep's rules
 NOTE = T("core.msg.fyi_free", "What waited for you \"for your information\" came now, while you have no turn running "
                               "(the owner's setting).")
+NOTE_IN_TURN = T("core.msg.fyi_in_turn", "What waited for you \"for your information\" came now, while your turn stands on "
+                                         "a long command (the owner's setting).")
 
 
 def started(st, data):
@@ -41,14 +43,14 @@ def started(st, data):
         st.pop(MARK, None)
 
 
-def no_relaunch(st):
+def marked(st):
     return MARK in st and st[MARK] == st.get("started_seq")
 
 
 def worth_relaunch(st, mine):
     """[messages] of a session's queue that go with a new process when its relaunch waits for its background work
     (reducer._relaunch_waits): what would be typed now, but not the note that carries an "FYI"."""
-    keep = no_relaunch(st)
+    keep = marked(st)
     return [m for m in mine or () if not m.get("held") and not m.get("handover") and not (keep and m.get("fyi_now"))]
 
 

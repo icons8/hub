@@ -17367,6 +17367,27 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("delivered", got[4]["eval"][0])
         self.assertFalse(got[5]["eval"])
 
+    def test_what_the_core_put_into_a_long_step_by_itself_asks_for_no_button(self):
+        # hub.json fyi_when_free (core/fyistep.py): nobody hurried the session, so no "Not read yet" row to press
+        from core import fyifree
+        t0 = time.time() - 100
+        at = lambda dt, type, entity=None, **data: self.j.append(type, entity, data, ts=t0 + dt)
+        at(0, "core.started", None, pid=1, i18n=1, **{fyifree.MARK: 1})
+        at(0, "owner.settings", None, timezone="UTC", fyi_when_free=True)
+        for name in ("maps", "a"):
+            at(1, "session.requested", name, session_id=f"s-{name}", cwd="/w", channel="cli", owner=True)
+            at(1, "session.started", name, session_id=f"s-{name}")
+        at(2, "turn.started", "a", marker=None, prompt_head="long work")
+        at(5, "turn.tool", "a", id="t1", name="Bash", input={"command": "sleep 600"})
+        self.ev("message.received", None, to="a", text="Tile 12 is ready", channel="session", owner=False, sender="maps")
+        self.settle()
+        shown = "[...document.querySelectorAll('main .feed .row')].some((r) => r.textContent.includes('inserted, not read yet'))"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "main.dataset.for === 'a'"},
+                        {"until": "document.querySelector('main').innerText.includes('Tile 12 is ready')"}, {"until": shown},
+                        {"sleep": 500}, {"eval": "[...document.querySelectorAll('.strip-row')].map((r) => r.dataset.k)"})
+        self.assertTrue(got[2]["until"] and got[3]["until"], got)   # the feed says so
+        self.assertEqual(got[5]["eval"], [])   # and no row over the field: neither the queue's nor "Not read yet"
+
     def test_an_executor_with_an_unread_insertion_gets_stop_executor_next_to_it(self):
         self.unread_stand("maps-x")
         row = self.UNREAD_ROW

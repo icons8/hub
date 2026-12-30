@@ -428,7 +428,8 @@ let unreadTimer = null;
 function unreadRow(s, live) {
   clearTimeout(unreadTimer);
   if (s.state !== "busy") return null;
-  const ids = live.filter((it) => it.kind === "in" && !it.to && stateOf(it).inserted_unread).map((it) => it.id);
+  // not what the core put there itself because the step is long (in_step): nobody hurried, there is nothing to press
+  const ids = live.filter((it) => it.kind === "in" && !it.to && stateOf(it).inserted_unread && !stateOf(it).in_step).map((it) => it.id);
   const step = ids.map((id) => runningStep(s.name, stateOf({ id }).delivered_at)).find(Boolean);
   if (!step) return null;
   const left = step.ts + UNREAD_AFTER - Date.now() / 1000;
