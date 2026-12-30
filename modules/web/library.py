@@ -146,7 +146,7 @@ class Gate:
         """Whether "Files" shows this file rather than says it cannot: a picture, a video, a sound, a pdf, or text of a size
         it reads (Files.read). Its start is enough to tell a text from an archive."""
         from modules.files import server
-        if server.kind_of(path):
+        if server.kind_of(path) == "pdf" or library.kind_of(path) in ("image", "media"):   # not a .psd: no browser draws it
             return True
         try:
             if os.path.getsize(path) > server.MAX_READ:
@@ -213,6 +213,16 @@ def _source(f):
     return f["key"] if f["last"].get("copy") else None
 
 
+def _held(k, now, source, gate):
+    """What _disk keeps under k, or None. Not for a sent file whose source is gone since: its copy is downloaded, the
+    link of the source would open nothing."""
+    with _lock:
+        held = _DISK.get(k)
+    if not held or now >= held[0]:
+        return None
+    return None if source and held[1] and held[1][0].get("files") and not gate._isfile(source) else held
+
+
 def _disk(f, gate, copy, kind):
     """(ways, size, its pixels or None) of the file — what the disk and the gate say, None when it is not listed; kept
     DISK_TTL to twice that (each its own, so they do not all run out at one request) per file as asked (its last path,
@@ -225,9 +235,8 @@ def _disk(f, gate, copy, kind):
     # its appearances' count too: a Write of a file named before it existed is a new answer, not the cached "not listed"
     k = (gate.web.library, f["key"], last["path"], copy, f["how"] == "written", len(f["apps"]), gate.local, gate.roots_sig)
     now = time.monotonic()
-    with _lock:
-        held = _DISK.get(k)
-    if held and now < held[0]:
+    held = _held(k, now, _source(f), gate)
+    if held:
         return held[1]
     got = None
     if not (f["how"] == "written" and gate.in_git(os.path.expanduser(f["key"]))):

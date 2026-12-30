@@ -379,6 +379,8 @@ class Gate(unittest.TestCase):
     def test_a_sent_file_files_cannot_show_is_downloaded(self):
         src, copy = self.sent("proj", "tiles.zip", text=b"PK\3\4\0\0\xff\xfe")
         self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})
+        src, copy = self.sent("proj", "map.psd", text=b"8BPS\0\1")       # a picture by its type, no browser draws it
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})
 
     def test_a_sent_documents_source_opens_nothing_this_client_could_not_open(self):
         src, copy = self.sent("tmp", "plan.md")                          # outside the project folders
@@ -389,12 +391,16 @@ class Gate(unittest.TestCase):
         os.remove(src)
         self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})
 
-    def test_a_sent_tile_leads_to_its_source_and_names_the_copy(self):
+    def test_a_sent_tile_leads_to_its_source_until_that_is_gone(self):
         src, copy = self.sent("proj", "docs", "plan.md")
         row = {"kind": "file", "seq": 5, "ts": 5, "path": copy, "source": src, "name": "plan.md"}
         (f,) = weblib.files_of(library.appearances("maps", row)).values()
-        t = weblib.tile(f, self.gate(), {"sessions": {"maps": {}}})
+        gate, people = self.gate(), {"sessions": {"maps": {}}}
+        t = weblib.tile(f, gate, people)
         self.assertEqual((t["path"], t["copy"], t["api"], t.get("files")), (src, copy, copy, True))
+        os.remove(src)                                                   # what the disk said is kept for minutes
+        t = weblib.tile(f, gate, people)
+        self.assertEqual((t["api"], t.get("files")), (copy, None))
 
     def test_a_folder_is_not_a_file(self):
         os.makedirs(os.path.join(self.dir, "proj", "box.d"))
