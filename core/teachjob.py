@@ -35,13 +35,16 @@ def make(hub, offer):
         said()
 
 
-def written(w):
-    """Is anything there of what the session was asked to write down."""
+def written(hub, w):
+    """Is anything there of what the session was asked to write down; None - it cannot be looked at now."""
     if w["kind"] == "specialist":
         return bool(w.get("done"))
     from modules.directions import direction
-    return any(glob.glob(os.path.join(glob.escape(direction.path_of(w["slug"])), "backlog", part, "*.md"))
-               for part in ("tasks", "docs", "decisions"))
+    try:   # by the settings hubd holds: a hub.json broken meanwhile is no reason to fall
+        path = direction.path_of(w["slug"], direction.root(getattr(hub, "config", None), hub.state_dir))
+    except (OSError, ValueError):
+        return None
+    return any(glob.glob(os.path.join(glob.escape(path), "backlog", part, "*.md")) for part in ("tasks", "docs", "decisions"))
 
 
 def tick(hub):
@@ -50,8 +53,9 @@ def tick(hub):
     offer, old, w = teach.record(st).get("offer"), teach.expired(st, now), teach.to_check(st)
     if offer and offer["state"] == "making":
         return make(hub, offer)
-    if w:
-        hub.record("teach.written", w["session"], {"message": w["message"], "ok": written(w), "channel": "core"})
+    there = written(hub, w) if w else None
+    if there is not None:
+        hub.record("teach.written", w["session"], {"message": w["message"], "ok": there, "channel": "core"})
         return
     if old:
         hub.record("teach.expired", old["session"], {"id": old["id"], "channel": "core"})

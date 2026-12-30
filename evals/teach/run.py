@@ -162,7 +162,7 @@ class Run:
         code, out = teachweb.act(self, {"id": 1, "action": "yes"})
         if code != 202:
             raise SystemExit(f"the press: {code} {out}")
-        name = out["session"]
+        name = self.until("made", lambda: (o := teach.record(self.hub.state).get("offer") or {}).get("state") == "made" and o["session"])
         wrote = self.answer(name, since)
         kept = self.kept(name, reducer)
         since = self.owner("message.received", None, to=name, text="/clear")

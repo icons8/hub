@@ -395,6 +395,12 @@ class Answers(Base):
         self.ev("teach.written", "delivery", message=self.wrote()["message"], ok=False, **CORE)
         self.assertEqual((len(self.told("delivery")), teach.to_check(self.st)), (2, None))
 
+    def test_what_a_person_stopped_is_not_asked_again(self):
+        self.yes()
+        self.ev("turn.started", "delivery", marker=self.told("delivery")[-1]["id"])
+        self.ev("session.interrupt_requested", "delivery", **OWNER)
+        self.assertNotIn("write", self.st["teach"])
+
     def test_a_turn_a_limit_cut_is_not_over(self):
         self.yes()
         self.assertIsNotNone(self.wrote())
@@ -469,9 +475,18 @@ class YesSpecialist(Base):
         w = teach.record(self.st)["write"]
         self.assertFalse(w.get("done"))
         path = f"/s/agents/{reducer.profile_of(self.st['sessions']['reviews-3'])}/CLAUDE.md"
-        self.ev("turn.tool", "reviews-3", name="Read", input={"file_path": path})
+        step = lambda name, error=False, **given: (self.ev("turn.tool", "reviews-3", id="t1", name=name, input=given),   # noqa: E731
+                                                   self.ev("turn.tool_result", "reviews-3", id="t1", error=error))
+        for name, given in (("Read", {"file_path": path}), ("Bash", {"command": f"cat {path} 2>/dev/null"}), ("Bash", {"command": f"cat {path} > /tmp/x"})):
+            step(name, **given)
+            self.assertFalse(teach.record(self.st)["write"].get("done"), given)
+        step("Edit", error=True, file_path=path, new_string="x")
         self.assertFalse(teach.record(self.st)["write"].get("done"))
-        self.ev("turn.tool", "reviews-3", name="Edit", input={"file_path": path, "new_string": "x"})
+        before = reducer.copy_state(self.st)
+        step("Bash", command=f"cat >> '{path}' <<'E'\nrules\nE")
+        self.assertTrue(teach.record(self.st)["write"]["done"])
+        self.r.state = before
+        step("Edit", file_path=path, new_string="x")
         self.assertTrue(teach.record(self.st)["write"]["done"])
         self.ev("session.role_set", "reviews-3", role="worker", **OWNER)
         self.assertEqual((self.offer(), teach.record(self.st).get("write")), (None, None))   # it is no specialist any more

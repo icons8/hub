@@ -70,16 +70,17 @@ DIRECTION = T("core.msg.teach_direction",
 SPECIALIST = T("core.msg.teach_specialist",
                "The owner pressed \u00abMake it a specialist\u00bb under your result: from now on you are the hub's specialist for this "
                "kind of work, in this same conversation, and more of it will come to you. They were promised that you remember their "
-               "rules, and were asked for no description. Now, before anything else:\n"
-               "1. say what you are for, in the owner's language, up to 100 characters: the kind of work, not this one matter (the hub "
-               "picks you by this line): hub session role {name} agent --about \"<what you do>\";\n"
-               "2. write into your own CLAUDE.md (the agent file named in your instructions, not one in the repo), with Edit: that same line "
-               "in its title and profile; how the owner wants this work done, every rule they have given, in their exact terms; where the "
-               "things for it are; what they decide themselves. Take it from this conversation{others}.\n"
+               "rules, and were asked for no description. Now, before anything else:\n{line}"
+               "- write into your own CLAUDE.md (the agent file named in your instructions, not one in the repo), with Edit: what you are "
+               "for in its title and profile; how the owner wants this work done, every rule they have given, in their exact terms; where "
+               "the things for it are; what they decide themselves. Take it from this conversation{others}.\n"
                "Nothing you are not sure of, no secrets, no diary of what was done. Do not begin new work. End with one to three short "
                "plain sentences to the owner, so that they see what you remember and can put it right: their rules. More than three: the main "
                "ones \"and N more\". For example: \"Written down your rules: polite and by name, no discounts, three sentences at most.\"",
                "You made this session a specialist. It is writing down how you want this work done.")
+LINE = T("core.msg.teach_line",
+         "- say what you are for, in the owner's language, up to 100 characters: the kind of work, not this one matter (the hub picks "
+         "you by this line): hub session role {name} agent --about \"<what you do>\";\n")
 OTHERS = T("core.msg.teach_others", " and from the earlier matters in the same folder: {shows}")
 
 
@@ -455,7 +456,7 @@ def _tell(st, ev, offer, again=False):
         text = DIRECTION.format(slug=offer["slug"], folder=offer["folder"], others=others)
         _give(st, sess, ev["ts"])
     else:
-        text = SPECIALIST.format(name=name, others=others)
+        text = SPECIALIST.format(line=LINE.format(name=name) if sess.get("names_work") else "", others=others)
         sess["dirty"] = True   # its own CLAUDE.md is in the instructions from the next launch on: before this message
     msg = reducer.new_message(st, f"m{ev['seq']}", name, text, ev["ts"], origin=forms.ORIGIN_CORE)
     st["teach"]["write"] = {**{k: offer[k] for k in ("kind", "session", "folder", "slug") if k in offer}, "message": msg["id"],
@@ -478,14 +479,34 @@ def to_check(st):
 
 
 def _wrote_file(st, ev, data):
-    """A step of a new specialist changes its own CLAUDE.md (a template until then, so its being there says nothing)."""
+    """A step of a new specialist that writes into its own CLAUDE.md (a template until then: its being there says nothing).
+    Reading it is none, a redirect somewhere else neither."""
     w = record(st).get("write")
-    if w and w["kind"] == "specialist" and ev.get("entity") == w["session"] and data.get("name") not in ("Read", "Grep", "Glob"):
-        from core import reducer
-        path = f"agents/{reducer.profile_of(st['sessions'].get(w['session']))}/CLAUDE.md"
-        text = re.sub(r"[\\/]+", "/", str(data.get("input") or {}))
-        if path in text and (data.get("name") not in ("Bash", "exec_command", "shell") or re.search(r"<<|>|sed -i|apply_patch", text)):
+    if not w or w["kind"] != "specialist" or ev.get("entity") != w["session"]:
+        return
+    from core import reducer
+    file = rf"agents/{re.escape(str(reducer.profile_of(st['sessions'].get(w['session']))))}/CLAUDE\.md"
+    text = re.sub(r"[\\/]+", "/", str(data.get("input") or {}))
+    shell = rf"(?:>>?|\btee(?: -a)?|\bsed -i[^|;&]*)\s*[\"']?[^\s\"'|;&<>]*{file}|apply_patch.*{file}"
+    if re.search(file if data.get("name") in EDITS else shell, text, re.S) and data.get("name") not in ("Read", "Grep", "Glob"):
+        w["step"] = data.get("id")
+
+
+EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
+
+
+def _step_over(st, ev, data):
+    w = record(st).get("write")
+    if w and w.get("step") and data.get("id") == w["step"] and ev.get("entity") == w["session"]:
+        w.pop("step")
+        if not data.get("error"):
             w["done"] = True
+
+
+def _stopped(st, ev, data):
+    """A person stopped the turn: what they have just stopped is not asked again."""
+    if (record(st).get("write") or {}).get("session") == ev.get("entity"):
+        st["teach"].pop("write")
 
 
 def who_names(st, sess, data):
@@ -514,7 +535,7 @@ def _requested(st, ev, data):
             _written_on(st, st["sessions"].get(sess.get("in_feed") or ""))
 
 
-AFTER = {"session.requested": _requested, "delegation.created": _tasked, "message.received": _wrote, "turn.result": _case, "session.said": _said, "turn.tool": _wrote_file,
+AFTER = {"session.requested": _requested, "delegation.created": _tasked, "message.received": _wrote, "turn.result": _case, "session.said": _said, "turn.tool": _wrote_file, "turn.tool_result": _step_over, "session.interrupt_requested": _stopped,
          "task.backlog": _pressed, "session.role_set": _pressed}
 
 

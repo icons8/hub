@@ -258,9 +258,12 @@ class Press(Live):
         self.turn(name, "Done", self.mine(name)[0]["id"])
         self.tick()
         self.assertEqual(len(self.mine(name)), 2)   # nothing is there: once more
-        self.assertFalse(teachjob.written({"kind": "direction", "slug": "shop-site"}))
+        self.assertIs(teachjob.written(self.hub, {"kind": "direction", "slug": "shop-site"}), False)
         direction.backlog(direction.home("shop-site"), ["task", "create", "The delivery page"], capture=True)
-        self.assertTrue(teachjob.written({"kind": "direction", "slug": "shop-site"}))
+        self.assertTrue(teachjob.written(self.hub, {"kind": "direction", "slug": "shop-site"}))
+        with mock.patch.dict(os.environ, {"HUB_DIRECTIONS": ""}), mock.patch.object(self.hub, "config", None, create=True), \
+                mock.patch("core.catalog.load_config", side_effect=ValueError("hub.json")):   # broken by hand: later, not a crash
+            self.assertIsNone(teachjob.written(self.hub, {"kind": "direction", "slug": "shop-site"}))
 
     def test_shown_no_undo(self):
         self.assertEqual(self.page.post(id=self.id, action="shown")[0], 202)
