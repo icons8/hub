@@ -538,9 +538,54 @@ class Thoughts(unittest.TestCase):
         h = Heard(self, lead=lead)
         whole = h.hear
         h.stream._hear = lambda *a: whole(*a).replace("tell maps to wait", "no such words at all")
-        h.feed(sound("file", *["-"] * 6) + sound("logs", *["-"] * 6), 0.01)
-        self.assertEqual(h.ends(2), [("said", "file"), ("said", "logs")])
-        self.assertEqual([a for a in h.asked if a.startswith("tell maps")], ["tell maps to wait file"])   # it is not heard again in this talk
+        said = ["file", "logs", "stop", "no", "yes"]
+        for n, word in enumerate(said, 1):
+            h.feed(sound(word, *["-"] * 6), 0.01)
+            self.assertEqual(h.ends(n), [("said", w) for w in said[:n]])
+        self.assertEqual(sum("tell maps to wait" in a for a in h.asked), stream.MISSES)   # it is not heard again in this talk
+
+    def test_one_text_without_the_lead_does_not_take_it_from_the_talk(self):
+        # the first sound of a talk came back alone, as it does at times: the lead was gone, and the next short word was heard
+        # with nothing before it
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
+        whole = h.hear
+        h.stream._hear = lambda *a: whole(*a).replace("tell maps to wait ", "") if not h.asked else whole(*a)
+        h.feed(sound("file", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(1), [("said", "file")])
+        h.feed(sound("logs", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(2)[-1], ("said", "logs"))
+        self.assertEqual(h.asked, ["tell maps to wait file", "file", "file tell maps to wait logs"])
+
+    def test_a_word_is_not_lost_when_the_leads_end_came_out_otherwise(self):
+        # the place of the new words was not found with the lead alone before them: "no words" was told of a word that was heard
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
+        h.feed(sound("open", "the", "file", *["-"] * 6), 0.01)
+        h.ends(1)
+        whole = h.hear
+        h.stream._hear = lambda *a: whole(*a).replace("to wait", "to way")
+        h.feed(sound("stop", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(2)[-1], ("said", "stop"))
+        self.assertEqual(h.asked[-2:], ["tell maps to wait stop", "stop"])
+
+    def test_a_lead_takes_nothing_from_the_earlier_speech_that_is_heard_again(self):
+        lead = (b"".join(p for p, _, _ in drawl("tell", "maps", "to", "wait", word=1.25)), "tell maps to wait")   # five seconds
+        h = Heard(self, lead=lead)
+        h.feed(sound("open", "the", "last", "file", *["-"] * 6) + sound("logs", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(2), [("said", "open the last file"), ("said", "logs")])
+        self.assertEqual(h.asked[-1], "open the last file tell maps to wait logs")
+
+    def test_nothing_is_put_before_a_thought_that_would_not_be_heard_as_one_with_it(self):
+        # the built-in model hears a request of up to 24 s as one: a longer one it cuts at its pauses, and a short word between
+        # two of them is heard by itself again
+        lead = (b"".join(p for p, _, _ in drawl("tell", "maps", "to", "wait", word=1.25)), "tell maps to wait")
+        h = self.long(["open", "the", "last", "file", "logs", "no"] * 5, lead=lead)   # half a minute and no pause
+        h.ends(1)
+        self.assertTrue(any(s < 20 and a.startswith("tell") for s, a in zip(h.sizes, h.asked)))
+        for size, asked in zip(h.sizes, h.asked):
+            self.assertTrue(size <= stream.AS_ONE or not asked.startswith("tell maps"), (size, asked))
+        self.assertEqual(h.ends(1), [("said", " ".join(["open", "the", "last", "file", "logs", "no"] * 5))])
 
     def test_a_lead_that_was_written_once_stays_whatever_comes_of_one_request(self):
         lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")

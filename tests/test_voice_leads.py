@@ -86,6 +86,12 @@ class Heard(unittest.TestCase):
         with mock.patch.object(i18n, "current", return_value="xx"):   # a language the hub has no lead in: the first words alone
             self.assertIsNone(diveweb._lead(self.web))
 
+    def test_the_lead_is_in_the_language_the_talk_is_made_out_in(self):
+        # a hub with no language of its own speaks the browser's: the page and the talk were in one, the lead in another
+        self.web.lang_now = lambda: "de"
+        with mock.patch.object(i18n, "current", return_value="en"):
+            self.assertEqual(diveweb._lead(self.web)[1], i18n.tr("de", leads.KEY))
+
     def test_a_model_that_cuts_a_request_at_its_pauses_gets_no_lead(self):
         # it hears the new words apart from the lead, so it writes the same with it and without it - only later
         from modules.voice import transcribe

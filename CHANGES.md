@@ -12,6 +12,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   recognition hears before your first words; it is not played, and nothing of it stands in your text. There is nothing to
   set up. A dictation model that hears each phrase apart (the built-in ones for Turkish, Arabic, Hindi, Japanese, Korean
   and Chinese) gets no such speech: it would not help there. Works after `hub restart web`
+- The news of an errand by voice reads as two sentences: "maps has done it: Rebuild the south. Nine tiles are ready" had
+  two full stops in the middle. Reload the page
 
 ## 2026-12-29
 - Voice control listens to one stream now, not to phrases cut out of the sound: while the microphone is on its sound goes to

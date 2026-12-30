@@ -311,10 +311,11 @@ def _lead(web):
     with the hub come first, <state>/runtime/voice-lead-<language>.wav (16 kHz, 16 bits, one channel, up to LEAD_MOST s) and
     .txt (what is said in it); without them, the lead the hub has of its own in that language (modules/voice/leads.py);
     with neither the first words are heard alone. The hub's own is only for a recognition that hears a request as one
-    (divemodel.in_one); one that does not write it as its words are loses it at once (stream.py _unled). -> (pcm, text) or None."""
+    (divemodel.in_one); one that does not write it as its words are loses it (stream.py _count). -> (pcm, text) or None."""
     from core import i18n
     from modules.voice import install, leads, local
-    language = install.base(i18n.current()) or "en"
+    said = divemodel.lang(web)   # the language the talk is made out in
+    language = install.base(said) or "en"
     base = os.path.join(local.runtime(web.state_dir), f"voice-lead-{language}")
     try:
         with wave.open(base + ".wav", "rb") as f:
@@ -326,7 +327,7 @@ def _lead(web):
             return pcm, text
     except (OSError, EOFError, wave.Error, ValueError):
         pass
-    return leads.built(language, i18n.tr(i18n.current(), leads.KEY)) if divemodel.in_one(web) else None
+    return leads.built(language, i18n.tr(said, leads.KEY)) if divemodel.in_one(web, said) else None
 
 
 def _told(run, event):

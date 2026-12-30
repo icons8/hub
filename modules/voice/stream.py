@@ -27,6 +27,8 @@ BEFORE = 0.7       # s of sound before the voice was noticed: its first syllable
 AFTER = 0.4        # s after its last sound
 EARLY = 0.15       # s of silence: what was said is made out to its end at once, not when the request before it comes back
 CONTEXT = 6.0      # s of earlier speech heard again with the new; a thought longer than that is not heard again at all: a "stop" after a long dictation is not made out together with it
+AS_ONE = 24.0      # s of a request the built-in model hears as one (modules/voice/local.py as_one): what would make it longer is not put before the thought
+MISSES = 3         # texts in a row without the lead, and none with it before: this recognition does not write it
 LONGEST = 45.0     # s of a thought made out as one: a longer one is made out in parts
 SEAM = 10.0        # s before that in which the part ends: at the quietest moment of them, not in the middle of a word
 PACE = 0.2         # of the thought's length: while the voice goes on, its requests begin that far apart at least
@@ -129,7 +131,8 @@ class Stream:
         self._longest, self._seam_in, self._pace, self._early = (tempo[k] for k in ("longest", "seam", "pace", "early"))
         self._hear, self._tell, self._clock, self._gone, self._most, self._dull = hear, tell, clock, gone, most, dull
         self._lead = (level(lead[0]), lead[1]) if lead else None
-        self._led = False        # the lead was found in a text once: this recognition writes it as its words are
+        self._led, self._unled = False, 0   # the lead was found in a text once: this recognition writes it as its words are; until then - the texts without it
+        self._bare = None        # the loud sample of a sound to be heard with nothing before it: the lead was not found in its text
         self._cond = threading.Condition()
         self._sound, self._base, self._n = bytearray(), 0, 0   # the sound kept; the number of its first sample; samples so far
         self._from = None        # the sample the thought being said begins at; None - nobody speaks
@@ -285,29 +288,38 @@ class Stream:
         self._alone = self._loud
         return ("hear", self._loud, self._cut(self._from, self._loud + int(AFTER * RATE)), False)
 
-    def _first(self):
+    def _room(self, pcm):
+        """Bytes of sound that may stand before this one, the lead's own taken out; None - not even the lead may: with it a long
+        thought would be cut at its pauses, and it needs no speech before it to be told in its language."""
+        room = AS_ONE * RATE * 2 - len(pcm) - (len(self._lead[0]) + int(GAP * RATE) * 2 if self._lead else 0)
+        return room if room >= 0 else None
+
+    def _first(self, pcm):
         """The lead alone before the sound, as the first words of a talk are heard: (its sound, its text, ""); nothing
         where there is no lead."""
-        return (self._lead[0] + bytes(int(GAP * RATE) * 2), self._lead[1], "") if self._lead else (b"", "", "")
+        fits = self._lead and self._room(pcm) is not None
+        return (self._lead[0] + bytes(int(GAP * RATE) * 2), self._lead[1], "") if fits else (b"", "", "")
 
-    def _earlier(self):
+    def _earlier(self, pcm):
         """The earlier speech heard again: (its sound, the text of what stands last in it, the text of what stands before
         that). The new speech is told from the last one, so the last is what comes out the same each time: the lead where
-        there is one (its own time counts in what is heard again), else the newest thought of two words or more - a single
-        short word is made out otherwise every time, or not at all."""
-        took, left = [], CONTEXT * RATE * 2 - (len(self._lead[0]) if self._lead else 0)
-        for pcm, text in reversed(self._done):
-            if len(pcm) > left:
+        there is one (beside the CONTEXT seconds of their own words: it takes nothing from those), else the newest thought of
+        two words or more - a single short word is made out otherwise every time, or not at all."""
+        room = self._room(pcm)
+        if room is None:
+            return b"", "", ""
+        took, left, gap = [], min(CONTEXT * RATE * 2, room), bytes(int(GAP * RATE) * 2)
+        for said, text in reversed(self._done):
+            if len(said) + len(gap) > left:
                 break
-            took.insert(0, (pcm, text))
-            left -= len(pcm)
+            took.insert(0, (said, text))
+            left -= len(said) + len(gap)
         firm = [x for x in took if len(words(x[1])) > 1]
         if self._lead:
             took.append(self._lead)
         elif firm and firm[-1] is not took[-1]:
             took.remove(firm[-1])
             took.append(firm[-1])
-        gap = bytes(int(GAP * RATE) * 2)
         return b"".join(p + gap for p, _ in took), took[-1][1] if took else "", " ".join(t for _, t in took[:-1])
 
     def _wait(self):
@@ -324,9 +336,11 @@ class Stream:
         the very sound that was not certain with the earlier speech - not what is said after it."""
         # apart - not with the earlier thoughts: a part after the first of a long thought (by itself), and the very sound that
         # was not certain with them, or of which nothing new came - that one after the lead alone, where there is a lead. By
-        # itself such a sound comes back as words nobody said: a name out of a cough, a quiet "yes" in another language
-        apart = bool(self._head) or self._alone == loud
-        before, earlier, ahead = (b"", "", "") if self._head else self._first() if apart else self._earlier()
+        # itself such a sound comes back as words nobody said: a name out of a cough, a quiet "yes" in another language. So
+        # with nothing before it only what the lead was not found before
+        bare = bool(self._head) or self._bare == loud
+        apart = bare or self._alone == loud
+        before, earlier, ahead = (b"", "", "") if bare else self._first(pcm) if apart else self._earlier(pcm)
         now, cancel = self._clock(), threading.Event()
         self._flying = (loud, cancel, part)
         self._next = now + self._pace * (loud - self._from) / RATE
@@ -352,42 +366,39 @@ class Stream:
                     self._hold = self._clock() + apart
                 if self._closed or self._from != q["thought"]:
                     continue
-                if alone:
-                    self._alone = q["loud"]   # this very sound once more by itself: at once when the voice has ended, within its time
+                if alone:   # this very sound once more by itself: at once when the voice has ended, within its time
+                    self._alone, self._bare = q["loud"], q["loud"] if alone == "bare" else self._bare
                 else:
                     self._take(q, got, failed)
 
     def _ask(self, q):
-        """One request -> (the text or None, it failed, s between requests from now on, whether this sound is to be made out
-        by itself instead)."""
+        """One request -> (the text or None, it failed, s between requests from now on, how this sound is to be made out
+        instead: "apart" from the earlier speech, "bare" - with not even the lead before it, "" - it is made out)."""
         try:
             heard = self._hear(q["sound"], q["cancel"], q["until"]) or ""
             new = beyond(q["earlier"], heard, q["begins"], q["ahead"], bool(self._lead))
-            if heard and self._unled(q, new):
-                return None, False, 0.0, True
-            if new is None and q["apart"]:   # after the lead alone its place is not found either: no words are made of it
-                return "", False, 0.0, False
-            return new, False, 0.0, new is None
+            if heard and self._lead and q["earlier"] == self._lead[1]:
+                self._count(new is not None)
+            # the place is not found after the lead alone: words were heard, and which of them are the person's nobody knows -
+            # they are not lost, the sound is heard with nothing before it
+            return new, False, 0.0, "" if new is not None else "bare" if q["apart"] or not q["ahead"] else "apart"
         except Cancelled:
-            return None, False, self._apart, False
+            return None, False, self._apart, ""
         except TooMany:
             # fewer requests while the voice goes on; of a voice that has ended nobody knows what it said - that is told at
             # once, and its text does not come when the recognition is free again
-            return None, q["final"], min(LIMITED, max(1.0, self._apart * 2)), False
+            return None, q["final"], min(LIMITED, max(1.0, self._apart * 2)), ""
         except Exception:
             # with the earlier speech it failed (the sound is longer so): once more apart from it
-            return None, q["apart"], self._apart, not q["apart"]
+            return None, q["apart"], self._apart, "" if q["apart"] else "apart"
 
-    def _unled(self, q, new):
-        """The lead is of no use with this recognition, and is dropped for the rest of the talk: it has not been found in a
-        single text yet, and is not in this one. Kept, it would lose every first word of the person - its end is where theirs
-        begin; without it the same sound is heard as on a hub that has no lead."""
-        if not self._lead or q["earlier"] != self._lead[1]:
-            return False
-        self._led = self._led or new is not None
-        if not self._led:
+    def _count(self, found):
+        """A lead that has not been found in one text of the first MISSES is of no use with this recognition, and is dropped
+        for the rest of the talk: kept, it would cost every thought one more request."""
+        self._led = self._led or found
+        self._unled = 0 if self._led else self._unled + 1
+        if self._unled >= MISSES:
             self._lead = None
-        return not self._led
 
     def _take(self, q, got, failed):
         """What a request has brought for the thought being said."""
