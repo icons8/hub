@@ -7,13 +7,15 @@
 // about them in the chat, hand them to executors (a message to the lead) or copy the list — js/mention.js.
 // Core facts per card (spec dir-sync, core/board.py): who is working on it, whether it was handed in and reviewed by
 // the lead; on the right — the direction's executors without a card. The core never sets Done — facts only hint.
-import { el, icon, lookSig, placeNodes } from "./dom.js";
+import { el, icon } from "./dom.js";
 import { clock } from "./clock.js";
 import { render, renderLive, S } from "./state.js";
 import { md, copyText } from "./markdown.js";
 import { t, locale } from "./i18n.js";
 import { awaitDecision, banner, newClientId, sendMessage } from "./api.js";
 import { boxes } from "./boxes.js";
+import { box, drawParts, live, on, part, whole } from "./parts.js";
+import { fact as told } from "./reads.js";
 import { carry, clear as clearPicks, has as picked, ids as pickedIds, known as knownCards, list as pickedList, listText, set as setPicks, toggle as togglePick } from "./mention.js";
 
 const KEY = "hub.boardOpen";
@@ -118,93 +120,59 @@ function pick(slug, task, shift, back) {
 }
 
 // the circle in the corner of a card: a separate button next to the card (a button inside a button is not reachable for a screen reader);
-// outside the mode its first press turns the mode on and picks the card. `item` is the card's .board-item: a card that stays across
-// snapshots (putBoard) gets the latest data in item.__task, so a press acts on it, not on what the build saw
-function circle(slug, item, on) {
-  const b = el("button", "pick-box" + (on ? " on" : ""));
-  if (on) b.append(icon("allow"));   // the page's own tick (follows a theme's kit), not a text glyph
+// outside the mode its first press turns the mode on and picks the card
+function circle(slug, task, is) {
+  const b = el("button", "pick-box" + (is ? " on" : ""));
+  if (is) b.append(icon("allow"));   // the page's own tick (follows a theme's kit), not a text glyph
   b.type = "button";
-  b.setAttribute("aria-pressed", String(on));
-  b.setAttribute("aria-label", t("web.boards.pick_card", { id: item.__task.id }));
-  b.addEventListener("click", (e) => { e.stopPropagation(); selecting.add(slug); pick(slug, item.__task, e.shiftKey, e.detail === 0 ? ".pick-box" : null); });
-  return b;
+  b.setAttribute("aria-pressed", String(is));
+  b.setAttribute("aria-label", t("web.boards.pick_card", { id: task.id }));
+  return on(b, "click", "pick:" + task.id, (n, e) => { e.stopPropagation(); selecting.add(slug); pick(slug, task, e.shiftKey, e.detail === 0 ? ".pick-box" : null); });
 }
 
+// a long press with a finger turns the mode on and picks the card; only an accelerator: the circle in the corner is the way in
+const long = { timer: 0, at: null };
+const stop = () => { clearTimeout(long.timer); long.timer = 0; };
 function card(slug, t, facts) {
   const item = el("div", "board-item");
-  item.__task = t;
   const c = cache[slug], b = el("button", "board-card" + (c.open === t.id ? " open" : ""));
   b.type = "button";
   const done = t.ac.filter((x) => x.done).length;
   const meta = [t.id, t.ac.length ? `${done}/${t.ac.length}` : "", t.priority || "", ...(t.labels || [])].filter(Boolean);
-  const on = picked(slug, t.id);
-  b.classList.toggle("picked", on);
+  const is = picked(slug, t.id);
+  b.classList.toggle("picked", is);
   b.append(el("span", "meta", meta.join(", ")), el("span", "t", t.title));
   const f = fact(facts?.cards?.[t.id]);
   if (f) {
-    const box = el("span", "board-fact " + f.kind);
-    box.append(el("b", null, f.head));
-    if (f.sub) box.append(el("span", null, f.sub));
-    b.append(box);
+    const says = el("span", "board-fact " + f.kind);
+    says.append(el("b", null, f.head));
+    if (f.sub) says.append(el("span", null, f.sub));
+    b.append(says);
   }
-  b.addEventListener("click", () => {   // always opens, in the mode too: only the circle picks (Shift and ⌘ on the card change nothing)
+  on(b, "click", "open:" + t.id, () => {   // always opens, in the mode too: only the circle picks (Shift and ⌘ on the card change nothing)
     c.open = c.open === t.id ? null : t.id;
     render();
   });
-  // a long press with a finger turns the mode on and picks the card; only an accelerator: the circle in the corner is the way in
-  let hold = 0, at = null;
-  const stop = () => { clearTimeout(hold); hold = 0; };
-  b.addEventListener("pointerdown", (e) => {
+  on(b, "pointerdown", "long", (n, e) => {
     held = false;
     if (e.pointerType !== "touch" || selecting.has(slug)) return;
-    at = [e.clientX, e.clientY];
-    hold = setTimeout(() => { hold = 0; held = true; selecting.add(slug); pick(slug, item.__task, false); }, LONG);
+    stop();
+    long.at = [e.clientX, e.clientY];
+    long.timer = setTimeout(() => { long.timer = 0; held = true; selecting.add(slug); pick(slug, t, false); }, LONG);
   });
-  b.addEventListener("pointermove", (e) => { if (hold && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > SLOP) stop(); });
-  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(ev, stop);
-  b.addEventListener("contextmenu", (e) => { if (hold || held) e.preventDefault(); });
-  b.addEventListener("click", (e) => { if (held) { held = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  on(b, "pointermove", "long", (n, e) => { if (long.timer && Math.hypot(e.clientX - long.at[0], e.clientY - long.at[1]) > SLOP) stop(); });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) on(b, ev, "long", stop);
+  on(b, "contextmenu", "long", (n, e) => { if (long.timer || held) e.preventDefault(); });
+  on(b, "click", "long", (n, e) => { if (held) { held = false; e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true });
   item.dataset.id = t.id;
-  item.append(b, circle(slug, item, on));
+  item.append(b, circle(slug, t, is));
   return item;
-}
-
-// A board is built whole on every snapshot, but a card whose markup did not change stays the same node, in the same place (the
-// list's rule, parts.js): a theme fades the hover colour in, and a card put in anew under a still mouse started without it
-// and blinked; a card taken out of the page and put back loses the hover the same way, so the board and its columns stay too and
-// only what differs is placed in them (placeNodes moves nothing that is already in place). A kept card's handlers read
-// item.__task at press time (card, circle), so the new snapshot's data goes onto the node. "Same markup" is what the build put in
-// (__built), not the live node, which a theme marks. A card may move to another column: a status is not in its markup.
-const built = (item) => lookSig() + "\0" + item.outerHTML;
-const standIn = (was, item) => {   // the card on the page that stands for a freshly built one, else the new one
-  item.__built = built(item);
-  const prev = was.get(item.dataset.id);
-  if (prev?.__built !== item.__built) return item;
-  was.delete(item.dataset.id);   // one node serves one card, whatever the data holds twice
-  prev.__task = item.__task;
-  return prev;
-};
-
-function putBoard(body, board, before, after) {
-  const was = new Map([...body.querySelectorAll(".board-item")].map((i) => [i.dataset.id, i]));
-  const shown = body.querySelector(":scope > .board");
-  const cols = new Map([...(shown?.children || [])].map((c) => [c.__key, c]));
-  const next = [...board.children].map((col) => {
-    const host = cols.get(col.__key) || col;
-    host.className = col.className;
-    placeNodes(host, [...col.childNodes].map((n) => (n.classList?.contains("board-item") ? standIn(was, n) : n)));
-    return host;
-  });
-  const host = shown || board;
-  host.className = board.className;
-  placeNodes(host, next);
-  placeNodes(body, [...before, host, ...after]);
 }
 
 // the line "parallelism X, busy Y: …" for the hand-over bar: from the live snapshot (the lead's own number or the hub's
 // shared one, the executors it has now), not a constant
 function places(slug, n) {
-  const s = (S.snap?.sessions || []).find((x) => x.name === slug) || {};
+  const s = told(() => { const x = (S.snap?.sessions || []).find((y) => y.name === slug) || {}; return { parallel: x.parallel, solo_auto: x.solo_auto, executors_live: x.executors_live }; });
   const cap = s.parallel ?? S.snap?.parallel;
   if (s.solo_auto || cap === 0) return { off: s.solo_auto ? t("web.boards.run_off_auto", { slug, why: s.solo_auto }) : t("web.boards.run_off", { slug }) };
   if (cap == null) return { text: t("web.boards.run_places_unknown") };
@@ -295,7 +263,7 @@ function selectBar(slug) {
   const n = pickedIds(slug).length;
   if (!selecting.has(slug)) return null;
   const st = (bar[slug] = bar[slug] || {});
-  const btn = (cls, text, fn, title) => { const b = el("button", "btn " + cls, text); b.type = "button"; if (title) b.title = title; b.addEventListener("click", fn); return b; };
+  const btn = (cls, text, fn, title) => { const b = el("button", "btn " + cls, text); b.type = "button"; if (title) b.title = title; return on(b, "click", cls, () => { fn(); }); };
   const foot = el("div", "select-foot" + (n ? "" : " slim"));
   foot.setAttribute("role", "region");
   foot.setAttribute("aria-label", t("web.boards.bar"));
@@ -312,16 +280,16 @@ function selectBar(slug) {
   if (handover.get(slug)?.waiting) { const w = el("p", "hint sel-wait", t("web.boards.run_queued")); w.setAttribute("role", "status"); foot.append(w); }
   if (st.step === "run") {
     const p = places(slug, n), text = runText(slug);
-    const box = el("div", "sel-confirm");
-    box.append(el("p", "sel-msg", text), el("p", "hint", p.off || p.text), ...(p.off ? [] : [el("p", "hint", t("web.boards.run_cost"))]));
-    if (st.error) { const e = el("p", "sel-error", st.error); e.setAttribute("role", "alert"); box.append(e); }
+    const ask = el("div", "sel-confirm");
+    ask.append(el("p", "sel-msg", text), el("p", "hint", p.off || p.text), ...(p.off ? [] : [el("p", "hint", t("web.boards.run_cost"))]));
+    if (st.error) { const e = el("p", "sel-error", st.error); e.setAttribute("role", "alert"); ask.append(e); }
     const acts = el("div", "sel-confirm-row");
     const go = btn("send-ask sel-send", t("web.boards.run_send", { slug }), () => sendRun(slug));
     go.disabled = !!p.off || !!st.busy || !!handover.get(slug)?.waiting;
     acts.append(go, btn("quiet sel-edit", t("web.boards.run_edit"), () => intoField(slug, text)),
       btn("quiet sel-cancel", t("web.boards.run_cancel"), () => { st.step = null; st.error = ""; render(); }));
-    box.append(acts);
-    foot.append(box);
+    ask.append(acts);
+    foot.append(ask);
   }
   return foot;
 }
@@ -331,7 +299,6 @@ function unlinkedCol(facts) {
   const list = facts?.unlinked || [];
   if (!list.length) return null;
   const col = el("section", "board-col board-unlinked");
-  col.__key = "\0unlinked";   // not a status name (putBoard)
   const h = el("h3", null, t("web.boards.unlinked") + " ");
   h.append(el("span", "n", t("web.boards.unlinked_day", { count: list.length })));
   col.append(h, el("p", "hint", t("web.boards.unlinked_hint")));
@@ -367,7 +334,7 @@ function lagNote(facts) {
 function errorBlock(slug, why) {
   const retry = el("button", "btn small boards-retry", t("web.boards.retry"));
   retry.type = "button";
-  retry.addEventListener("click", () => {
+  on(retry, "click", "retry", () => {
     const c = cache[slug];
     if (c) { c.data = null; c.at = 0; }
     render();
@@ -375,59 +342,51 @@ function errorBlock(slug, why) {
   return [el("p", "hint boards-error", why), el("p", "hint boards-error-more", t("web.boards.error_more")), retry];
 }
 
+// the board: the columns stay, a card is built again when it says something else and is written into the one that stands (parts.js)
 export function boardFrame(slug, old) {
   load(slug);
-  const body = old || el("div", "feed boards-body");
+  const body = old || el("div", "feed boards-body"), top = old ? old.scrollTop : 0, c = cache[slug] || {}, data = c.data;
   body.dataset.slug = slug;
-  const top = old ? old.scrollTop : 0;
-  const shown = body.dataset.shown;   // the error on screen (below); any other content clears it
-  body.dataset.shown = "";
-  const c = cache[slug] || {}, data = c.data;
-  if (!data) { body.replaceChildren(el("p", "hint", t("web.boards.loading"))); return body; }
-  if (data.error) {
-    // the same error is not drawn again on every redraw: "Retry" is a node a click has to survive (down and up on the same one)
-    if (shown !== slug + " " + data.error) body.replaceChildren(...errorBlock(slug, data.error));
-    body.dataset.shown = slug + " " + data.error;
-    return body;
-  }
-  const board = el("div", "board");
-  const known = new Set(data.statuses);
-  const statuses = data.statuses.concat([...new Set(data.tasks.map((t) => t.status))].filter((x) => !known.has(x)));
-  for (const st of statuses) {
-    const list = data.tasks.filter((t) => t.status === st);
-    const col = el("section", "board-col");
-    col.__key = st;
-    const h = el("h3", null, st + " ");
-    h.append(el("span", "n", String(list.length)));
-    if (selecting.has(slug) && list.length) {
-      const whole = list.every((x) => picked(slug, x.id));
-      const all = el("button", "col-all", t(whole ? "web.boards.col_none" : "web.boards.col_all"));
-      all.type = "button";
-      all.title = t(whole ? "web.boards.col_none_title" : "web.boards.col_all_title", { column: st });
-      all.addEventListener("click", () => {
-        setPicks(slug, whole ? pickedList(slug).filter((p) => !list.some((x) => x.id === p.id)) : [...pickedList(slug), ...list.map(mark)]);
-        anchor = null;
-        render();
-      });
-      h.append(all);
-    }
-    col.append(h);
-    for (const task of list) {
-      col.append(card(slug, task, data.facts));
-      if (c.open === task.id) {
-        const d = el("div", "board-detail md");
-        d.append(md(task.body || t("web.boards.no_description")));
-        col.append(d);
-      }
-    }
-    if (!list.length) col.append(el("p", "hint", t("web.boards.empty")));
-    board.append(col);
-  }
-  const loose = unlinkedCol(data.facts);
-  if (loose) board.append(loose);
-  const foot = selectBar(slug);
-  board.classList.toggle("picking", selecting.has(slug));
-  putBoard(body, board, [lagNote(data.facts)].filter(Boolean), foot ? [foot] : []);
+  if (!data) drawParts(body, [part("loading", null, () => el("p", "hint", t("web.boards.loading")))]);
+  else if (data.error) drawParts(body, [live("error", () => errorBlock(slug, data.error), [data.error])]);
+  else drawParts(body, [live("lag", () => lagNote(data.facts), [data]), box("board", "div", "board" + (selecting.has(slug) ? " picking" : ""), columns(slug, c)),
+    live("foot", () => selectBar(slug), [pickedIds(slug).join()])]);
   body.scrollTop = top;
   return body;
+}
+function columns(slug, c) {
+  const { data } = c, picks = pickedIds(slug).join();   // a pick goes away above the field too (mention.js)
+  const known = new Set(data.statuses), out = [];
+  const statuses = data.statuses.concat([...new Set(data.tasks.map((x) => x.status))].filter((x) => !known.has(x)));
+  for (const st of new Set(statuses)) {
+    const list = data.tasks.filter((x) => x.status === st), rows = [live("head", () => columnHead(slug, st, list), [data, picks])], seen = new Set();
+    for (const task of list) {
+      const key = seen.has(task.id) ? `${task.id} ${seen.size}` : task.id;   // whatever the data holds twice
+      seen.add(key);
+      rows.push(live("card " + key, () => card(slug, task, data.facts), [data, picks]));
+      if (c.open === task.id) rows.push(live("open " + key, () => {
+        const d = whole(el("div", "board-detail md"));   // a diagram in it is drawn later
+        d.append(md(task.body || t("web.boards.no_description")));
+        return d;
+      }, [task.body]));
+    }
+    if (!list.length) rows.push(part("none", null, () => el("p", "hint", t("web.boards.empty"))));
+    out.push(box("col " + st, "section", "board-col", rows));
+  }
+  return [...out, live("unlinked", () => unlinkedCol(data.facts), [data])];
+}
+function columnHead(slug, st, list) {
+  const h = el("h3", null, st + " ");
+  h.append(el("span", "n", String(list.length)));
+  if (!selecting.has(slug) || !list.length) return h;
+  const full = list.every((x) => picked(slug, x.id));
+  const all = el("button", "col-all", t(full ? "web.boards.col_none" : "web.boards.col_all"));
+  all.type = "button";
+  all.title = t(full ? "web.boards.col_none_title" : "web.boards.col_all_title", { column: st });
+  h.append(on(all, "click", "all", () => {
+    setPicks(slug, full ? pickedList(slug).filter((p) => !list.some((x) => x.id === p.id)) : [...pickedList(slug), ...list.map(mark)]);
+    anchor = null;
+    render();
+  }));
+  return h;
 }
