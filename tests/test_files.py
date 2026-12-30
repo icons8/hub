@@ -2,6 +2,7 @@
 project folders from the settings, viewing, editing with protection against overwriting someone else's changes, an
 /open?path= link to any file inside those folders. Nothing outside the project folders."""
 import tests  # noqa: F401 — do not see the machine's settings
+import contextlib
 import hashlib
 import http.client
 import json
@@ -280,7 +281,9 @@ class FilesTest(unittest.TestCase):
         """Windows: a hub started from a network folder ("\\\\host\\share\\work") or from a `subst` drive: its disk is in
         no list of the disks, but "Mac" was its root before and stays it (a file of that place opens, not "no file")."""
         doc, drive, _ = self.other_drive()
-        with mock.patch.object(platforms.current, "disk_roots", create=True, return_value={"D:": drive}):
+        # the machine's own root is the drive the process stands on: that of the secret, not of the clone
+        with contextlib.chdir(self.dir), \
+                mock.patch.object(platforms.current, "disk_roots", create=True, return_value={"D:": drive}):
             self.assertEqual([r["name"] for r in self.req("GET", "/api/roots")[1]], ["D:", "Mac", "proj"])
             secret = os.path.join(self.dir, "secret.txt")
             self.assertEqual(self.open_("path=" + quote(secret)), (302, "/#/Mac/" + quote(os.path.relpath(

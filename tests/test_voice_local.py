@@ -16,12 +16,15 @@ import tarfile
 import collections
 import tempfile
 import threading
+import types
 import unittest
 import wave
 import zipfile
 from unittest import mock
 
+import modules.voice
 import platforms
+from core import i18n
 from modules.voice import install, local
 from modules.voice import transcribe as voice
 from tests.fakes.exe import script
@@ -484,6 +487,21 @@ def _wheel():
         z.writestr("transcribe_cpp/__init__.py", FAKE)
         z.writestr("transcribe_cpp-0.4.1.dist-info/METADATA", "x")
     return buf.getvalue()
+
+
+class CloudLanguage(unittest.TestCase):
+    def test_a_session_has_a_recording_heard_in_the_owners_language(self):
+        """`hub voice transcribe` in a session: the process speaks English, for the model reads it, and the recording is
+        the owner's — the recognizer was told "en"."""
+        row = types.ModuleType("modules.voice.chatgpt")   # the cloud row's code is not in every tree
+        row.chosen = lambda state: True
+        with mock.patch.dict(os.environ, {"HUB_SESSION": "a", "HUB_LANG": "ru"}), \
+                mock.patch.dict(sys.modules, {row.__name__: row}), \
+                mock.patch.object(modules.voice, "chatgpt", row, create=True), \
+                mock.patch("core.cutout.present", lambda *a: True), \
+                mock.patch.object(i18n, "_current", None), mock.patch.object(i18n, "_owner", None):
+            argv = voice.cloud_argv("unused")
+        self.assertEqual(argv[-2:], ["--lang", "ru"])
 
 
 class Install(unittest.TestCase):

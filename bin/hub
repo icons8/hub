@@ -2209,6 +2209,8 @@ def main(argv):
             put("session.interrupt_requested", name, {})
     elif cmd == "session" and rest[:1] == ["wake"] and len(rest) >= 2:
         args, about, note = rest[2:], None, None
+        if args[:2] == ["-", "--about"]:   # the same as `--about dN -`: left so, the words went as text, stdin unread
+            args = [*args[1:], "-"]
         if args[:1] == ["--about"]:   # rework of a task (a mini-hub wakes its executor only this way, with text)
             from core import taskabout
             about, args, note = taskabout.wake_ref(current, rest[1], args[1:], ME)   # not dN or its mN: refused here
@@ -2279,29 +2281,20 @@ def main(argv):
         sys.exit(i18n.t("cli.send.fyi_plain"))
     elif cmd == "send" and any(f in rest for f in ("--about", "--for")) and any(
             f in rest for f in ("--to", "--thread", "--attach")):
-        # a task or a session of this hub, or another hub through the liaison: the --about and --for branches take out
-        # only their own flags, and the other hub's would go into the text as words
+        # a task or a session of this hub, or another hub through the liaison: the --about/--for path takes out only its
+        # own flags, and the other hub's would go into the text as words
         sys.exit(i18n.t("cli.send.task_or_hub"))
-    elif cmd == "send" and "--about" in rest:   # an addition to a task goes to whoever is doing it
-        now = "--now" in rest   # urgent, as in the ordinary branch: the flag must not end up in the text
-        about, words = value_of([w for w in rest if w != "--now"], "--about")
-        usage_line = i18n.t("cli.send.usage_about")
-        if not words:
-            sys.exit(usage_line)
-        busy_note(put("message.received", None, {"to": words[0], "text": text_or_exit(words[1:], usage_line),
-                                                 "about": about, **({"now": True} if now else {})}))
-    elif cmd == "send" and "--for" in rest:   # the owner's words to the hub, passed to a session (an answer to its card)
-        now = "--now" in rest   # urgent, as in the ordinary branch: the flag must not end up in the text
-        mid, words = value_of([w for w in rest if w != "--now"], "--for")
-        card, words = value_of(words, "--card")   # which card they answered, when the session has several
-        usage_line = i18n.t("cli.send.usage_for")
-        if len(words) < 2:
-            sys.exit(usage_line)
-        text = text_or_exit(words[1:], usage_line, owner_words=True)
-        busy_note(put("message.received", None, {"to": words[0], "text": text, "for": mid,
-                                                 **({"card": card} if card else {}), **({"now": True} if now else {})}))
+    elif cmd == "send" and "--card" in rest and "--for" not in rest:   # a card is answered only by the owner's words
+        sys.exit(i18n.t("cli.send.card_needs_for"))
     elif cmd == "send" and "--to" in rest:   # a request to the bus's liaison about a contact (spec hubbus §5.13)
         sys.exit(send_to_hub(rest))
+    elif cmd == "send" and any(f in rest for f in ("--thread", "--attach", "--secret")):
+        # flags of a message to another hub: without --to they went as words of the text, and `-` was never read
+        sys.exit(i18n.t("cli.send.needs_to",
+                        flags=", ".join(f for f in ("--thread", "--attach", "--secret") if f in rest)))
+    elif cmd == "send" and any(f in rest for f in ("--about", "--for")):   # a task, the owner's words, or both
+        from core import taskabout
+        busy_note(taskabout.send(rest, put, text_or_exit, value_of))
     elif cmd == "send" and len(rest) >= 2:
         now = "--now" in rest   # urgent, without the queue: hub or owner (owner decision 2026-10-09)
         fyi = "--fyi" in rest   # for information: does not wake and does not start a turn; arrives with its next turn

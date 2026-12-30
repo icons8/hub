@@ -11,9 +11,13 @@ asking a card (dialog), coming up or asleep (asleep, parked, retired, stopped) i
 its next turn, as without the key (a wake costs a process start and the prompt cache). A session whose stdin may still
 hold a line it has not read (stdin_unread: a typed line given up, an insertion the ended turn did not take) gets
 nothing either: its next ordinary message carries the "FYI", and a session that does not read its input is not typed
-a note again and again. Nor does a free session whose next line would first relaunch its process (new tools it waits
-with, a mini-hub change, a reset browser, a move to another account): the "FYI" is not worth the prompt cache, nor the
-background work such a session keeps running while its relaunch waits.
+a note again and again. Nor does a free session whose next line would first relaunch its process (a reset browser, a
+move to another account): the "FYI" is not worth the prompt cache.
+
+A session with new tools, a mini-hub change or a reset browser whose relaunch waits for its background work is free all
+that time, for hours: the note goes to the process that runs, the relaunch waits on (worth_relaunch), and so with the
+owner's "Send now" - before, the button ended the process and the background work with it, and by itself nothing came.
+Only by a core that says so in core.started (MARK): an earlier journal folds as it did.
 
 The note is the "Send now" one (fyi_now: the readers — the board, delegations._service, "the result is the owner's" —
 treat it alike), with its own text (the owner did not press anything) and a mark fyi_free; the turn it starts counts
@@ -23,8 +27,31 @@ from core import cutturn, forms, sessionrows
 from core.coretext import T
 
 KEY = "fyi_when_free"
+MARK = "fyi_flow"   # core.started and the state: the note relaunches no session with background work; fyistep's rules
 NOTE = T("core.msg.fyi_free", "What waited for you \"for your information\" came now, while you have no turn running "
                               "(the owner's setting).")
+NOTE_IN_TURN = T("core.msg.fyi_in_turn", "What waited for you \"for your information\" came now, while your turn stands on "
+                                         "a long command (the owner's setting).")
+
+
+def started(st, data):
+    """core.started: the note keeps the process from here on; with the seq of this start (as queuebatch.started: a core
+    rolled back to leaves the field in its snapshots but moves started_seq on)."""
+    if data.get(MARK):
+        st[MARK] = st["started_seq"]
+    else:
+        st.pop(MARK, None)
+
+
+def marked(st):
+    return MARK in st and st[MARK] == st.get("started_seq")
+
+
+def worth_relaunch(st, mine):
+    """[messages] of a session's queue that go with a new process when its relaunch waits for its background work
+    (reducer._relaunch_waits): what would be typed now, but not the note that carries an "FYI"."""
+    keep = marked(st)
+    return [m for m in mine or () if not m.get("held") and not m.get("handover") and not (keep and m.get("fyi_now"))]
 
 
 def setting(cfg, own, want):

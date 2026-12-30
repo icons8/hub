@@ -261,6 +261,38 @@ class ClaudeRecap(unittest.TestCase):
         acts, _ = ev("turn.result", "b", text="ok")                       # a small turn: do not ask
         self.assertNotIn({"do": "recap", "session": "b"}, acts)
 
+    def test_core_does_not_ask_a_session_whose_process_it_has_let_go(self):
+        """The request went to a session put to sleep a moment before (or by this very result): the host had no process
+        to type it into and the journal got an error for every such turn."""
+        st = reducer.empty()
+        seq = [0]
+
+        def ev(t, e, **d):
+            seq[0] += 1
+            nonlocal st
+            st, acts, _ = reducer.reduce(st, {"seq": seq[0], "ts": seq[0], "type": t, "entity": e, "data": d})
+            return [a["do"] for a in acts]
+
+        def big_turn(name):
+            ev("session.requested", name, cwd="/w", session_id=name, channel="web", owner=True)
+            ev("session.started", name)
+            ev("turn.started", name, marker=None)
+            for _k in range(reducer.RECAP_TOOLS):
+                ev("turn.tool", name, name="Bash")
+
+        big_turn("a")   # asleep before the result of its turn came
+        ev("session.ended", "a", reason="logout")
+        self.assertNotIn("recap", ev("turn.result", "a", text="done"))
+        big_turn("b")   # the result itself hands the work over and puts it to sleep
+        ev("session.close_ready", "b", channel="session", sender="b", summary="done")
+        ev("turn.stopped", "b")
+        ev("turn.started", "b", marker=None)
+        for _k in range(reducer.RECAP_TOOLS):
+            ev("turn.tool", "b", name="Bash")
+        did = ev("turn.result", "b", text="HANDOFF-DONE nothing is left")
+        self.assertIn("release", did)
+        self.assertNotIn("recap", did)
+
 
 if __name__ == "__main__":
     unittest.main()
