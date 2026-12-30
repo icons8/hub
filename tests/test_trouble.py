@@ -189,6 +189,10 @@ class ANewHub(Refused):
                 self.st["sessions"]["disk"]["dirty"] = False
                 self.turn("Invalid API key", is_error=True, turns=0)
         self.assertEqual(len(self.again()), 1)
+        row, paid = self.row(), lambda: {"authMethod": "claude.ai", "subscriptionType": "max"}
+        self.assertEqual(row["trouble"], {"kind": "auth", "engine": "claude", "own": True})
+        self.assertFalse(trouble.refused([row], "claude", paid))   # the others work: the hub is not asked to sign in
+        self.assertTrue(trouble.refused([row, {"trouble": {"kind": "auth", "engine": "claude"}}], "claude", paid))
         self.ev(trouble.SIGNED_IN, None, **OWNER)   # a sign-in of the person's tries it anew
         self.assertEqual(len(self.again()), 2)
 
