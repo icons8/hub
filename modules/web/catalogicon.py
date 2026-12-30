@@ -207,8 +207,10 @@ def entries(got, state_dir, cfg):
     return got
 
 
-def file(state_dir, cfg, name, entry):
-    """The icon of a catalog entry -> (bytes, extension) or None: from memory for the installed, else from the clone."""
+def file(state_dir, cfg, name, entry, v=""):
+    """The icon of a catalog entry -> (bytes, extension) or None: from memory for the installed, else from the clone. v — the
+    commit the address names: an icon held while a new commit does not read is served from memory too."""
     m = _catalogs(cfg, {name}).get(name)
-    got = (_HELD.get(state_dir) or {}).get("files", {}).get((name, m["commit"], entry)) if m else None
+    held = (_HELD.get(state_dir) or _NOTHING)["files"] if m else {}
+    got = next((icon for (n, commit, e), icon in held.items() if (n, e) == (name, entry) and commit.startswith(v or m["commit"])), None)
     return got or marketplaces.icon(state_dir, catalog.config_path(state_dir), name, entry)

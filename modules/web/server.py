@@ -3754,7 +3754,7 @@ class Web:
                     q = parse_qs(urlparse(self.path).query)
                     try:
                         got = catalogicon.file(web.state_dir, web.config(),
-                                               (q.get("catalog") or [""])[0], (q.get("entry") or [""])[0])
+                                               *((q.get(k) or [""])[0] for k in ("catalog", "entry", "v")))
                     except (RuntimeError, ValueError, OSError):
                         got = None
                     kind = market.ICON_TYPES.get(got[1]) if got else None

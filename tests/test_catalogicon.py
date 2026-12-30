@@ -175,7 +175,7 @@ class Installed(test_web.WebTest):
         with mock.patch.object(catalogicon, "_load", side_effect=hung) as read, mock.patch.object(catalogicon, "WAIT", 0.05):
             self.assertEqual([self.row()["icon"] for _ in range(3)], [before] * 3)
             self.assertEqual(read.call_count, 1)   # one read, however many snapshots came meanwhile
-            self.assertEqual(self.served(before), OLD.replace("8 8", "9 9"))   # the address of before still opens
+            self.assertEqual(self.served(before), TILE)   # the picture held, not the new one under the old address
             done = catalogicon._READING[self.state][0]
             go.set()
             self.assertTrue(done.wait(60))
@@ -187,6 +187,8 @@ class Installed(test_web.WebTest):
         self.release(owl(icon="icons/owl.svg"), files={"icons/owl.svg": OLD.replace("8 8", "9 9")})
         with mock.patch.object(catalogicon, "_git", side_effect=RuntimeError("git does not start")):
             self.assertEqual(self.row()["icon"], before)
+            with mock.patch.object(codestore, "git", side_effect=RuntimeError("git does not start")):
+                self.assertEqual(self.served(before), TILE)
             self.put("shop:owl", source="eve/owl")   # installed anew from elsewhere while git is down
             self.assertOwn()
 
