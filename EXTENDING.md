@@ -1713,8 +1713,8 @@ working in 2.0". All of this is visible in `hub marketplace search` and in Setti
 ### The page's design system
 
 Build a new screen, in a plugin or in the core, from the parts below: they follow Clean, its dark variant and a theme's
-colors by themselves. A library of components for plugins, `hub.ui`, is a plan
-([issue #222](https://github.com/icons8/hub/issues/222)).
+colors by themselves. The library of components for plugins, `hub.ui` ([Components](#components), API 1.55), has a button and an
+icon button; more are planned ([issue #222](https://github.com/icons8/hub/issues/222)).
 
 **Where it is.**
 
@@ -1732,12 +1732,13 @@ colors by themselves. A library of components for plugins, `hub.ui`, is a plan
 |---|---|---|
 | **Functions of the Plugin API** | | |
 | an element; an icon of the hub | `hub.el(tag, cls, text)`; `hub.icon("board")`, the names are the ids of `icons.svg` without `i-` | `js/dom.js` |
+| a button; a button with an icon alone (API 1.55) | `hub.ui.button({ label, onClick })`; `hub.ui.iconButton({ icon, label, onClick })` ([Components](#components)) | `ui/common/` |
 | a search field | `hub.searchField({ placeholder, onInput })` | `js/ext.js` |
 | a field that writes to a session as the owner; dictation into your own field | `hub.input({ to })`; `hub.dictate(field)` | `js/inputbox.js`, `js/dictate.js` |
 | checkboxes in Settings → Look; your own settings tab | `hub.addOptions({…})`; `hub.addSettings({…})` | `js/ext.js` |
 | a line that answers an action | `hub.banner(text)` | `js/api.js` |
 | **Classes of the page.** Not a part of the Plugin API: a name or a look may change without a new version | | |
-| a button | `btn`, a kind next to it (`primary`, `quiet`, `danger`), `small`; an icon alone: `btn round` with an `aria-label` | `css/base.css`, `css/dock.css` |
+| a button on a hub without `hub.ui`, or a bigger one | `btn`, a kind next to it (`primary`, `quiet`, `danger`), `small`; an icon alone: `btn round` with an `aria-label` | `css/base.css`, `css/dock.css` |
 | a choice of a few, one is on | `seg` around buttons, `aria-pressed="true"` on the chosen one | `css/feed.css` |
 | a one-line text field | `inst-input` | `css/sidebar.css` |
 | a switch | `<input type="checkbox" class="switch">` in a settings tab; elsewhere it is a plain checkbox | `css/settings.css` |

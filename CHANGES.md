@@ -10,6 +10,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Plugins can take ready-made buttons from the page: `hub.ui.button` and `hub.ui.iconButton` look like the hub's own in light
   and dark and need no CSS (Plugin API 1.55, EXTENDING.md, "Components"; the catalog "Components" in Settings → Plugins shows
   every variant). The page looks the same — thanks: @kalimullin (PR #313)
+- EXTENDING.md has a section "The page's design system": which ready controls, classes and tokens the page has, where they are,
+  and a whole example of a plugin's screen built from them — thanks: @kalimullin (PR #318)
 
 ## 2026-12-30
 
