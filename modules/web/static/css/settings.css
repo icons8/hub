@@ -291,6 +291,36 @@ main > .head.set-head { display: none; }
 }
 .mod-row > .sp-r { flex: none; flex-wrap: nowrap; }
 .mod-row .sp-v { white-space: nowrap; }
+
+/* The row "Voice" of the modules (js/voicehelp.js). What is not as usual now stands in a line of its own under the name and
+   the explanation: the switch does not move for it */
+.set-page .mod-item.mod-voice > .mod-row { flex-wrap: wrap; row-gap: var(--space-1); }
+.mod-voice > .mod-row > .sp-l { flex: 1 1 0; }
+.voice-now { display: flex; flex: 1 0 100%; align-items: center; gap: var(--space-3); min-height: calc(27px * var(--ui-scale) / var(--ui-base)); }   /* taller than a button and than the words with the bar: one height with a button and without */
+.voice-now > .sp-h { min-width: 0; font-variant-numeric: tabular-nums; }
+.voice-now > .btn, .voice-list .btn { flex: none; white-space: nowrap; }
+.voice-load { display: grid; flex: 0 1 calc(290px * var(--ui-scale) / var(--ui-base)); gap: 3px; min-width: 0; }   /* a width the numbers do not change: "Cancel" stands where it stood */
+.voice-bar { height: 3px; border-radius: var(--radius-50); background: var(--muted); overflow: hidden; }
+.voice-bar > i { display: block; height: 100%; background: var(--foreground); }
+/* the switch while a download runs: shown as not available, and the focus stays on it (aria-disabled, not disabled) */
+.set-page input[type="checkbox"].switch[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.voice-list .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+/* a row with nothing to unfold: no chevron to see, the right edge in the column of its neighbours */
+.mod-flat > .sp-r > .sp-chev { visibility: hidden; }
+/* the models. Four classes in a rule: the Clean theme comes later and wraps .sp-row on a phone */
+.mod-voice > .mod-body { padding-bottom: 0; }
+.set-page .mod-voice .voice-list > .sp-row { flex-wrap: nowrap; }
+.voice-list > .sp-row > .sp-r { flex: none; }
+.set-page .mod-voice .voice-list .sp-lb { font-weight: 400; }   /* the models are quieter than the modules' names */
+.set-page .voice-list > .sp-row:last-child { border-bottom: 0; }
+.voice-list > .sp-row:has(+ .cx-code) { border-bottom-color: transparent; }
+.voice-list > .cx-code { grid-template-columns: minmax(0, 1fr); margin-bottom: var(--space-3); }
+.voice-list > .cx-code > a { min-width: 0; overflow-wrap: anywhere; }
+.voice-list .sp-v { outline-offset: 2px; }
+@media (max-width: 760px) and (pointer: coarse) {   /* a finger: 44 px around a button, as in css/phone.css */
+  .mod-voice .btn { position: relative; }
+  .mod-voice .btn::after { content: ""; position: absolute; inset-block: min(0px, calc((100% - 44px) / 2)); inset-inline: min(0px, calc((100% - 44px) / 2)); }
+}
 .sp-group.third-party-list { display: block; }   /* not the older card grid: the rows share the section's width */
 
 /* Look: the themes are rows of a list with the chosen one marked (a radio on the right), the switches of the feed, the theme and the

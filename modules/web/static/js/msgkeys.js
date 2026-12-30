@@ -11,6 +11,7 @@
 import { $ } from "./dom.js";
 import { S, renderPane } from "./state.js";
 import { replyTo } from "./feed.js";
+import { carried } from "./parts.js";
 
 const MAC = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || "");
 const EDITABLE = "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='menu'], [role='menuitem'], [role='listbox'], [role='option']";
@@ -23,7 +24,7 @@ const overlay = () => !!document.querySelector("dialog[open], [aria-modal='true'
 // are on screen (a folded group's rows are not)
 function candidates() {
   return [...document.querySelectorAll("main .feed .reply-btn")]
-    .filter((b) => b.__reply && b.__reply.session === S.cur.name && b.offsetParent !== null);
+    .filter((b) => carried(b).reply?.session === S.cur.name && b.offsetParent !== null);
 }
 
 // the row picked from the keyboard: the next press goes on from it; a quote picked with "Reply" or a row redrawn since —
@@ -36,9 +37,9 @@ function at(all) {
     if (i >= 0) return i;
     // the row was redrawn: the row with the same words at the same place from the end (two "Done." do not loop)
     const j = all.length - 1 - picked.fromEnd;
-    if (all[j]?.__reply.quote === S.replyTarget.quote) return j;
+    if (all[j] && carried(all[j]).reply.quote === S.replyTarget.quote) return j;
   }
-  return all.findLastIndex((b) => b.__reply.quote === S.replyTarget.quote);
+  return all.findLastIndex((b) => carried(b).reply.quote === S.replyTarget.quote);
 }
 
 function step(dir) {
@@ -49,7 +50,7 @@ function step(dir) {
   const next = now < 0 ? all.length - 1 : now + dir;
   if (next >= all.length) { S.replyTarget = null; renderPane(); return true; }   // down past the newest — no reply
   const b = all[Math.max(0, next)];
-  replyTo(b.__reply);
+  replyTo(carried(b).reply);
   picked = { target: S.replyTarget, btn: b, fromEnd: all.length - 1 - all.indexOf(b) };
   // the render of the quote may rebuild the row (one with a picture): scroll to the row as drawn now
   const now2 = candidates(), i = at(now2);

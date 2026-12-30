@@ -13,6 +13,7 @@ import { account, post, connect, nextTryAt } from "./api.js";
 import { S, render } from "./state.js";
 import { t, lang } from "./i18n.js";
 import { copyText } from "./markdown.js";
+import { drawParts, on, part } from "./parts.js";
 
 const FAST = 2000, SLOW = 120000;
 const MANUAL = "https://code.claude.com/docs/en/setup";
@@ -23,7 +24,7 @@ setupBar.setAttribute("aria-label", t("web.setup.title"));
 setupBar.hidden = true;
 
 let again = false;   // a load asked for while one runs (About opened): one more right after it
-let st = null, timer = null, busy = false, aboutNode = null, aboutPainted = "", autoDone = false, doctorDone = false, doctorShown = false, stFull = false;
+let st = null, timer = null, busy = false, aboutNode = null, autoDone = false, doctorDone = false, doctorShown = false, stFull = false;
 let langAsked = 0;   // when the check was asked again in this page's language
 const LANG_WAIT = 30000;   // ms: a check of another language is not shown while the one asked in this page's runs
 const drafts = {}, mine = {};   // field drafts and the person's own refusals, kept through redraws
@@ -398,8 +399,18 @@ function act(a) {
   return b;
 }
 
-function paintBand() {
-  const band = st ? appBand(st, S.snap || {}) : null;
+// what the first run of a new hub (js/firstsign.js) takes from here instead of the band: the status, the steps, the link
+export const setupNow = () => st;
+export const setupActs = { run, open: runOpening, give, load, here: browserIsHere, link: () => loginUrl(item("login")?.job || {}),
+  band: paintBand, error: (steps) => steps.map((k) => mine[k]?.error).find(Boolean) || "" };
+
+function paintBand(quiet) {
+  if (quiet !== true) dispatchEvent(new Event("hub-setup"));
+  const all = st ? appBand(st, S.snap || {}) : null;
+  // the sign-in of the first run stands in the feed (js/firstsign.js); anything else, and a screen without it, is the band's
+  // (signed: the core knows sooner that it is there; a program that is old or broken is said all the same)
+  const band = all && S.snap?.first_run?.on && (/^(claude|login|codex)/.test(all.kind) && document.querySelector("main .first-sign")
+    || S.snap.first_run.signed && ["claude", "login", "codex", "codex_login"].includes(all.kind)) ? null : all;
   setupBar.hidden = !band;
   if (!band) { bandPainted = ""; tickLink(false); return; }
   if (setupBar.parentElement) setupBar.parentElement.hidden = false;
@@ -492,8 +503,7 @@ function link(text, href, cls = "btn small") {
 function button(text, onClick, cls = "btn small") {
   const b = el("button", cls, text);
   b.type = "button";
-  b.addEventListener("click", onClick);
-  return b;
+  return on(b, "click", text, onClick);
 }
 
 function progress(job) {
@@ -539,8 +549,8 @@ const p = (text, cls = "su-text") => el("p", cls, text);
 // the root command that puts Google Chrome on the machine (modules/setup/chrome.system_command), with its copy button
 function systemCmd(cmd) {
   const box = el("div", "su-device su-cmd");
-  const copy = button(t("web.setup.copy"), () => copyText(cmd).then(() => { copy.textContent = t("web.setup.copied"); },
-    () => { copy.textContent = t("web.setup.copy_failed"); }));
+  const copy = button(t("web.setup.copy"), (n) => copyText(cmd).then(() => { n.textContent = t("web.setup.copied"); },
+    () => { n.textContent = t("web.setup.copy_failed"); }));
   box.append(el("code", "su-path", cmd), copy);
   return box;
 }
@@ -588,9 +598,9 @@ function teamRow(it) {
     body.push(p(t("web.setup.team_code_how")));
     const code = el("div", "su-device");
     const c = el("code", "su-device-code", j.code);
-    const copy = button(t("web.setup.copy"), async () => {
-      try { await navigator.clipboard.writeText(j.code); copy.textContent = t("web.setup.copied"); }
-      catch { copy.textContent = t("web.setup.copy_failed"); }
+    const copy = button(t("web.setup.copy"), async (n) => {
+      try { await navigator.clipboard.writeText(j.code); n.textContent = t("web.setup.copied"); }
+      catch { n.textContent = t("web.setup.copy_failed"); }
     });
     code.append(c, copy);
     const acts = el("div", "su-acts");
@@ -675,28 +685,22 @@ function paintAbout() {
   if (aboutNode?.isConnected) fillAbout();
 }
 
-// the block is filled before it is inserted too: an empty one grows above the place the person reads after About is
-// rebuilt, and the browser's scroll anchoring moves the page down by its height, on every rebuild
+// the block is one node for as long as the page lives (parts.js stay), its cards are parts
 function fillAbout() {
   const chrome = item("chrome"), team = item("team"), doctor = item("doctor");
-  const model = JSON.stringify([chrome, team, doctor, mine]);
-  if (model === aboutPainted) return;
-  aboutPainted = model;
   const out = [];
-  if (chrome && chrome.state !== "ok") out.push(chromeRow(chrome));
-  if (team && team.visible && team.state !== "ok") out.push(teamRow(team));
+  if (chrome && chrome.state !== "ok") out.push(part("chrome", chrome, chromeRow));
+  if (team && team.visible && team.state !== "ok") out.push(part("team", team, teamRow));
   // «Check again» on the card keeps it through the run (it would vanish and the page jump), and a refusal is said
   doctorShown = !!doctor && (["warn", "fail"].includes(doctor.state) || (doctor.state === "running" && doctorShown));
-  if (doctorShown) out.push(doctorRow(doctor));
+  if (doctorShown) out.push(part("doctor", doctor, doctorRow));
   const err = ["chrome", "doctor", "github", "access"].map((k) => mine[k]).find((m) => m?.error);
-  if (out.length && err) out.push(p(err.error, "su-err"));
-  aboutNode.replaceChildren(...out);
+  if (out.length && err) out.push(part("error", err.error, (text) => p(text, "su-err")));
+  drawParts(aboutNode, out);
 }
 
 export function appSetupSection() {
-  aboutNode = el("div", "su app-setup");
-  aboutPainted = "";
-  doctorShown = false;
+  aboutNode ||= el("div", "su app-setup");
   fillAbout();
   if (!stFull) setTimeout(load);   // the full list now, not at the next slow round — once the block is in the page (full asks isConnected)
   return aboutNode;

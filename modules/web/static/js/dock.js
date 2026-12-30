@@ -1,5 +1,7 @@
 // The bottom of a session: question cards, the task list, the ❯ field with attachments, the status line (model, mode, turn).
-import { el, lookSig, placeNodes, SPIN } from "./dom.js";
+import { el, placeNodes, SPIN } from "./dom.js";
+import { box, drawParts, given, live, part } from "./parts.js";
+import { filesOrigin, themeParam } from "./origin.js";
 import { slotNodes } from "./ext.js";
 import { S, isRunner, renderPane, sessionName } from "./state.js";
 import { answered, askCard, permCard, specCard, toolCard, toolsCard } from "./cards.js";
@@ -10,6 +12,7 @@ import { numberDlg, STOPPABLE } from "./dialogs.js";
 import { effortLabel, modelControl, modelLabel } from "./modelpicker.js";
 import { fileLink, plainText } from "./markdown.js";
 import { limitsLine } from "./limits.js";
+import { unanswered } from "./calmlist.js";
 import { madeOnce } from "./lent.js";
 import { refreshStrip } from "./strip.js";
 import { isFolded, shownAsk } from "./askfold.js";
@@ -255,64 +258,55 @@ export function refreshTodosAndStatus(dockEl, s) {
   if (!host) { host = el("div", "slot-host composer"); dockEl.querySelector(".dock-inner").prepend(host); }
   placeNodes(host, [...suggestBand(s), ...slotNodes("session.composer", { session: s })]);   // the hub's advice first
   refreshStrip(dockEl.querySelector(".strip-host"), s);
-  const box = dockEl.querySelector("form.composer");
-  if (box) box.__composer.update(composerProps(s));   // hint, reply target, where it goes: from the fresh session
+  const field = dockEl.querySelector("form.composer");
+  if (field) field.__composer.update(composerProps(s));   // hint, reply target, where it goes: from the fresh session
   const todos = dockEl.querySelector(".todos");
-  placeBuilt(todos, (s.todos || []).map((t) => {
-    const mark = t.status === "completed" ? "☑" : t.status === "in_progress" ? "◐" : "☐";
-    const cls = t.status === "completed" ? "t-done" : t.status === "in_progress" ? "t-now" : "";
-    return el("div", cls, `${mark} ${t.status === "in_progress" && t.activeForm ? t.activeForm : t.content}`);
-  }));
-  const status = dockEl.querySelector(".status");
+  drawParts(todos, (s.todos || []).map((x, i) => part("t" + i, { status: x.status, text: x.status === "in_progress" && x.activeForm ? x.activeForm : x.content }, todo)));
+  // one line of parts: a number of tokens that changed is that number alone, the menus and the folder beside it stay
+  const alive = !["closed", "failed"].includes(s.state), menus = [parallelChip(s), alive ? modelControl(s) : null];
+  drawParts(dockEl.querySelector(".status"), unanswered() ? [] : [
+    given("par", [menus[0]].filter(Boolean)),
+    // specs on (a person's /spec on, core/specmode.py): its big tasks start with a spec; /spec off turns them off
+    ...(s.specs_on ? [part("spec", null, () => Object.assign(el("span", "stat-spec", t("web.dock.specs_on")), { title: t("web.dock.specs_on_title") }))] : []),
+    // the model by its full name and its level, a click opens the menu of both (d3193556); outside stat-left, like the
+    // workers chip: that one clips its edges and the upward menu would not fit
+    given("model", [menus[1]].filter(Boolean)),
+    box("left", "span", "stat-left", leftParts(s, alive)),
+    live("limits", limitsLine),   // right: .status pushes the edges apart
+  ]);
+}
+const todo = ({ status, text }) => el("div", { completed: "t-done", in_progress: "t-now" }[status] || "", `${{ completed: "☑", in_progress: "◐" }[status] || "☐"} ${text}`);
+// left: the model and effort (buttons for a live session, text for a closed one), the folder (the name; the path on hover) and
+// the size of the conversation; separators come from CSS between the parts: a part squeezed to zero leaves no "·" behind (phone)
+function leftParts(s, alive) {
   const info = s.info || {}, u = s.usage;
-  const live = !["closed", "failed"].includes(s.state);
-  // left: the model and effort (buttons for a live session, text for a closed one), the folder (the name; the path on
-  // hover) and the last turn's summary; right: the limits
-  const stat = el("span", "stat-main", live ? "" : [info.model, info.effort].filter(Boolean).join(", "));
   // the last turn's summary is not in the line but in the tooltip (owner decision: hide it)
   const last = u && u.duration_ms ? t("web.dock.last_turn", { seconds: Math.round(u.duration_ms / 1000) }) + (u.turns ? t("web.dock.steps", { count: u.turns }) : "")
     + (u.tokens_in || u.tokens_out ? t("web.dock.tokens", { input: kTok(u.tokens_in), output: kTok(u.tokens_out) }) : "") : "";
-  stat.title = [s.cwd, last].filter(Boolean).join("\n");
-  const left = el("span", "stat-left");
-  // the model by its full name and its level, a click opens the menu of both (d3193556); outside stat-left, like the
-  // workers chip: that one clips its edges and the upward menu would not fit
-  const mod = live ? modelControl(s) : null;
-  left.append(stat);   // empty (no effort) — hidden by the style, the tooltip with the folder and the turn summary stays
-  // the conversation is being compacted (the core's /compact or Claude Code's own at its threshold): nothing else shows
-  // it, and a message or a wake-up looks like a hang for the minute it takes
-  if (s.compacting && live) left.append(compactingNote());
-  // the session's folder, short (~/.../parent/folder), the full path on hover; a click opens it in "Files" (the folder
-  // matters enough to always show, even abbreviated)
-  if (s.cwd) {
-    const home = String(s.cwd).replace(/^\/(?:Users|home)\/[^/]+/, "~");
-    const segs = home.split("/").filter(Boolean);
-    const a = fileLink(s.cwd, s.cwd, null, s.name);
-    a.className = "stat-dir";
-    a.replaceChildren(el("span", "dir-long", segs.length > 3 ? `${segs[0] === "~" ? "~/" : "/"}…/${segs.slice(-2).join("/")}` : home),
-      el("span", "dir-short", segs[segs.length - 1] || home));   // narrow (phone) — only the folder name
-    // when narrow, the model, effort and turn summary are not in the line — they are in the folder's tooltip
-    a.title = [t("web.dock.open_in_files", { path: s.cwd }), [(s.model || info.model) && modelLabel(s), (s.effort || info.effort) && effortLabel(s)].filter(Boolean).join(", "), last].filter(Boolean).join("\n");
-    left.append(a);
-  }
-  const ctx = contextMeter(s);
-  if (ctx) left.append(ctx);   // separators come from CSS between the parts: a part squeezed to zero leaves no "·" behind (phone)
-  const par = parallelChip(s);
-  // specs on (a person's /spec on, core/specmode.py): its big tasks start with a spec; /spec off turns them off
-  const spec = s.specs_on ? el("span", "stat-spec", t("web.dock.specs_on")) : null;
-  if (spec) spec.title = t("web.dock.specs_on_title");
-  const lim = limitsLine();   // right: .status pushes the edges apart
-  placeBuilt(status, [...[par, spec, mod].filter(Boolean), left, ...(lim ? [lim] : [])]);
+  const ctx = contextFacts(s);
+  return [
+    // empty (no effort) — hidden by the style, the tooltip with the folder and the turn summary stays
+    part("main", { text: alive ? "" : [info.model, info.effort].filter(Boolean).join(", "), title: [s.cwd, last].filter(Boolean).join("\n") },
+      (f) => Object.assign(el("span", "stat-main", f.text), { title: f.title })),
+    // the conversation is being compacted (the core's /compact or Claude Code's own at its threshold): nothing else shows
+    // it, and a message or a wake-up looks like a hang for the minute it takes
+    ...(s.compacting && alive ? [part("compact", null, compactingNote)] : []),
+    // the session's folder, short (~/.../parent/folder), the full path on hover; a click opens it in "Files" (the folder
+    // matters enough to always show, even abbreviated). When narrow, the model, effort and turn summary are not in the line —
+    // they are in the folder's tooltip
+    ...(s.cwd ? [part("folder", { name: s.name, cwd: s.cwd, at: filesOrigin(), theme: themeParam(), title: [t("web.dock.open_in_files", { path: s.cwd }),
+      [(s.model || info.model) && modelLabel(s), (s.effort || info.effort) && effortLabel(s)].filter(Boolean).join(", "), last].filter(Boolean).join("\n") }, folderLink)] : []),
+    ...(ctx ? [part("context", ctx, contextMeter)] : []),
+  ];
 }
-
-// tasks and the status line are built anew on every snapshot, mostly the same: the page is changed only when the built
-// markup differs from the last one put in (not from the live one: a theme marks its nodes; another look puts them in
-// anew). The same markup has the same handlers — they take only the session name and what the markup shows (an open
-// menu is a different markup)
-function placeBuilt(host, nodes) {
-  const html = lookSig() + "\0" + nodes.map((n) => n.outerHTML).join("");
-  if (host.__built === html) return;
-  host.__built = html;
-  host.replaceChildren(...nodes);
+function folderLink({ name, cwd, title }) {
+  const home = String(cwd).replace(/^\/(?:Users|home)\/[^/]+/, "~"), segs = home.split("/").filter(Boolean);
+  const a = fileLink(cwd, cwd, null, name);
+  a.className = "stat-dir";
+  a.replaceChildren(el("span", "dir-long", segs.length > 3 ? `${segs[0] === "~" ? "~/" : "/"}…/${segs.slice(-2).join("/")}` : home),
+    el("span", "dir-short", segs[segs.length - 1] || home));   // narrow (phone) — only the folder name
+  a.title = title;
+  return a;
 }
 
 // the own number of workers of a specialist or a direction, a status bar chip configured by clicking: "workers: 3" /
@@ -337,15 +331,12 @@ function parallelChip(s) {
   for (const k of [...new Set([...PAR_CHOICES, ...(own > 0 ? [own] : [])])].sort((a, b) => a - b))
     items.push({ label: t("web.dock.par_n", { count: k }), checked: own === k, onClick: () => set(k) });
   items.push({ label: t("web.dock.par_other"), onClick: () => askNumber(s, n, set) });
-  const m = moreMenu("par:" + s.name, items, solo ? t("web.dock.par_solo_word") : t("web.dock.par_button", { value: count }), { up: true });
-  m.classList.add("stat-par");
-  const b = m.querySelector(".menu-btn");
-  b.className = "linkbtn menu-btn";
-  if (own !== null) b.dataset.own = "1";
-  if (!solo) b.replaceChildren(el("span", "par-long", t("web.dock.par_long")), el("span", "par-short", t("web.dock.par_short")), count);   // narrow — "wrk. 3"
-  b.title = s.solo_auto ? t("web.dock.par_title_auto", { why: s.solo_auto }) : own === null ? t("web.dock.par_title_default", { name: sessionName(s.name), n: hubN })
+  const label = solo ? t("web.dock.par_solo_word") : t("web.dock.par_button", { value: count });
+  const title = s.solo_auto ? t("web.dock.par_title_auto", { why: s.solo_auto }) : own === null ? t("web.dock.par_title_default", { name: sessionName(s.name), n: hubN })
     : t("web.dock.par_title_own", { name: sessionName(s.name) });
-  return m;
+  return moreMenu("par:" + s.name, items, label, { up: true, cls: "stat-par", button: { cls: "linkbtn menu-btn",
+    parts: solo ? [label] : [["par-long", t("web.dock.par_long")], ["par-short", t("web.dock.par_short")], count],   // narrow — "wrk. 3"
+    attrs: { title, "data-own": own !== null ? "1" : null } } });
 }
 
 // an own number that is not in the menu (e.g. "7 for this session" — also by click): the same confirmation dialog with a field
@@ -369,9 +360,11 @@ function compactingNote() {
 
 // conversation size: tokens and the share of the compaction threshold (S.snap.context_limit, an agent's own in
 // context_limit_for); yellow from 75%, red from 90%
-function contextMeter(s) {
+function contextFacts(s) {
   const n = Number(s.context) || 0, limit = Number(S.snap?.context_limit_for?.[s.name] || S.snap?.context_limit) || 0;
-  if (!n || !limit || ["closed", "failed"].includes(s.state)) return null;
+  return n && limit && !["closed", "failed"].includes(s.state) ? { n, limit } : null;
+}
+function contextMeter({ n, limit }) {
   const pct = Math.round(n / limit * 100);
   const m = el("span", "stat-ctx");
   m.append(el("span", "stat-ctx-tok", t("web.dock.ctx_tokens_lead", { tokens: kTok(n) })), `${pct}%`);   // narrow — percent only

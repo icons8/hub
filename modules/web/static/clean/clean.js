@@ -35,13 +35,14 @@ import { mountWave } from "./wave.js";
 import { mountRest } from "./rest.js";
 import { mountEdge } from "./edge.js";
 import { mountTabs } from "./tabs.js";
+import { mountWake } from "./wake.js";
 import { mountThemeColor } from "./themecolor.js";
 import { fontWait } from "./fontwait.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
 import * as dirIcons from "./dir-icons.js";
-import { characterOf, faceByName, glyphOf, hubCharacter, isEmoji, loadTags, tileOf } from "./faces.js";
+import { characterOf, faceByName, glyphOf, hubCharacter, isEmoji, loadTags, newByline, tileOf } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
 
@@ -342,13 +343,13 @@ export default function register(hub, core = {}) {
     }
     // "hub-dev replied to your message": the name in bold, the replier's face in the left column instead of ●. The name is the
     // first word only where it is a session's name (the order of the words is the language's)
-    for (const box of document.querySelectorAll(".row > .b > .reply-box:not([data-clean])")) {
-      const meta = box.querySelector(":scope > .meta"), first = meta?.firstChild;
+    for (const box of document.querySelectorAll(".row > .b > .reply-box")) {
+      const meta = box.querySelector(":scope > .meta"), first = meta?.firstChild;   // the core writes the line anew in the box that stands
       const m = first?.nodeType === 3 && /^(\S+)(\s[\s\S]*)$/.exec(first.nodeValue);
       if (!m || !sessionOf(m[1])) continue;
       box.dataset.clean = m[1];
       first.replaceWith(hub.el("b", "clean-who", m[1]), document.createTextNode(m[2]));
-      box.closest(".row").querySelector(":scope > .g")?.replaceChildren(hub.el("span", "clean-av"));
+      box.closest(".row").querySelector(":scope > .g:not(:has(.clean-av))")?.replaceChildren(hub.el("span", "clean-av"));
     }
     for (const box of document.querySelectorAll(".row > .b > .reply-box[data-clean]")) {
       const a = box.closest(".row").querySelector(":scope > .g > .clean-av"), name = box.dataset.clean;
@@ -448,34 +449,34 @@ export default function register(hub, core = {}) {
       s.classList.add(s.matches(".board-switch") ? "clean-board" : "clean-view");
     }
     const menu = head.querySelector(".menu-wrap:not(.clean-tabs) > .menu");
-    if (!menu || menu.querySelector(".clean-fold-i")) return;
+    if (!menu) return;
     // on a phone "More" is a sheet from the bottom with a title: whose session it is
     const title = head.querySelector("h2")?.textContent.trim() || "";
     if (menu.dataset.cleanTitle !== title) menu.dataset.cleanTitle = title;
     // "Stop the executor" on a phone is an item of the sheet, not a button in the header row: the same way, a click on the
     // core's hidden button; a disabled one ("Stopping…") is a disabled item. It stands after the core's fold separator
     // (the switches' items above it are the core's)
-    const stopExec = head.querySelector(":scope > .btn.stop-exec");
-    if (stopExec && getComputedStyle(stopExec).display === "none") {
+    // The core keeps the menu's nodes across its redraws, and this one among them (__stays, dom.js placeNodes): put in once
+    const find = () => document.querySelector("main > .head")?.querySelector(":scope > .btn.stop-exec");
+    const stopExec = find(), folded = !!stopExec && getComputedStyle(stopExec).display === "none";
+    const had = menu.querySelector(".clean-fold-i"), says = folded ? `${stopExec.textContent.trim()}|${stopExec.disabled}` : "";
+    if (had?.__says === says) return;
+    had?.__line?.remove();
+    had?.remove();
+    if (folded) {
       const it = hub.el("button", "menu-item clean-fold-i", stopExec.textContent.trim());
-      it.type = "button";
-      it.tabIndex = -1;
+      Object.assign(it, { type: "button", tabIndex: -1, title: stopExec.title, __stays: true, __says: says });
       it.setAttribute("role", "menuitem");
-      it.title = stopExec.title;
       if (stopExec.disabled) it.setAttribute("aria-disabled", "true");
-      else it.addEventListener("click", () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); stopExec.click(); });
+      else it.addEventListener("click", () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); find()?.click(); });
       const sep = menu.querySelector(":scope > .menu-sep.head-fold-view");
-      if (sep) sep.after(it); else menu.append(hub.el("div", "menu-sep"), it);
-    } else {
-      // nothing to add: a hidden mark, so the next sweep does not look again until the core redraws the menu
-      const mark = hub.el("span", "clean-fold-i");
-      mark.hidden = true;
-      menu.append(mark);
+      if (sep) sep.after(it);
+      else menu.append(it.__line = Object.assign(hub.el("div", "menu-sep"), { __stays: true }), it);
     }
   };
   // Thread ⋯ menu: the core's «Put to sleep» item becomes «Finish and sleep», and its confirmation dialog says the same.
   // Same item, same dialog, same close action as the native «Finish»: the session hands its work over and goes to sleep.
-  // The core rebuilds the menu on every snapshot, so the rename is an idempotent pass over whatever the menu holds now
+  // The core puts an item in anew when it changes, so the rename is an idempotent pass over whatever the menu holds now
   // the core fills one #confirm-dlg for every question: rename it only while it holds the sleep question
   const finishDialog = () => {
     if (!on()) return;   // the item kept its listener after a switch to another theme: the core's dialog stays as it is
@@ -622,10 +623,10 @@ export default function register(hub, core = {}) {
       if (dot?.nodeType === 1 && dot.matches(".copy-btn")) dot = dot.previousSibling;   // "Copy" stands between the dot and "Reply"
       if (b.parentElement.matches(".reply-box > .meta") && dot?.nodeType === 3 && dot.nodeValue === ", ") dot.replaceWith(hub.el("span", "clean-dot", ", "));
     }
-    for (const h of document.querySelectorAll('.chat-head[aria-expanded="true"]:not([data-clean-label])')) {
-      h.dataset.cleanLabel = "";
-      h.setAttribute("aria-label", COLLAPSE);
-      h.title = COLLAPSE;
+    for (const h of document.querySelectorAll(".chat-head")) {   // folded again, it is the same button: the label goes
+      if (h.matches('[aria-expanded="true"]') === ("cleanLabel" in h.dataset)) continue;
+      const on = h.toggleAttribute("data-clean-label");
+      for (const a of ["aria-label", "title"]) if (on) h.setAttribute(a, COLLAPSE); else h.removeAttribute(a);
     }
     for (const p of document.querySelectorAll(".gpop.menu:not([aria-label])")) {
       const t = p.querySelector(":scope > .gpop-t")?.textContent;
@@ -909,7 +910,7 @@ export default function register(hub, core = {}) {
       ul.append(...want.flatMap((r) => blocks[rows.indexOf(r)]));
     }
   };
-  // On every snapshot the core merges rows into the old nodes (reconcile.js); it keeps our attributes now, but a row put
+  // On every snapshot the core writes into the rows that stand (parts.js); it keeps our attributes now, but a row put
   // in anew (another look, a rename of a group) comes without them. For a moment the detailed list is shorter (rows are single-line), and when it is scrolled to the bottom
   // the core immediately cuts the scroll to the new, smaller bottom (list.scrollTop = keep); once the rows are
   // two-line again the position does not come back: the list "throws you back" to the middle. So in the same
@@ -1012,23 +1013,7 @@ export default function register(hub, core = {}) {
   };
   loadTags(() => { if (on()) sweep(); });   // faces.json: the heads of the specialists by their role (faces.js)
 
-  // The feed changes often — no more than once a frame. The core's stopwatch rewrites its text every second (main.js): a batch
-  // of only such text gets only what reads that text — the " · " mark and the row tooltip, — not the whole sweep (it read the
-  // scroll of the list and laid the page out every second while nothing happened). The sweep's own edits do not wake it again
-  const TICKS = ".elapsed, .step-run, [data-next], .ago";
-  const tick = (m) => !!(m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest(TICKS);
-  let queued = false, whole = false;
-  const watch = new MutationObserver((list) => {
-    if (!list.every(tick)) whole = true;
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      if (whole) { whole = false; sweep(); } else if (on()) { separators(); rowTitles(); }
-      watch.takeRecords();
-    });
-  });
-  watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  mountWake(sweep, () => { if (on()) { separators(); rowTitles(); } });   // wake.js: when the page has changed
   // Three blocks the theme builds out of the core's rows are made in the same microtask as the core's redraw, not in the frame sweep above:
   // the core redraws the strip and the board body on every snapshot, and for the one frame before the sweep the rows stood as
   // the core made them (the strip rows wrapped, 116 px instead of 32; the board without its summary line, 44 px) — the field and
@@ -1042,7 +1027,7 @@ export default function register(hub, core = {}) {
     if (strip) queuePlate();
     if (board) boardRecap();
     if (tools) groupTools();
-    headNote();   // the chip by the status follows the header in the same task: a new header gets it before the paint
+    if (newByline(hub.snapshot?.())) { tagBylines(document); avatars(); } headNote();   // the chip by the status follows the header in the same task: a new header gets it before the paint
     rest.early();   // a dock just put in is at rest before the first frame, not a frame later (rest.js)
     if (strip || board || tools) early.takeRecords();   // its own edits: the sweep still comes for the core's changes, as before
   });

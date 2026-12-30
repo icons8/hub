@@ -1,30 +1,33 @@
 // Entry point: the address, session rendering (header, feed, bottom), keys, the spinner and the turn stopwatch.
-import { $, el, icon, kit, elapsed, SPIN, ago, avatarNode, dayTime, lookSig, placeNodes, stepText, OWN } from "./dom.js";
-import { S, isRunner, resting, onRender, render, renderPane, renderLive, setCompact, setScroll, ownerScrolled, layoutMoved, crewOf, crewNote, notDelivered, sessionLabel, sessionName, sessionOf, msgOf, pastRows } from "./state.js";
+import { $, el, kit, elapsed, SPIN, ago, dayTime, placeNodes, stepText, OWN } from "./dom.js";
+import { S, resting, onRender, render, renderLive, setScroll, ownerScrolled, layoutMoved, crewOf, notDelivered, sessionName, sessionOf, msgOf, pastRows } from "./state.js";
 import { isFolded, unfold } from "./askfold.js";
 import { banner, caughtUp, connect, post } from "./api.js";
-import { foldTall, item as feedItem, items as feedItems, jump, keyOf, textBlock, textsIn } from "./feed.js";
+import { foldTall } from "./feedfold.js";
+import { item as feedItem, items as feedItems, jump, keyOf, textBlock, textsIn } from "./feed.js";
 import { quoteSource } from "./quotefind.js";
-import { isOpen as searching, open as openSearch, painted, setup as setupSearch, toggle as toggleSearch, trimmed as searchTrimmed } from "./feedsearch.js";
+import { open as openSearch, painted, setup as setupSearch, trimmed as searchTrimmed } from "./feedsearch.js";
 import { dock, dockKey, ownerCards, refreshTodosAndStatus } from "./dock.js";
 import { dismissAsk } from "./cards.js";
-import { askTrain, goCard, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppedExecutor, stopping, stoppingExecutor, voiceOn } from "./dialogs.js";
-import { avatar, awayTitle, bindSearch, renderList, shortName } from "./sidebar.js";
+import { goCard, interrupt, voiceOn } from "./dialogs.js";
+import { bindSearch, renderList, shortName } from "./sidebar.js";
 import { findKey } from "./pullfind.js";
 import { bindAttachments } from "./attachments.js";
-import { scheduleView, inTime, jobOf } from "./schedule.js";
-import { settingsView, settingsListScreen, settingsBackTo, narrowScreen, settingsEsc, settingsWidthChanged, rememberBeforeSettings } from "./settings.js";
+import { readRoute } from "./routes.js";
+import { scheduleView, inTime } from "./schedule.js";
+import { settingsBusy, settingsView, settingsListScreen, settingsBackTo, narrowScreen, settingsEsc, settingsWidthChanged, rememberBeforeSettings } from "./settings.js";
 import { hubView, busNews } from "./hubs.js";
 import { fadeIn, keepsSnapshots } from "./panefade.js";
 import { jumpDown } from "./jumpdown.js";
 import { found, lose, notePlace, placeTop, rowAt, savedPlace, stands } from "./readingplace.js";
 import { lending } from "./lent.js";
-import { mergeFeed, stamp } from "./feedmerge.js";
-import { again, standIn } from "./keptturns.js";
-import { ahead, collect, hasRows } from "./ahead.js";
+import { again, drawRows, keptRow } from "./keptturns.js";
+import { drawParts, given, on, timed, wrote } from "./parts.js";
+import { ahead, collect } from "./ahead.js";
+import { workRows } from "./workrows.js";
 import { endHold, newest, stillHeld } from "./newhold.js";
-import { boardChoices, boardFrame, boardOpen, boardSwitch, markOpen } from "./boards.js";
-import { extView, extHead, extToolbar, extHide, extHold, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, sessionActions, slotNodes, viewBack } from "./ext.js";
+import { boardFrame, boardOpen } from "./boards.js";
+import { extView, extHead, extToolbar, extHide, extHold, extLoading, focusSearch, loadExtensions, registerBuiltIn, slotNodes, viewBack } from "./ext.js";
 import { applySavedTheme, reconcileSavedTheme, themeFromLink } from "./themes.js";
 import { applySavedTextScale } from "./textscale.js";
 import { updatesView } from "./updates.js";
@@ -33,391 +36,24 @@ import { restore as firstScreen } from "./appcache.js";
 import { waiting as waitingOut } from "./outgoing.js";
 import { showWait } from "./backoff.js";
 import { feedSkeleton, feedSkeletonDone, takeReveal } from "./skeleton.js";
-import { moreMenu } from "./menu.js";
-import { claim, stand } from "./reconcile.js";
+import { chatHead } from "./chathead.js";
 import { toAsk } from "./strip.js";
-import { agentWord, labelOf, rolesOn, stopTaskLabel, taskOf, taskStatus, taskWord, TASK_LOOK } from "./roles.js";
-import { modelTitle } from "./modelpicker.js";
 import { t, dir as pageDir } from "./i18n.js";
 import { book } from "./hinge.js";   // the fold of a foldable screen: writes html[data-hub-fold] (css/hinge.css lays the page out by it)
-import { iconButton } from "./groups.js";
 import { bindModuleViews } from "./modview.js";
 import { mcpBar, renderMcp } from "./mcpwait.js";
 import { kitView } from "./kit.js";
 import { minBar, renderMin } from "./minbar.js";
-import { setupBar, renderSetup } from "./setup.js";
+import { askFirst, firstDrawn, renderSetup, saidIn, setupBar, takenBack, troubleCard, withFirst } from "./first.js"; import { cardCame } from "./firstcard.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
 import { V as voiceNow } from "./recorder.js";   // the microphone stream Clean's live recording wave listens to
-import { initSwipeBack, syncSwipeBack, goBack, comeIn } from "./swipeback.js";   // the phone app: back by the edge swipe and by "‹", the screen follows the finger; a chat comes in over the list
+import { initSwipeBack, syncSwipeBack, comeIn } from "./swipeback.js";   // the phone app: back by the edge swipe and by "‹", the screen follows the finger; a chat comes in over the list
 
-const readHash = () => {
-  S.card = null;
-  themeFromLink();
-  // schedule: everything is #/schedule, one session's is #/schedule/<session> (the URL says where you are)
-  const sch = location.hash.match(/^#\/schedule(?:\/(.+))?$/);
-  if (sch) { S.scheduleFor = sch[1] ? decodeURIComponent(sch[1]) : null; return ":schedule"; }   // a session name never contains ":"
-  const kit = location.hash.match(/^#\/kit\/(.+)$/);   // "Skills and MCP" of a session (kit.js)
-  if (kit) { S.kitFor = decodeURIComponent(kit[1]); return ":kit"; }
-  if (location.hash === "#/flow") return ":x:flow";   // Flow is a preinstalled plugin (bundled/flow), the old address
-  if (location.hash === "#/updates") return ":updates";
-  if (location.hash === "#/sessions") return ":sessions";   // phone: the session list sits behind the "All sessions" button; on a wide screen — the hub feed
-  const x = routeOf(); if (x) return ":x:" + x.id;   // a plugin view; since 1.28 also with the item's params (#/x/<id>?k=v)
-  const set = location.hash.match(/^#\/settings(?:\/(theme)\/text-size|\/([^/]+))?$/);   // Settings, #/settings/<section> — one section; the phone's one screen inside it is #/settings/theme/text-size (settings.js)
-  if (set) {
-    // a broken escape in a pasted link opens Settings where they were, not a page that stops on a URIError
-    if (set[1] || set[2]) { try { localStorage.setItem("hub.settingsTab", decodeURIComponent(set[1] || set[2])); } catch { /* keep the last section */ } }
-    return ":settings";
-  }
-  if (location.hash === "#/browsers") return ":settings";
-  const hb = location.hash.match(/^#\/hub\/(.+)$/);   // a linked hub: the owners' chat (hubs.js)
-  if (hb) return ":hub:" + decodeURIComponent(hb[1]);
-  const bd = location.hash.match(/^#\/board\/(.+)$/);   // a direction board (hub direction board <slug>)
-  if (bd) { markOpen(decodeURIComponent(bd[1])); return decodeURIComponent(bd[1]); }
-  // a session, with a card of it: #/s/<session>/q<id> — the page shows the card once the session is on it (landCard)
-  const m = location.hash.match(/^#\/s\/(.+?)(?:\/(q\d+))?$/);
-  if (m?.[2]) S.card = { name: decodeURIComponent(m[1]), id: m[2], busy: false };
-  return m ? decodeURIComponent(m[1]) : null;
-};
+const readHash = () => { S.card = null; themeFromLink(); return readRoute(location.hash); };
 
-// what has already been asked from the board: the header is redrawn on every snapshot, and the "Asked" label on a button
-// would be lost
-const recapAsked = new Map();   // "session|button" → {text, failed} after a press; an error can be retried
-const resuming = new Set();   // sessions whose "Resume" request is on its way
-// The "Board" of a direction session (the list shows just a task counter, and inside is a dedicated direction recap):
-// how many are open, what is in progress, what it is waiting for; if silent — ask it; if there are no tasks — finishing is up to you
-function directionRecap(s, dir) {
-  const box = el("div", "dir-recap");
-  const parts = [dir.open ? t("web.main.dir_open", { count: dir.open }) : t("web.main.dir_none")];
-  // core facts (core/board.py): how many cards have executors at work, how many were handed in and not yet sorted —
-  // placed before the "in progress" list, which the line truncates
-  if (dir.working) parts.push(t("web.main.dir_working", { count: dir.working }));
-  if (dir.unsorted) parts.push(t("web.main.dir_unsorted", { count: dir.unsorted }));
-  if (dir.doing.length) parts.push(t("web.main.dir_doing", { list: dir.doing.join("; ") }));
-  box.append(el("span", "dir-board", t("web.main.dir_board", { parts: parts.join(", ") })));
-  const ask = (label, to, text, done) => {
-    const key = `${s.name}|${label}`, was = recapAsked.get(key);
-    const b = el("button", "btn quiet small", was?.text || label);
-    b.type = "button";
-    b.disabled = !!was && !was.failed;
-    b.addEventListener("click", async () => {
-      b.disabled = true;
-      recapAsked.set(key, { text: label });
-      const r = await post("/api/send", { session: to, text, action: true });   // a button is not an answer to a card
-      recapAsked.set(key, r.error ? { text: t("web.main.recap_failed", { error: r.error }), failed: true } : { text: done });
-      render();
-    });
-    return b;
-  };
-  const busy = ["busy", "starting"].includes(s.state);
-  if (s.waiting) box.append(el("span", "dir-wait", t("web.main.dir_waits", { text: s.waiting.text, ago: ago(s.waiting.ts) })));
-  // it spoke, but was written to afterwards — its word stays visible, and asking again is the same button
-  else if (dir.open && !busy) box.append(el("span", "dir-wait muted", s.waited
-    ? t("web.main.dir_waited", { text: s.waited.text, at: dayTime(s.waited.stale) }) : t("web.main.dir_silent")),
-    ask(t("web.main.ask_waiting"), s.name, t("web.main.ask_waiting_prompt"), t("web.main.ask_waiting_done")));
-  else if (!dir.open && !busy) {
-    const hub = (S.snap.sessions || []).find((x) => x.kind === "hub");
-    box.append(el("span", "dir-wait", t("web.main.dir_finish_yours")));
-    if (hub) box.append(ask(t("web.main.finish_direction"), hub.name, t("web.main.finish_direction_prompt", { name: s.name }),
-      t("web.main.finish_direction_done")));
-  }
-  return box;
-}
-
-const HEAD_CHIPS = 2;   // no more than two chips in the header
-// The search button is the same node on every redraw (until the theme draws its icon otherwise): the header is built anew on
-// every event of a working session, and a new node's icon was drawn by Safari a few frames late — it blinked
-const lupas = new Map();   // session → its search button
-function lupaOf(name) {
-  const mark = String(kit.icons?.search || "");
-  let b = lupas.get(name);
-  if (!b || b.__icon !== mark) {
-    b = el("button", "btn quiet fs-lupa");
-    b.type = "button";
-    b.append(icon("search"));
-    b.addEventListener("click", () => toggleSearch(name));
-    b.__icon = mark;
-    lupas.set(name, b);
-    if (lupas.size > 50) lupas.delete(lupas.keys().next().value);
-  }
-  const on = searching(name);
-  b.classList.toggle("on", on);
-  b.title = t("web.search.open");
-  b.setAttribute("aria-label", t("web.search.open"));
-  b.setAttribute("aria-pressed", String(on));
-  return b;
-}
-function head(s) {
-  const h = el("div", "head");
-  const back = el("button", "btn quiet back", t("web.nav.all_sessions"));
-  back.type = "button";
-  back.addEventListener("click", () => { if (!goBack("#/sessions")) location.hash = "#/sessions"; });
-  // idle while its executors work — shown in the "working" color; a mini-hub already writes "waiting for executors · N" (core)
-  const crewN = crewOf(s).length;
-  const pill = el("span", "pill", (labelOf(s) || "") + crewNote(s, crewN));
-  // data-crew: the core's line is not the plain state word ("executor queued", "waits for you: spec"), Clean keeps it
-  Object.assign(pill.dataset, { s: crewN ? "busy" : s.state }, s.label_crew ? { crew: "" } : null);
-  if (s.stopped && s.state === "asleep") {   // stopped at once (owner, hub): not "handed in", and not an error
-    pill.textContent = s.stopped.by === "owner" ? t("web.main.stopped_you", { at: dayTime(s.stopped.ts) })
-      : t("web.main.stopped_by", { name: sessionName(s.stopped.by), at: dayTime(s.stopped.ts) });
-    pill.dataset.s = "stopped";
-  }
-  if (s.compacting && ["idle", "busy"].includes(s.state)) { pill.textContent = t("web.sidebar.compacting"); pill.dataset.s = "busy"; }   // not "idle": its conversation is being compacted
-  // by roles (roles.js): an executor is a task of whoever raised it — its status from the task's outcome, and a chip
-  // "task of <agent>" that opens the agent; an agent is never "asleep" here, it is free
-  const of = taskOf(s), ofS = of && (S.snap.sessions || []).find((x) => x.name === of);
-  if (of) {
-    const k = taskStatus(s, crewN);
-    pill.textContent = taskWord(k);
-    pill.dataset.s = TASK_LOOK[k];
-    pill.dataset.task = k;
-  } else if (rolesOn() && s.status === "asleep" && !s.stopped) { pill.textContent = agentWord(s); pill.dataset.s = "idle"; }
-  const title = el("h2", null, sessionLabel(s));
-  title.title = s.name;
-  // the session icon (as in the list: its own, the previous one or the kind's) sits next to the name; a click opens the palette (js/groups.js)
-  const ic = avatar(s);
-  if (ic) title.prepend(iconButton(avatarNode(ic, "avatar head-av"), s.name), document.createTextNode(" "));
-  // plugin nodes before the name (1.35): after "back" (a narrow screen) and before the title in the markup, so Tab
-  // follows the visible order
-  // the hub's phone app: the name takes a row of its own, the status and the chips the second one under it (one bar
-  // instead of the app's strip and the page's header; base.css lays it out on a phone, elsewhere the box is not there)
-  const inApp = document.documentElement.classList.contains("in-app");
-  const sub = inApp ? el("div", "head-sub") : h;
-  if (inApp) {
-    const box = el("div", "head-name"); h.classList.add("two-rows");
-    sub.append(pill);
-    box.append(title, sub);
-    h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), box);
-  } else h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), title, pill);
-  if (of) {
-    const c = el("a", "chip task-of");
-    const ai = ofS && avatar(ofS);
-    if (ai) c.append(avatarNode(ai, "chip-glyph"), document.createTextNode(" "));
-    c.append(document.createTextNode(t("web.roles.task_of", { name: ofS ? sessionLabel(ofS) : of })));
-    c.href = "#/s/" + encodeURIComponent(of);
-    c.title = s.about || "";
-    sub.append(c);
-  }
-  // away: the list with its strip is a screen away on a phone, so the mark is in the header too (base.css hides it where the list is beside)
-  const away = S.snap.owner || {};
-  if (away.state === "away") sub.append(Object.assign(el("span", "chip away warn", t("web.main.away_chip")), { title: awayTitle(away) }));
-  // what it is working on right now is shown only in the feed next to "Working" and in the list on the left, not duplicated in the header
-  // no more than two chips in the header (now only the schedule one); the rest and the tools go into the "More" menu
-  const chips = [];   // {node, item}: the node for the header and the same chip as a menu item
-  // Opus's safety filter moved it to another model (core/refusals.py): what happened and what the core does — first, it
-  // is about the session's own model; a server without the field draws no chip
-  const rf = s.refused;
-  // "conversation cleaned" only when the core cut the stopped turn out (cut), otherwise the model alone came back
-  const said = rf && { waits: "web.main.refused_waits", again: "web.main.refused_again",
-    back: rf.cut === false ? "web.main.refused_back_kept" : "web.main.refused_back" }[rf.state];
-  if (said) {
-    const names = { asked: modelTitle(rf.asked), got: modelTitle(rf.got) };
-    const text = t(said, names) + (rf.day > 1 ? t("web.main.refused_day", { count: rf.day }) : "");
-    // a repeat waits for the owner's hand: the chip is that hand — the same restart as `hub session reload`
-    const again = rf.state === "again";
-    const c = el(again ? "button" : "span", "chip refused" + (rf.state === "back" && rf.day < 2 ? "" : " warn"), text);
-    c.title = t("web.main.refused_title", { ...names, at: dayTime(rf.ts) })
-      + (again ? "\n" + t("web.main.refused_return", names) : "");
-    const back = async () => {
-      const r = await post("/api/session/reload", { session: s.name });
-      if (r.error) banner(r.error);
-    };
-    if (again) { c.type = "button"; c.addEventListener("click", back); }
-    chips.push({ node: c, item: again ? { label: text, title: c.title, onClick: back } : { text, title: c.title } });
-  }
-  // its jobs in the schedule (on entering a session you can see whether it has tasks in the schedule)
-  const jobs = (S.snap.schedule || []).filter((j) => jobOf(j) === s.name && ["active", "paused"].includes(j.state));
-  if (jobs.length) {
-    const tasks = new Set(jobs.map((j) => j.group || j.id)).size;
-    const next = Math.min(...jobs.map((j) => j.next || Infinity));
-    const text = t("web.main.sched_tasks", { count: tasks }) + (Number.isFinite(next) ? `, ${inTime(next)}` : "");
-    const c = el("a", "chip sched" + (jobs.some((j) => j.state === "paused") ? " warn" : ""));
-    // ⏰ as the theme's image if it has one (avatars: the page's glyphs are treated like session emoji)
-    c.append(avatarNode("⏰", "chip-glyph"), document.createTextNode(` ${text}`));
-    c.href = "#/schedule/" + encodeURIComponent(s.name);   // from a session — its schedule
-    c.title = jobs.map((j) => `${j.when}: ${(j.prompt || j.command || "").replace(/\s+/g, " ").slice(0, 90)}`).join("\n");
-    chips.push({ node: c, item: { label: text, title: c.title, onClick: () => { location.hash = c.getAttribute("href"); } } });
-  }
-  // "Tools" (the bundled plugin's panel, spec d3716993; off — "Skills and MCP") and what the session loaded and used
-  // (#/kit/<session>, kit.js) — in "More" (no button in the header), with the number of the hub's advice beside
-  // "Tools"; what the core granted is shown there too
-  const kit = () => { location.hash = "#/kit/" + encodeURIComponent(s.name); }, tools = [{ item: { label: t("web.tools.panel_title"),
-    mark: String((s.suggest || []).length || ""), onClick: () => dispatchEvent(new CustomEvent("hub-tools-open", { detail: s.name, cancelable: true })) && kit() } },
-    { item: { label: t("web.kit.open"), title: t("web.kit.open_hint"), onClick: kit } }];
-  const shown = chips.slice(0, HEAD_CHIPS), more = [...chips.slice(HEAD_CHIPS), ...tools];
-  if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); sub.append(box); }   // the app: under the name, not beside it
-  h.append(el("span", "spacer"));
-  if (!((S.snap.directions || []).includes(s.name) && boardOpen(s.name))) {   // feed search (⌘F); a board has no feed
-    h.append(stand(lupaOf(s.name)));   // the cached button is not taken out of the page's header while the new one is built (placeHead)
-  }
-  if ((S.snap.directions || []).includes(s.name)) h.append(boardSwitch(s.name));  // a direction session: feed or board
-  const seg = el("div", "seg fold-seg");   // fold-seg: a phone moves the switch into the "More" menu (base.css)
-  seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", t("web.main.view"));
-  for (const [on, label, title] of [[true, t("web.main.view_brief"), t("web.main.view_brief_tip")],
-    [false, t("web.main.view_full"), t("web.main.view_full_hint")]]) {
-    const b = el("button", null, label);
-    b.type = "button";
-    b.title = title;
-    b.setAttribute("aria-pressed", String(S.compact === on));
-    b.addEventListener("click", () => { setCompact(on); renderPane(); });
-    seg.append(b);
-  }
-  h.append(seg);
-  const btn = (cls, label, title, onClick, iconName) => {
-    const b = el("button", "btn " + cls);
-    b.type = "button";
-    if (iconName) b.append(icon(iconName));
-    b.append(document.createTextNode(label));
-    b.title = title;
-    b.addEventListener("click", onClick);
-    h.append(b);
-  };
-  const runner = isRunner(s);
-  if (["busy", "dialog"].includes(s.state)) {
-    const asked = Date.now() - (stopping.get(s.name) || 0) < 15000;
-    // an executor has two stops: this one breaks only the turn (Esc), so it is named so next to "Stop executor"
-    btn("stop-turn", asked ? t("web.main.stopping") : runner ? t("web.main.stop_turn") : t("web.main.stop"), t("web.main.stop_hint"),   // stop-turn: the hook of a theme (the phone app's head)
-      () => { interrupt(s); render(); }, "stop");
-    if (asked) h.lastChild.disabled = true;
-  } else stopping.delete(s.name);
-  if (runner && STOPPABLE.includes(s.state)) {
-    // stop the executor now (the core kills its process tree, even mid-step); it wakes by the owner's message
-    const asked = stoppingExecutor(s);
-    btn("danger stop-exec", asked ? t("web.main.stopping") : stopTaskLabel(), t("web.main.stop_executor_hint"),
-      () => { stopExecutor(s); render(); }, "stop");
-    if (asked) h.lastChild.disabled = true;
-  } else stoppedExecutor(s);   // asleep: a woken one gets a working button at once
-  // dangerous actions go into the "More" menu, not next to "Stop" with the same weight; chips that did not fit go there too
-  const menu = [...sessionActions(s), ...more.map((x) => x.item)];   // plugins' items first (1.48: the panel "Files")
-  // its turn was cut by a limit (core limit_cut): "Resume" continues it now, before the planned time; while the window is
-  // still closed the core says so (409) and the session keeps waiting. A server without "session.resume" in its features
-  // (older than API 1.36) has no such endpoint: no item. A second press while the first one is on its way posts nothing
-  if (s.limit_cut && (S.snap.features || []).includes("session.resume")) menu.unshift({ label: t("web.main.resume"), title: t("web.main.resume_hint"), onClick: async () => {
-    if (resuming.has(s.name)) return;
-    resuming.add(s.name);
-    try {
-      const r = await post("/api/session/resume", { session: s.name });
-      if (r.error) banner(r.error);
-    } finally { resuming.delete(s.name); }
-  } });
-  // a system agent always exists: it cannot be fired, put to sleep or deleted
-  const fixed = s.kind === "hub" || s.system;
-  if (menu.length && (!fixed || s.trains)) menu.push({ sep: true });
-  // the agent-training session (s.trains): review the fleet now and force-retrain the agents
-  if (s.trains) menu.push({ label: t("web.main.train"), title: t("web.main.train_hint"), onClick: () => askTrain(s.name) });
-  // agent-dev: the stops audit of the agents (core/system.stops_view) — a line, red when it does not run or is skipped
-  if (s.stops) menu.push({ text: stopsLine(s.stops), cls: s.stops.alarm ? "bad" : "" });
-  // the session has executors — an ordinary prompt to the hub: clean up after them
-  const hubS = (S.snap.sessions || []).find((x) => x.kind === "hub");
-  const execs = (S.snap.sessions || []).filter((x) => isRunner(x) && x.raised_by === s.name).map((x) => x.name);
-  if (hubS && execs.length) menu.push({ label: t("web.main.cleanup"), title: t("web.main.cleanup_hint", { list: execs.join(", ") }),
-    onClick: async () => {
-      const r = await post("/api/send", { session: hubS.name, text: t("web.main.cleanup_prompt", { name: s.name, list: execs.join(", ") }), action: true });
-      if (r.error) banner(r.error);
-    } });
-  // the number of executors and "on its own" live in the line under the input field (dock.js parallelChip)
-  menu.push(...lifeItems(s));
-  // "Brief | Detailed" and "Feed | Board" are in the menu too: on a phone the switches leave the header for it (CSS shows these
-  // items there and hides them elsewhere); with nothing else in the menu the button itself is only for the phone
-  const views = [[t("web.main.view_brief"), t("web.main.view_brief_tip"), true], [t("web.main.view_full"), t("web.main.view_full_hint"), false]]
-    .map(([label, title, on]) => ({ label, title, checked: S.compact === on, cls: "head-fold head-fold-view", onClick: () => { setCompact(on); renderPane(); } }));
-  const openTasks = (S.snap.direction_tasks || {})[s.name]?.open || 0;
-  const boards = (S.snap.directions || []).includes(s.name) ? boardChoices(s.name)
-    .map((c) => ({ label: c.board && openTasks ? `${c.label} ${openTasks}` : c.label, title: c.title, checked: c.on, cls: "head-fold head-fold-board", onClick: c.pick })) : [];
-  const fold = [...(boards.length ? [...boards, { sep: true, cls: "head-fold head-fold-board" }] : []), ...views,
-    ...(menu.length ? [{ sep: true, cls: "head-fold head-fold-view" }] : [])];
-  const moreWrap = moreMenu("head:" + s.name, [...fold, ...menu]);
-  if (!menu.length) moreWrap.classList.add("head-fold-only");
-  h.append(moreWrap);
-  if (s.stops?.alarm) h.lastChild.querySelector(".menu-btn")?.classList.add("alert");   // seen without opening the menu
-  // the right panel (the session.aside slot) is closed — an open button; an open one is closed by its ×
-  if (sideNow.title && sideNow.name === s.name && !sideNow.open) {
-    const b = el("button", "btn quiet side-toggle");
-    b.type = "button";
-    b.append(icon("board"), document.createTextNode(sideNow.title));
-    b.title = t("web.main.side_show");
-    b.addEventListener("click", () => setSide(s.name, true));
-    h.append(b);
-  }
-  h.append(...slotNodes("session.header", { session: s }).map(stand));   // plugin slots in the session header: a node already in the page is not taken out of it (placeHead)
-  // the direction board and background work go in one thin line under the row with the name and buttons (so they do
-  // not take much room at the top); what does not fit goes into the line's tooltip
-  const meta = el("div", "head-meta"), tip = [];
-  const dir = (S.snap.direction_tasks || {})[s.name];
-  if (dir) { const r = directionRecap(s, dir); meta.append(r); tip.push(r.textContent); }
-  // what runs in the background: how many, and what printed last (so it is clear what a session is doing)
-  const bgs = [...(s.background || [])].sort((a, c) => a.since - c.since);
-  if (bgs.length) {
-    const line = el("span", "bg-line"), what = (b) => { const p = { title: b.title || b.id, elapsed: elapsed(b.since) }; return b.kind === "agent" ? t("web.main.bg_agent", p) : t("web.main.bg_command", p); };
-    line.append(el("b", null, (bgs.length > 1 ? t("web.main.bg_many", { count: bgs.length }) : t("web.main.bg_one")) + " "), document.createTextNode(bgs.map(what).join("; ")));
-    const one = bgs.length === 1 ? bgs[0] : null;
-    if (one?.out_at) line.append(el("span", "muted", `, ${t("web.main.bg_output", { ago: ago(one.out_at) })} `), el("code", null, one.out || "—"));
-    if (dir) meta.append(el("span", "sep"));
-    meta.append(line);
-    tip.push(...bgs.map((b) => `${t("web.main.bg_one")} ${what(b)}${b.out_at ? `, ${t("web.main.bg_output", { ago: ago(b.out_at) })} ${b.out || "—"}` : ""}`));
-  }
-  // will become a mini-hub after the current task (core/minihub.py) — until then it works the old way, on its own
-  if (s.minihub_pending) {
-    if (meta.childNodes.length) meta.append(el("span", "sep"));
-    const line = el("span", "muted", s.minihub_pending[0].toUpperCase() + s.minihub_pending.slice(1));
-    meta.append(line);
-    tip.push(t("web.main.pending_general_tip", { text: line.textContent }));
-  }
-  // a mini-hub with uncommitted changes in its folder: executors do not see them — it hands the sorting to them (core/minihub.py)
-  if (s.minihub_dirty) {
-    if (meta.childNodes.length) meta.append(el("span", "sep"));
-    const line = el("span", "muted", s.minihub_dirty[0].toUpperCase() + s.minihub_dirty.slice(1));
-    meta.append(line);
-    tip.push(t("web.main.dirty_tip", { text: line.textContent }));
-  }
-  if (meta.childNodes.length) { meta.title = tip.join("\n"); h.append(meta); }
-  return h;
-}
-
-// The header is built anew on every snapshot. A node taken out of the old one and put in the new one starts over: the button
-// under the mouse loses :hover and its fill runs the transition again (it blinked), a field loses focus. So the header of
-// the same session stays and takes the new content, and a node of it stays as it is when the markup it was put in with
-// (__built, not the live one: a theme marks nodes) is the same as the new one's. The handlers of the header's nodes read the
-// session's name and constants, so the old node does the same as the new one would; an open "More" menu is the exception (its
-// items carry the snapshot's data) and is replaced. A plugin's node is not moved (head() left a marker for it, reconcile.js
-// stand). Otherwise the new header is put in whole. -> the header that ends up in the page (the old one or the new one, not
-// yet inserted)
-function placeHead(old, fresh, same) {
-  const core = (n) => n.nodeType === 1 && n.dataset.plugin === undefined;   // a plugin's node or its marker is not the core's
-  const look = lookSig() + "\0";   // another look puts the nodes in anew: a theme's marks on them stay until then
-  const seal = (list) => { for (const n of list) if (core(n)) n.__built = look + n.outerHTML; };
-  const marks = [...fresh.children].filter((n) => n.standFor);
-  if (!old || !same || !old.__steady || !marks.every((m) => m.standFor.parentNode === old)) {
-    seal(fresh.children);
-    claim(fresh);
-    fresh.__steady = true;
-    return fresh;
-  }
-  const had = new Map();
-  for (const n of old.children) if (core(n) && n.__built && !n.querySelector(".menu")) had.set(n.__built, [...(had.get(n.__built) || []), n]);
-  const want = [...fresh.childNodes].map((n) => {
-    if (n.standFor) return n.standFor;
-    const kept = core(n) && !n.querySelector(".menu") && had.get(look + n.outerHTML)?.shift();
-    if (!kept) seal([n]);
-    return kept || n;
-  });
-  placeNodes(old, want);
-  return old;
-}
-
-// the stops audit line of the agent-dev menu: days since the last marked audit, a requested one not marked, or the alarm
-function stopsLine(a) {
-  const days = (ts) => Math.max(0, Math.floor((Date.now() / 1000 - (ts || 0)) / 86400));
-  if (a.alarm === "off") return t("web.main.stops_off");
-  if (a.alarm === "silent") return t("web.main.stops_silent", { count: days(a.ran) });
-  if (a.alarm === "failed") return t("web.main.stops_failed", { code: String(a.check) });
-  if (a.alarm === "skipped") return t("web.main.stops_skipped", { count: days(a.asked) });
-  const last = a.done ? t("web.main.stops_last", { count: days(a.done) }) : t("web.main.stops_never");
-  return a.asked ? last + ", " + t("web.main.stops_asked", { count: days(a.asked) }) : last;
-}
-
+const under = el("div");   // the third row of a screen, where a chat has its field
 function empty(title, text) {
   const e = el("div", "feed"), inner = el("div", "empty");
   inner.append(el("h2", null, title), el("p", null, text));
@@ -640,7 +276,7 @@ function feedList(name) {
   // words passed to the mini-hub (it.relayed) are not this session's message: where and when they were written
   const at = (it) => (it.kind === "in" && !it.relayed && (msgOf(it.id) || {}).delivered_at) || it.ts;
   const live = S.snap.timelines[name] || [];
-  return olderOf(name, live).concat(live).filter((it) => !notDelivered(it)).map((it, i) => [it, i])
+  return olderOf(name, live).concat(live).filter((it) => !notDelivered(it) && !takenBack(it)).map((it, i) => [it, i])
     .sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([it]) => it);
 }
 
@@ -722,8 +358,8 @@ const lastNew = (f) => [...f.querySelectorAll(".row.newdiv ~ [data-news]")].pop(
 const lineTop = (f, dv) => Math.max(0, dv.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - f.clientHeight / 2);
 // an open question card (at the end of the feed) goes into the window instead of the "New" line: the end of the feed, or
 // the card's top at the top of the window when the card does not fit
-function askTop(f) {
-  const c = [...f.querySelectorAll(".feed-inner > .card:not(.frozen)")].find((n) => n.getClientRects().length);
+function askTop(f, card) {
+  const c = card || [...f.querySelectorAll(".feed-inner > .card:not(.frozen)")].find((n) => n.getClientRects().length);
   if (!c) return null;
   const at = c.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - 16;   // 16 — --space-4
   return at >= f.scrollHeight - f.clientHeight ? { top: f.scrollHeight, end: true } : { top: at, end: false };
@@ -769,12 +405,14 @@ function markNew(name, nodes, items) {
     const first = below.find((n) => n.dataset?.key), at = first && items.find((x) => x.seq === keySeq(first))?.ts;
     const label = m.count ? t("web.main.new_count", { n: m.count }) : t("web.main.new_label");
     const since = at ? t("web.main.new_since", { time: dayTime(at) }) : "";
-    const d = el("div", "row newdiv", "");
-    d.setAttribute("role", "separator");
-    d.setAttribute("aria-label", since ? `${label} ${since}` : label);
-    d.append(el("span", "nlab", label));
-    if (since) d.append(el("span", "nsince", since));
-    nodes.splice(cut, 0, d);
+    nodes.splice(cut, 0, keptRow("newdiv", [], [label, since], () => {
+      const d = el("div", "row newdiv", "");
+      d.setAttribute("role", "separator");
+      d.setAttribute("aria-label", since ? `${label} ${since}` : label);
+      d.append(el("span", "nlab", label));
+      if (since) d.append(el("span", "nsince", since));
+      return d;
+    }));
     m.shown = true;
   } else if (loaded(name)) {
     const o = older[name];
@@ -848,7 +486,7 @@ const jumper = jumpDown(() => {
     setScroll(f, top);
   }
   // the highlight is put on the row on the page (not on the second press: it leaves the answer): the next snapshot draws it anew
-  if (last && !inside && !second) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; again(last, 1200); }
+  if (last && !inside && !second) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); wrote(timed(last)); again(last, 1200); }
   if (m) m.ack = m.count;
   if (toEnd) delete shownBtn[name]; else shownBtn[name] = 2;   // pressed to the end: it has done its job; at the answer's start it stays, "to the end"
   syncNew(f, name);
@@ -880,25 +518,37 @@ function syncNew(f, name) {
   else { if (!f) delete shownBtn[name]; jumper.hide(); }
 }
 
-// live — the feed's .feed-inner already on the page (a redraw of the same session): question cards standing last in it
-// stay in it. A card pulled out of the page loses focus and a pressed mouse button: the browser does not send a click
-// to a node removed between press and release, and snapshots arrive every second — "the first click does nothing"
-function feed(s, live) {
-  const f = el("div", "feed"), inner = el("div", "feed-inner");
-  const ex = excerpt?.name === s.name ? excerpt : null;
-  if (!ex) inner.setAttribute("aria-live", "polite");   // a search excerpt has none: its entry would be read out in full
-  const loadedItems = feedList(s.name);
-  f.__items = loadedItems;   // the feed search (painted) gets the same list, no need to build it a second time
-  const items = ex ? ex.items : loadedItems;
+// The feed stays the same node, and so do its rows (keptturns.js): only what has changed is built, and written into the row that
+// stands. A row that does not come from an entry (the working lines, "Show earlier") is one too: its own key and what it says.
+// Question cards come last (in an excerpt too) and are given: a card pulled out of the page loses focus and a pressed mouse
+// button: the browser does not send a click to a node removed between press and release, and snapshots arrive every second
+// aria-live: an excerpt has none, set before its rows come: otherwise entering an excerpt would be read out in full
+function drawFeed(s, live) {
+  const f = live ? live.parentNode : el("div", "feed"), inner = live || el("div", "feed-inner"), items = feedList(s.name);
+  if (!live) {
+    f.append(inner);
+    // not while a page that has arrived waits to be drawn (renderLive holds off a redraw during a scroll): inertia would ask for the next pages meanwhile
+    // and not before the feed itself is here: an empty feed stands at the top, and "earlier than nothing" is the last 100 rows,
+    // drawn over the plates as the past and moved by the feed coming after them
+    f.addEventListener("scroll", () => { if (excerpt?.name !== s.name && f.scrollTop < 200 && anchorFor !== s.name && loaded(s.name) && (older[s.name] || olderKnown(s.name) !== false)) loadOlder(s.name); },
+      { passive: true });
+  }
+  if (excerpt?.name === s.name) inner.removeAttribute("aria-live"); else inner.setAttribute("aria-live", "polite");
+  const rows = lending(live, () => drawRows(() => feedRows(s, items)));
+  drawParts(inner, [given("feed", [...rows, ...ownerCards(s)])]);
+  return { f, items };   // the feed search (painted) gets the same list, no need to build it a second time
+}
+function feedRows(s, loadedItems) {
+  const ex = excerpt?.name === s.name ? excerpt : null, items = ex ? ex.items : loadedItems;
   const nodes = collect(() => feedItems(items, S.compact, !ex && ["busy", "starting", "dialog"].includes(s.state)));
   if (ex) {   // an excerpt: instead of "Show earlier" — where it comes from and the way back; the past is not loaded on scroll
-    const top = el("div", "row older excerpt-head");
-    const b = el("button", "btn quiet small", t("web.search.back_to_feed"));
-    b.type = "button";
-    b.addEventListener("click", () => leaveExcerpt(s.name));
-    top.append(el("span", "hint", t("web.search.excerpt", { when: dayTime(ex.ts) })), b);
-    inner.append(top, ...nodes.map(standIn));
-    return withCards(f, inner, s, live);
+    const top = keptRow("older", [], [ex], () => {
+      const row = el("div", "row older excerpt-head"), b = el("button", "btn quiet small", t("web.search.back_to_feed"));
+      b.type = "button";
+      row.append(el("span", "hint", t("web.search.excerpt", { when: dayTime(ex.ts) })), on(b, "click", "leave", () => leaveExcerpt(s.name)));
+      return row;
+    });
+    return [top, ...nodes];
   }
   if (!sought.has(s.name) && loaded(s.name)) {
     sought.add(s.name);
@@ -907,22 +557,18 @@ function feed(s, live) {
   seekStep(s.name, nodes);
   markNew(s.name, nodes, items);
   const o = older[s.name];
-  const top = el("div", "row older muted");
-  if (!o && olderKnown(s.name) === false) top.hidden = true;   // nothing earlier — no button
-  else if (o && !o.more) top.textContent = t("web.main.history_start");
-  else if (o?.seek) top.textContent = o.building ? t("web.main.archive_building") : t("web.main.seeking_earlier");
-  else {
-    const b = el("button", "btn quiet small", o?.building ? t("web.main.archive_building") : t("web.main.show_earlier"));
-    b.type = "button";
-    b.addEventListener("click", () => { seek(s.name, [...top.parentNode.children]); render(); });   // the rows on the page: this one stays across redraws (stamp), its build's do not
-    top.append(b);
-  }
-  inner.append(top);
-  // not while a page that has arrived waits to be drawn (renderLive holds off a redraw during a scroll): inertia would ask for the next pages meanwhile
-  // and not before the feed itself is here: an empty feed stands at the top, and "earlier than nothing" is the last 100 rows,
-  // drawn over the plates as the past and moved by the feed coming after them
-  f.addEventListener("scroll", () => { if (f.scrollTop < 200 && anchorFor !== s.name && loaded(s.name) && (older[s.name] || olderKnown(s.name) !== false)) loadOlder(s.name); },
-    { passive: true });
+  const out = [keptRow("older", [], [!o && olderKnown(s.name) === false, o?.more, !!o?.seek, !!o?.building], () => {
+    const top = el("div", "row older muted");
+    if (!o && olderKnown(s.name) === false) top.hidden = true;   // nothing earlier — no button
+    else if (o && !o.more) top.textContent = t("web.main.history_start");
+    else if (o?.seek) top.textContent = o.building ? t("web.main.archive_building") : t("web.main.seeking_earlier");
+    else {
+      const b = el("button", "btn quiet small", o?.building ? t("web.main.archive_building") : t("web.main.show_earlier"));
+      b.type = "button";
+      top.append(on(b, "click", "older", (n) => { seek(s.name, [...n.closest(".feed-inner").children]); render(); }));
+    }
+    return top;
+  })];
   let stale = null;
   // the owner's messages on their way (a voice one being transcribed, a typed one before the core has it): after the
   // feed (outgoing.js). One leaves when the core has its row — unless that row is still "typing" (being handed to the
@@ -930,86 +576,45 @@ function feed(s, live) {
   const outs = waitingOut(s.name, S.snap.timelines[s.name] || []);
   if (loaded(s.name)) feedSkeletonDone(s.name);   // its next wait counts its 300 ms anew
   if (failed(s.name)) {
-    // /api/timeline did not answer. The row is recreated with the feed — without role=alert (a screen reader would repeat
-    // it on every event). No feed at all — no error and no button: the same status as for the stream, "Connecting to the
+    // /api/timeline did not answer: a row without role=alert. No feed at all — no error and no button: the same status as for the stream, "Connecting to the
     // hub… · in N s" (backoff.js), the attempts go by themselves and a press tries at once; if the feed is already
     // there, it "did not refresh" and stays with its button
     if (loaded(s.name)) {
-      const r = el("p", "hint feed-failed"), b = el("button", "btn quiet small", t("web.main.feed_retry"));
-      b.type = "button";
-      b.addEventListener("click", () => retry(s.name));
-      r.append(document.createTextNode(t("web.main.feed_stale") + " "), b);
-      stale = r;   // the feed exists — the row goes at the bottom, where new content arrives and where people read
+      stale = keptRow("stale", [], [], () => {
+        const r = el("p", "hint feed-failed"), b = el("button", "btn quiet small", t("web.main.feed_retry"));
+        b.type = "button";
+        r.append(document.createTextNode(t("web.main.feed_stale") + " "), on(b, "click", "retry", () => retry(s.name)));
+        return r;
+      });   // the feed exists — the row goes at the bottom, where new content arrives and where people read
     } else {
-      const r = el("p", "hint feed-wait");
-      showWait(r, nextTry(s.name));
-      r.tabIndex = 0;
-      r.setAttribute("role", "button");
-      r.title = t("web.main.feed_retry");
-      r.addEventListener("click", () => retry(s.name));
-      r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); retry(s.name); } });
-      inner.append(r);
+      out.push(keptRow("wait", [], [nextTry(s.name)], () => {
+        const r = el("p", "hint feed-wait");
+        showWait(r, nextTry(s.name));
+        r.tabIndex = 0;
+        r.setAttribute("role", "button");
+        r.title = t("web.main.feed_retry");
+        on(r, "click", "retry", () => retry(s.name));
+        return on(r, "keydown", "retry", (n, e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); retry(s.name); } });
+      }));
     }
   } else if (!items.length && !loaded(s.name)) {
     // a phone in Clean: plates in the shape of the chat; the line stays where the page has no such look (js/skeleton.js)
-    inner.append(feedSkeleton(s.name) || el("p", "hint feed-loading", t("web.main.feed_loading")));
-  } else if (!items.length && !outs.length && !o?.seek) inner.append(el("p", "hint", s.kind === "hub"
+    out.push(keptRow("loading", [], [], () => feedSkeleton(s.name) || el("p", "hint feed-loading", t("web.main.feed_loading"))));
+  } else if (!saidIn(items) && !outs.length && !o?.seek) out.push(askFirst(s) || keptRow("empty", [], [], () => el("p", "hint", s.kind === "hub"
     ? t("web.main.feed_empty_hub")
-    : t("web.main.feed_empty")));
+    : t("web.main.feed_empty"))));
   // a bubble after another row has the gap of a new message above it (feed.js: "turn"), as the core's row that takes its place
-  inner.append(...nodes.map(standIn), ...outs.map((it, i) => { const n = feedItem(it); if (nodes.length || i) n.classList.add("turn"); return n; }));
-  if (stale) inner.append(stale);
-  if (["busy", "starting"].includes(s.state)) {
-    const w = el("div", "row working"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
-    sp.setAttribute("aria-hidden", "true");
-    const tm = el("span", "muted elapsed", `, ${elapsed(s.since)}`);
-    tm.dataset.since = s.since;
-    // recap — what it is working on now, like the line next to the spinner in Claude Code
-    const recap = s.state === "busy" && s.recap && s.recap.ts >= s.since ? s.recap.text : "";
-    txt.append(document.createTextNode(recap || (s.state === "starting" ? t("web.main.starting") : t("web.main.working"))), tm,
-      el("span", "muted", s.state !== "busy" ? "" : (s.pending || []).some((r) => r.tool === "AskUserQuestion")
-        ? `, ${t("web.main.esc_close")}` : `, ${t("web.main.esc_stop")}`));   // Esc closes an open question first
-    w.append(sp, txt);
-    inner.append(w);
-  }
-  // the session's background commands and agents, as in Claude Code (otherwise it is unclear whether it is waiting or stuck)
-  for (const b of s.background || []) {
-    const w = el("div", "row working bg"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
-    sp.setAttribute("aria-hidden", "true");
-    const tm = el("span", "muted elapsed", `, ${elapsed(b.since)}`);
-    tm.dataset.since = b.since;
-    txt.append(el("span", "muted", (b.kind === "agent" ? t("web.main.bg_row_agent") : t("web.main.bg_row_command")) + " "),
-      document.createTextNode(b.title || b.id), tm);
-    txt.title = s.state === "idle" ? t("web.main.bg_idle_hint") : "";
-    w.append(sp, txt);
-    inner.append(w);
-  }
-  // executors work on behalf of an idle session — like "Working": shows who exactly, a click goes to them
-  const crew = crewOf(s);
-  if (crew.length) {
-    const w = el("div", "row working crew"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
-    sp.setAttribute("aria-hidden", "true");
-    txt.append(document.createTextNode((crew.length === 1 ? t("web.main.crew_one") : t("web.main.crew_many", { count: crew.length })) + " "));
-    crew.forEach((n, i) => {
-      const a = el("a", null, shortName(n, s.name));
-      a.href = "#/s/" + encodeURIComponent(n);
-      a.title = n;
-      txt.append(...(i ? [document.createTextNode(", "), a] : [a]));
-    });
-    w.append(sp, txt);
-    inner.append(w);
-  }
+  out.push(...withFirst(s, nodes, items), ...outs.map((it, i) => keptRow("out:" + it.id, [], [JSON.stringify({ ...it, left: 0 }), !!(nodes.length || i)], () => {
+    const n = feedItem(it);
+    if (nodes.length || i) n.classList.add("turn");
+    return n;
+  })));
+  if (stale) out.push(stale);
+  out.push(...troubleCard(s, out.at(-1)).map((n) => keptRow("trouble", [], [n.outerHTML], () => n)));
+  out.push(...workRows(s, crewOf(s)));
   // the queue now lives in the "Waiting for you" strip above the input field (strip.js), not at the end of the feed
   // a question to the owner comes last in the feed, inside its scroll
-  return withCards(f, inner, s, live);
-}
-// question cards come last in the feed (in an excerpt too); those already standing in the feed stay in place
-function withCards(f, inner, s, live) {
-  const cards = ownerCards(s);
-  if (live && cards.some((c) => c.parentNode === live)) f.__stay = cards;   // do not move them
-  else inner.append(...cards);
-  f.append(inner);
-  return f;
+  return out;
 }
 
 // an open session on a visible tab — its results count as read
@@ -1381,9 +986,7 @@ function renderMain0() {
   const main = $("main");
   // a new plugin — its item, slots and view (on Flow too). Not an action of the owner: a selection made meanwhile stays (state.js)
   loadExtensions().then((fresh) => { if (fresh) renderLive(); });
-  // "Settings": the cursor is in a tab's field (plugin search, a plugin's section) — do not rebuild, or the field loses focus
-  if (S.selected === ":settings" && main.dataset.for === ":settings" && document.activeElement?.closest?.("main .feed")
-      && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+  if (S.selected === ":settings" && main.dataset.for === ":settings" && settingsBusy()) return;
   if (fullVideo()) return;
   if (S.selected && S.selected.startsWith(":x:")) {   // an extension view (EXTENDING.md)
     S.cur = null;
@@ -1415,7 +1018,8 @@ function renderMain0() {
     $("app").dataset.view = S.selected === ":settings" && settingsListScreen() ? "list" : "session";
     const view = S.selected === ":schedule" ? scheduleView() : S.selected === ":updates" ? updatesView()
       : S.selected === ":kit" ? kitView() : settingsView();
-    placeNodes(main, [...pinned(), $("banner"), main.querySelector(".drop"), ...view.childNodes, el("div")]);
+    // a frame kept by the screen (screen.js), or a build of it
+    placeNodes(main, [...pinned(), $("banner"), main.querySelector(".drop"), ...(Array.isArray(view) ? view : view.childNodes), under]);
     main.dataset.for = S.selected;
     main.querySelector(".feed").scrollTop = top;
     return;
@@ -1465,7 +1069,7 @@ function renderMain0() {
   const prevTop = old ? old.scrollTop : 0;
   const hadFocus = document.activeElement?.tagName === "TEXTAREA";
   // the cursor is in a question card ("own answer") or in a plugin field in the session header: the node moves into the
-  // new feed (a plugin's header field stays in the kept header, placeHead) — restore focus and the caret position
+  // new feed (a plugin's header field stays in the kept header, chathead.js) — restore focus and the caret position
   const inCard = document.activeElement?.closest?.(".feed .card, .head .slot") ? document.activeElement : null;
   const caret = inCard && "selectionStart" in inCard ? [inCard.selectionStart, inCard.selectionEnd] : null;
 
@@ -1481,14 +1085,11 @@ function renderMain0() {
   const pin = same && !stick && !card && S.anchor == null && !back ? rowAt(same) : null;
   renderSide(s);   // before the header: it holds the panel button
   const liveInner = same?.querySelector(":scope > .feed-inner");
-  const fresh = board ? boardFrame(s.name, kept) : lending(liveInner, () => feed(s, liveInner), hasRows());
+  const drawn = board ? { f: boardFrame(s.name, kept) } : drawFeed(s, liveInner);
   // the same session — the feed stays the same node, only its content changes: scrolling (and trackpad inertia)
   // continues by itself, the position is neither read nor set anew. Previously every event of a working session
   // replaced the feed with a new node at a position read with a lag, and a step up was rolled back
-  if (same && liveInner) mergeFeed(liveInner, fresh.firstElementChild, fresh.__stay || [], ANCHORLESS);
-  else if (same) same.replaceChildren(...fresh.childNodes);
-  else if (!board) stamp(fresh.firstElementChild.children);   // a feed put in anew: its rows are matched from the next snapshot
-  const f = same || fresh, stay = kept || same;
+  const f = drawn.f, stay = kept || same;
   // the feed came while its plates were on the screen: its rows come in by a fade, once (rows merged in later do not)
   if (!board && takeReveal(s.name)) {
     const fi = f.querySelector(":scope > .feed-inner");
@@ -1505,7 +1106,7 @@ function renderMain0() {
   const oldDock = main.querySelector(".dock");
   const low = oldDock && oldDock.dataset.key === key ? oldDock : dock(s);   // the field is not recreated without need
   low.dataset.key = key;
-  const hd = placeHead(main.querySelector(":scope > .head"), head(s), main.dataset.for === s.name);   // the old header itself, or the new one
+  const hd = chatHead(main.dataset.for === s.name ? main.querySelector(":scope > .head") : null, s, { ...sideNow, show: (name) => setSide(name, true) });
   if (low === oldDock || stay) {
     // the field stays in place: an element removed from the page loses focus
     // the feed search row is the same node, do not remove it: typed text and focus (feedsearch.js)
@@ -1527,13 +1128,13 @@ function renderMain0() {
     const mk = newMark[s.name], go = endHold(f, mk, !!same), fol = go ? go > 0 : stick, dv = mk?.reveal || mk?.hold ? f.querySelector(".row.newdiv") : null;   // the "Last read" line appeared in the feed
     // "Open a session at the end of the feed" (Appearance): the line is not gone to — the feed opens as without news (the place after a reload,
     // otherwise the end); an open question card goes first, but not before the place after a reload
-    const ask = dv && mk.reveal && !placed && !(back && room < 0) ? askTop(f) : null;
+    const came = cardCame(s, f, back || away[s.name] || jumpedUp), ask = came || dv && mk.reveal && !placed && !(back && room < 0) ? askTop(f, came) : null;
     const wait = !!back && room < 0, plain = !ask && !!dv && mk.reveal && (S.feedAtEnd || placed || wait);
     if (plain && !wait) mk.reveal = false;
     const top = placed ? room : ask ? ask.top : dv && !plain ? lineTop(f, dv) : S.anchor != null ? f.scrollHeight - S.anchor : resume != null ? f.scrollHeight - f.clientHeight - resume : back ? (back.live ? f.scrollTop : f.scrollHeight) : fol && !card ? f.scrollHeight : same ? null : prevTop;
     if (top != null) {
       setScroll(f, top);
-      if (ask) { mk.reveal = false; away[s.name] = !ask.end; }
+      if (ask) { if (mk) mk.reveal = false; away[s.name] = !ask.end; }
       else if (dv && !plain) { mk.reveal = false; mk.hold = true; away[s.name] = f.scrollHeight - f.scrollTop - f.clientHeight > NEAR; }
     } else if (card || pin) {
       const n = card ? (f.contains(card.node) ? card.node : null) : [...f.querySelectorAll(`[data-key]${OWN}`)].find((x) => x.dataset.key === pin.key);
@@ -1545,7 +1146,7 @@ function renderMain0() {
     syncNew(f, s.name);   // after the scroll: until the feed settles, the end is "not shown" and the button would blink on every new answer
     if (f.dataset.restoring) setTimeout(() => { delete f.dataset.restoring; rememberScroll(f, s.name); }, 300);
   } else syncNew(null, s.name);   // a board instead of the feed — the "To the latest" button goes away
-  painted(board ? null : f, board ? null : s.name, fresh.__items);   // feed search: highlight matches in the new feed
+  painted(board ? null : f, board ? null : s.name, drawn.items);   // feed search: highlight matches in the new feed
   if (!board && (f.__pinned || !f.__row)) keepRow(f);   // the row is the reader's own (taken on a scroll); here only the first one
   S.anchor = null;
   const input = low.querySelector("textarea");
@@ -1556,12 +1157,12 @@ function renderMain0() {
   }
 }
 
-onRender(() => { renderMain(); renderList(); busNews(); landCard(); syncSwipeBack(); }, () => renderMain(), {
+onRender(() => { renderMain(); firstDrawn(S.cur); renderList(); busNews(); landCard(); syncSwipeBack(); }, () => { renderMain(); firstDrawn(S.cur); }, {
   ahead: (done) => {
     const live = S.cur && $("main").dataset.for === S.cur.name && document.querySelector("main > .feed:not(.boards-body) > .feed-inner");
-    if (live) ahead(feedItem, (build, first) => lending(live, build, !first), done); else done();
+    if (live) ahead(feedItem, (build) => lending(live, build), done); else done();
   },
-  chat: () => { renderMain(); landCard(); },
+  chat: () => { renderMain(); firstDrawn(S.cur); landCard(); },
   rest: () => { renderList(); busNews(); syncSwipeBack(); },
 });
 // a card link in the text (markdown.js:linkCards) at the address the page is already at: no hashchange, land on it anew;

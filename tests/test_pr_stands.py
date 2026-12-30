@@ -189,6 +189,23 @@ class Windows(unittest.TestCase):
                          "AssertionError: 'redirect_uri' not found in 'https://x'")
         self.assertIn("PermissionError", pr_stands.table({"windows": res}))
 
+    def test_a_test_stopped_at_the_time_limit_is_named_red(self):
+        # tools/test.py stops it and prints no FAIL/ERROR: the table had only "chunks: 1" (winstand, a loaded machine)
+        said = ("test_cut (tests.test_a.A.test_cut) ... \r\nHUNG: {} — over 300 s without a result; its process was stopped\r\n"
+                "Ran 4 tests until the stop\r\n\r\nRan 16254 tests in 3313.8s (2371 chunks, 4 processes)\r\nFAILED (chunks: 1)\r\n")
+        for who, name in (("test_cut (tests.test_a.A.test_cut)", "tests.test_a.A.test_cut"),
+                          ("after test_cut (tests.test_a.A.test_cut), before tests.test_b.B.test_x (a tear-down)", "tests.test_a.A.test_cut"),
+                          ("before the first test of tests.test_b.B.test_x … (a module or class set-up)", "tests.test_b.B.test_x")):
+            with self.subTest(who=who):
+                res = self.windows(Box(log=said.format(who)))
+                self.assertEqual((res["status"], res["ran"], res["failed"]), (pr_stands.RED, 16254, [name]))
+                self.assertRegex(pr_stands.table({"windows": res}), rf"(?m)^  {re.escape(name)} — HUNG: .*over 300 s")
+        # it failed and its tear-down hung: the assertion says more than the stop
+        res = self.windows(Box(log=RED + said.format("after test_b (tests.test_setup.ClaudeLogin.test_b) (a tear-down)")))
+        self.assertTrue(res["reasons"]["tests.test_setup.ClaudeLogin.test_b"].startswith("AssertionError"), res["reasons"])
+        # next to an ordinary red both are named
+        self.assertEqual(len(self.windows(Box(log=said.format("test_cut (tests.test_a.A.test_cut)") + RED))["failed"]), 3)
+
     def test_a_green_under_an_administrators_token_is_an_error_not_a_green(self):
         # colleagues start their hub as a standard user: links, a replaced open file, folders of others behave otherwise for
         # an administrator — a green there says nothing about them (v1.7.1 had 11 reds only a standard user saw)
@@ -331,6 +348,43 @@ class Machine(unittest.TestCase):
         self.assertEqual(res, "worked")
         self.assertTrue(os.path.exists(self.down))
 
+    def test_one_missed_answer_of_a_machine_that_is_up_does_not_put_it_to_sleep(self):
+        answers = iter([True, True, False])
+        res = self.machine(Box(up=lambda: next(answers, True)), lambda: "worked", wake=self.touch(self.up), sleep=self.touch(self.down))
+        self.assertEqual((res, os.path.exists(self.up), os.path.exists(self.down)), ("worked", False, False))
+
+    def test_a_wake_that_fails_while_the_machine_goes_down_is_tried_again(self):
+        # the first wake finds it stopping and fails, the second works
+        exe, up = sys.executable.replace("\\", "/"), self.up
+        script = os.path.join(self.tmp, "wake.py").replace("\\", "/")
+        with open(script, "w") as f:
+            f.write("import os, sys\nfirst = sys.argv[1] + '.first'\nbusy = not os.path.exists(first)\n"
+                    "open(first if busy else sys.argv[1], 'w').close()\nsys.exit(busy)\n")
+        res = self.machine(Box(up=lambda: os.path.exists(up)), lambda: "worked", wake=f'"{exe}" "{script}" "{up}"')
+        self.assertEqual(res, "worked")
+
+    def test_a_slow_start_is_waited_for_though_the_wake_says_it_is_up_already(self):
+        # the first wake works, the later ones fail ("already running") while Windows is still starting
+        exe, script = sys.executable.replace("\\", "/"), os.path.join(self.tmp, "wake.py").replace("\\", "/")
+        with open(script, "w") as f:
+            f.write("import os, sys\nran = os.path.exists(sys.argv[1])\nopen(sys.argv[1], 'w').close()\nsys.exit(ran)\n")
+        res = self.machine(Box(up=lambda: self.clock.now > 400), lambda: "worked", wake=f'"{exe}" "{script}" "{self.up}"')
+        self.assertEqual(res, "worked")
+
+    def test_a_machine_going_down_after_another_run_is_woken_not_worked_on(self):
+        # it answered once and went dark: the run began on it and failed. Up for good only after the second wake: the first
+        # comes while it is still going down, and "start" finds it running
+        woken = os.path.join(self.tmp, "woken")
+        exe = sys.executable.replace("\\", "/")
+        answers = iter([True, False])
+
+        def up():
+            return next(answers, os.path.exists(woken) and os.path.getsize(woken) > 1)
+        res = self.machine(Box(up=up), lambda: self.assertTrue(up()) or "worked", sleep=self.touch(self.down),
+                           wake=f'"{exe}" -c "open(r\'{woken}\', \'a\').write(\'x\')"')
+        self.assertEqual(res, "worked")
+        self.assertTrue(os.path.exists(self.down))
+
     def test_a_failed_wake_is_an_error_and_the_machine_is_put_back(self):
         box = Box(up=False)
         res = self.machine(box, lambda: self.fail("no work on a dead machine"),
@@ -382,6 +436,8 @@ class Main(unittest.TestCase):
         self.repo = os.path.join(self.tmp, "repo")
         self.sha = make_repo(self.repo)
         self.out = os.path.join(self.tmp, "out")
+        self.addCleanup(setattr, pr_stands, "STEADY_POLL", pr_stands.STEADY_POLL)
+        pr_stands.STEADY_POLL = 0   # main() runs on the real clock
 
     def main(self, *argv, box=None, environ=None):
         said = []
@@ -437,6 +493,30 @@ class Main(unittest.TestCase):
         self.assertNotIn("pr-stands", refs)
         self.assertNotEqual(subprocess.run(["git", "-C", self.repo, "cat-file", "-e", esha], capture_output=True)
                             .returncode, 0)
+
+    def test_on_windows_the_embed_is_a_repository_of_its_own_and_head_the_cores_commit(self):
+        # as in a hub: tests tell a tree with a nested embed from one that carries it, and were red there for the stand alone
+        repo = os.path.join(self.repo, "copy")
+        git = lambda *args, cwd=repo: subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()   # noqa: E731
+        os.makedirs(os.path.join(repo, "embed", "acme"))
+        git("init", "-q", "-b", "main")
+        who = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+        git(*who, "commit", "-q", "--allow-empty", "-m", "core")
+        with open(os.path.join(repo, "embed", "acme", "embed.json"), "w") as f:
+            f.write("{}\n")
+        core = git("rev-parse", "HEAD")
+        git("add", "-A")
+        git(*who, "commit", "-q", "-m", "with the embed")
+        git("fetch", "-q", ".", "main")
+        inner = pr_stands.scripts(pr_stands.FOLDER, "n", "main", pr_stands.PYTHON, [], ["acme"])[1].split("\r\n")
+        self.assertIn(">> .git\\info\\exclude echo /embed/", inner)
+        for line in inner[inner.index(next(x for x in inner if " reset " in x)):]:
+            if line.startswith("git "):
+                git(*line.split(" >> ")[0].split()[1:])
+        self.assertEqual((git("rev-parse", "HEAD"), git("ls-files")), (core, ""))
+        top = os.path.join(repo, "embed", "acme")
+        self.assertEqual((os.path.isdir(os.path.join(top, ".git")), git("ls-files", cwd=top)), (True, "embed.json"))
+        self.assertNotIn("embed", pr_stands.scripts(pr_stands.FOLDER, "n", "main", pr_stands.PYTHON, [])[1])
 
     def test_the_verdict_is_for_exactly_the_commit_that_ran(self):
         code, text = self.main("--no-mac")

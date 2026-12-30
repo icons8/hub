@@ -28,6 +28,21 @@ def masked(cmd):
     return SECRETISH.sub("•••", cmd or "")
 
 
+def voice_state(cfg, state_dir):
+    """-> (the hub's dictation works now, the name of its built-in model or ""). A recognition command; else the built-in
+    model (a record whose files are gone counts too: recordings go to it, transcribe) or the cloud row chosen, which
+    works with no model on disk - unless the voice was turned off with its files kept (modules/voice/install.mark_off).
+    Not transcribe.enabled(state=): a page server of the previous release keeps the old transcribe and local in memory
+    while this file is read from disk (tests/test_old_page_server) - hence hasattr for what they got later."""
+    from modules.voice import local, transcribe
+    if transcribe.command(cfg):
+        return True, (cfg.get("voice") or {}).get("model") or ""
+    built_in = local.installed(state_dir) or (local.read_record(state_dir) if hasattr(local, "read_record") else None)
+    cloud = hasattr(transcribe, "cloud_argv") and bool(transcribe.cloud_argv(state_dir))
+    kept_off = os.path.exists(os.path.join(state_dir, "setup", "voice.off"))
+    return bool(built_in or cloud) and not kept_off, (built_in or {}).get("name") or (cfg.get("voice") or {}).get("model") or ""
+
+
 def modules(state_dir, cfg, snap, lang=None):
     """[{id, title, gives, state, detail, how, section?, toggle?, core?}] — core: the hub's own part, always on, no switch;
     section: the page embeds its own settings section;
@@ -95,17 +110,10 @@ def modules(state_dir, cfg, snap, lang=None):
 
     # the critic is a block of «Settings → Accounts» (core/critic.py): no card here; its switch stays in TOGGLES
 
-    v = cfg.get("voice") or {}
-    from modules.voice import local, transcribe
-    # the built-in model (modules/voice); a record whose files are gone counts too: recordings go to it (transcribe)
-    built_in = None if transcribe.command(cfg) else \
-        (local.installed(state_dir) or (local.read_record(state_dir) if hasattr(local, "read_record") else None))
-    # not transcribe.enabled(state=): a page server of the previous release keeps the old transcribe and local in memory
-    # while this file is read from disk (tests/test_old_page_server) — hence hasattr for what local.py got later
-    add("voice", t("web.modinfo.voice_title"), t("web.modinfo.voice_gives"),
-        ON if transcribe.command(cfg) or built_in else OFF, (built_in or {}).get("name") or v.get("model") or "",
-        t("web.modinfo.voice_how"), section="voice",
-        command=masked(transcribe.command(cfg)))  # the command that does the transcription — display only
+    from modules.voice import transcribe
+    voice_on, voice_model = voice_state(cfg, state_dir)
+    add("voice", t("web.modinfo.voice_title"), t("web.modinfo.voice_gives"), ON if voice_on else OFF, voice_model, "",
+        section="voice", command=masked(transcribe.command(cfg)))  # the command that does the transcription — display only
 
     # the reply voice: the switch is the voice module's too (voice_reply.enabled); the open flavor is cut without the
     # built-in voice (core/cutout.py) — then the card has the switch and no details of the built-in one

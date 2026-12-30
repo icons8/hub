@@ -2,6 +2,8 @@
 // first screen are all the limits (Claude's and Codex's, a row each: the name and the percent, the bar, the reset and where the
 // pace leads; a press opens the rest) and the spend by day; under it the sessions, the biggest first, eight until "Show all", and
 // the costliest turns in a line each. tools — main.js: what both layouts share.
+import { keptOpen, on } from "/static/js/parts.js";
+
 const FIRST = 8;
 const all = new Set();      // blocks whose every session is shown
 const details = new Set();  // "<block>:<window>" opened
@@ -32,7 +34,7 @@ function limit(w, unit, id, { hub, el, money, pct, winName, when }) {
   const used = Math.round(w.used * 100), box = el("details", "us-lim"), sum = el("summary");
   box.dataset.level = used >= 90 ? "high" : used >= 75 ? "warn" : "ok";
   box.open = details.has(id);
-  box.addEventListener("toggle", () => { if (box.open) details.add(id); else details.delete(id); });
+  on(keptOpen(box), "toggle", "limit:" + id, (n) => { if (n.open) details.add(id); else details.delete(id); });
   const head = el("span", "us-lim-h");
   head.append(el("span", "us-lim-n", winName(w.name)), el("span", "us-lim-p", w.gone ? "—" : `${used}%`));
   sum.append(head);
@@ -68,9 +70,12 @@ function limit(w, unit, id, { hub, el, money, pct, winName, when }) {
 
 function sessions(v, key, t) {
   const { hub, el, money, open, repaint } = t, sec = section(el, hub.t("web.usage.sessions"), "us-sess");
-  const tabs = t.periods(v, key), on = tabs.querySelector('[aria-selected="true"]');
-  sec.append(tabs);
-  queueMicrotask(() => { if (on) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2; });   // the chosen one in sight after a redraw
+  sec.append(t.periods(v, key));
+  sec.dataset.block = key;
+  queueMicrotask(() => {
+    const tabs = document.querySelector(`.us-sess[data-block="${key}"] .us-tabs`), it = tabs?.querySelector('[aria-selected="true"]');
+    if (it) tabs.scrollLeft = it.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - it.offsetWidth) / 2;
+  });   // the chosen one in sight after a redraw
   const { list, sum } = t.groups(v, key), share = (n) => (sum ? `${Math.round((n / sum) * 100)}%` : "");
   if (!list.length) { sec.append(el("p", "us-empty", hub.t("web.usage.no_spend"))); return sec; }
   const row = (link, n, cls = "") => {
@@ -90,7 +95,7 @@ function sessions(v, key, t) {
     more.prepend(hub.icon("chevron"));
     more.type = "button";
     more.setAttribute("aria-expanded", String(open.has(id)));
-    more.addEventListener("click", () => { if (!open.delete(id)) open.add(id); repaint(); });
+    on(more, "click", "kids:" + id, () => { if (!open.delete(id)) open.add(id); repaint(); });
     left.append(more);
     if (open.has(id)) {
       for (const [k, n] of [[g.name, g.own], ...g.kids.sort((a, b) => b[1] - a[1])]) {
@@ -102,7 +107,7 @@ function sessions(v, key, t) {
   if (list.length > FIRST && !all.has(key)) {
     const b = el("button", "us-all", hub.t("web.usage.show_all", { count: list.length }));
     b.type = "button";
-    b.addEventListener("click", () => { all.add(key); repaint(); });
+    on(b, "click", "all:" + key, () => { all.add(key); repaint(); });
     foot.append(b);
   }
   foot.append(el("span", "us-total", hub.t("web.usage.total", { sum: money(sum, v.unit, true) })));

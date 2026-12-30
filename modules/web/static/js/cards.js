@@ -13,6 +13,8 @@ import { addFiles, chipNodes, droppedFiles, pickFiles } from "./attachments.js";
 import { boxes } from "./boxes.js";
 import { secretField } from "./secretcard.js";
 import { cardAnswer } from "./bussecret.js";
+import { byNumber, dealOption } from "./resumecard.js";
+import { sentLine } from "./firstwords.js";
 import { IMAGE, VIDEO, sentFileLink } from "./sentfile.js";
 
 function reasonInput() {
@@ -66,7 +68,7 @@ function deliver(f, key, path, body, said, reopen, retry = true, cid0 = null) {
   const line = el("p", "sent-line");
   line.setAttribute("role", "status");
   f.append(line);
-  const note = (k) => { line.textContent = t(k, { answer: said }); };
+  const note = (k) => { line.textContent = sentLine(k, said); };
   note("web.cards.sending");
   const cid = cid0 || newClientId();
   // dock.js reads these: whether the core recorded exactly this answer (the session's answered[] in the snapshot)
@@ -487,6 +489,7 @@ export function askCard(s, req) {
   // "Answer" of a one-tap card: shown when there is something a tap has not sent — words, a file, a waiting pick
   let go = null;
   const paintGo = () => {
+    f.__see?.();
     if (go) go.hidden = !(f.elements.other0.value.trim() || S.pending[keys[0]].length || (checked(0).length && !f.classList.contains("aimed")));
   };
   qs.forEach((q, i) => {
@@ -530,6 +533,7 @@ export function askCard(s, req) {
         shown.push(item);
         lab.append(r, txt, thumb);
       } else lab.append(r, txt);
+      if (o.deal) dealOption(lab, txt, o.deal);   // "What should we continue?" (core/resume.py)
       fs.append(lab);
     });
     // a custom answer is multiline: Enter answers, Shift+Enter inserts a line break; the field grows with the text
@@ -602,6 +606,7 @@ export function askCard(s, req) {
   more.hidden = qs.length > 0 && qs.every((q) => q.options_only === true);   // "more context" is words too
   btns.append(ok, more);
   f.append(err, btns);
+  if (qs[0]?.by_number) byNumber(f, ok, qs[0], () => (S.pending[keys[0]] || []).length);
   // the line with the answer shows the button label in the page language, not the words meant for the session (MORE_CONTEXT)
   const said = (answers) => [...new Set(Object.values(answers).map((a) => {
     const [words, files] = a.split(new RegExp(`\\n?\\n?${FILES_HEAD}\\n`));
@@ -615,7 +620,7 @@ export function askCard(s, req) {
   // marks — the labels picked per question (null — none picked); none for "more context"
   // the options pressed per question: labels for the feed (marks), indexes for the core (picked — their descriptions
   // count as the owner's word, owner.chosen_notes); a question with words typed in its field presses nothing — they may
-  // narrow the option ("Do both — wait, only atlas") — and neither does an option whose description the card cut off (under
+  // narrow the option ("Do both — wait, only atlas"; a card the core reads by number takes both) — and neither does an option whose description the card cut off (under
   // a preview it shows its first lines only): he did not read it all
   const cut = (x) => { const sm = x.closest("label")?.querySelector("small"); return !!sm && sm.scrollHeight > sm.clientHeight + 1; };
   // the pick of a one-tap card is taken off by the page (refused, the field no longer aimed at it) so that the same tap
@@ -626,7 +631,7 @@ export function askCard(s, req) {
     paintGo();
   };
   const marksOf = () => Object.fromEntries(qs.map((q, i) => [q.question, checked(i).length ? checked(i).map((x) => x.value) : null]));
-  const pickedOf = (marks) => Object.fromEntries(qs.map((q, i) => [q.question, marks?.[q.question] && !words(f.elements["other" + i].value) ? checked(i).filter((x) => !cut(x)).map((x) => +x.dataset.i) : []])
+  const pickedOf = (marks) => Object.fromEntries(qs.map((q, i) => [q.question, marks?.[q.question] && (q.by_number || !words(f.elements["other" + i].value)) ? checked(i).filter((x) => !cut(x)).map((x) => +x.dataset.i) : []])
     .filter(([, idx]) => idx.length));
   // words typed in the card that did not go with its answer (a card of the core takes the press alone, "more context"
   // takes none, a dictation that ends after the tap): the card stays with them instead of going away (dock.js)

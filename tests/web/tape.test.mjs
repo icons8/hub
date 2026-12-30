@@ -1,7 +1,7 @@
 // The sound of the microphone as the hub takes it (tape.js): PCM, 16 kHz, 16 bits, one channel, whatever the microphone gave.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { base64, pcm, squeeze } from "../../modules/web/bundled/dive/tape.js";
+import { base64, pcm, squeeze } from "../../modules/web/static/js/tape.js";
 
 test("a piece of the sound is PCM of 16 kHz, one channel, 16 bits, whatever the microphone gave", () => {
   const quarter = Float32Array.from({ length: 12_000 }, (_, i) => Math.sin(i / 48_000 * 2 * Math.PI * 440) * 0.5);   // 250 ms at 48 kHz

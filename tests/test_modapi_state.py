@@ -10,6 +10,7 @@ import unittest
 
 from core import forms, journal, modrun, modstate, modules, reducer, views
 from core import cutout
+from tests.fakes import mains
 
 # the Claude account pool features: listed only where the pool is in the tree (not on the open flavor)
 POOL = ["accounts", "accounts.use"] if cutout.present("profile") else []
@@ -406,7 +407,7 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(snap["mods"], {"todo": {"list": {"value": [1], "rev": 5}}})   # a disabled one is not in the snapshot
         self.assertEqual(snap["mod_versions"], {"todo": "1.2.0"})
         self.assertEqual(snap["features"], ["modules", "upload.raw", *POOL, "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "stream.lean", "page.password", "file.thumb", "file.poster"])
-        self.assertIn({"name": "mod:todo", "main": "main.js", "base": "/mod/todo/web/"}, snap["extensions"])
+        self.assertIn({"name": "mod:todo", "main": "main.js", "base": "/mod/todo/web/"}, mains.plain(snap["extensions"]))
 
     def test_module_without_state_still_shows_as_loaded(self):
         self.want()

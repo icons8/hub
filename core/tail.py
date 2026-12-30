@@ -73,7 +73,7 @@ class Tail:
         self.adopt_next = 0.0   # monotonic: when the state is compared with the core's next
         self.adopt_misses = 0   # the comparisons in a row that found no usable state file
         self.adopted = 0        # how many times the state was replaced by the core's (adopt_core_state)
-        self.rev = 0            # `adopted` of the published snapshot: a replacement changes it with no new event (the stream's key)
+        self.rev = 0            # (`adopted`, the reader's epoch) of the published snapshot: a replaced state or reader is no new event (the stream's key)
         if checkpoint:
             from core.reader_cache import Checkpoint
             self.checkpoint = Checkpoint(path)
@@ -274,7 +274,7 @@ class Tail:
                 if self.page:
                     self.snapshot = snap
                 self.records, self.dedup, self.started, self.updates = records, dedup, st.get("started"), updates
-                self.rev = self.adopted
+                self.rev = (self.adopted, self.reader.epoch)
                 self.published = True
                 self.changed.notify_all()
         return fed

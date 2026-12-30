@@ -6,13 +6,14 @@ import { group, row } from "./setrows.js";
 import { clock } from "./clock.js";
 import { post } from "./api.js";
 import { browsersSection } from "./browsers.js";
-import { voiceSection } from "./voicehelp.js";
+import { voiceCard } from "./voicehelp.js";
 import { moduleSettings, hasModuleSettings } from "./settingrow.js";
 import { t, locale } from "./i18n.js";
 import { keepOpen } from "./keepopen.js";
+import { on, stay } from "./parts.js";
 
 const STATE = { on: t("web.modules.state_on"), part: t("web.modules.state_part"), off: t("web.modules.state_off") };
-const SECTIONS = { browsers: browsersSection, voice: voiceSection, stats: statsSection };
+const SECTIONS = { browsers: browsersSection, stats: statsSection };
 let got = null, installed = [], pending = false;
 const failed = new Map();   // third-party module -> refusal of the last action (the view is rebuilt after load)
 const reports = new Map();   // the stats report shown last: a rebuilt block shows it at once
@@ -20,16 +21,15 @@ const asking = new Map();   // stats report -> its request in flight
 
 // a module is a row: its name and what it gives in one line on the left; on the right its state, or the switch; the chevron opens
 // the rest (the full words, the command, how to turn it on, its settings and setup)
-function switchFor(on, busy, onChange, name = "") {
+function switchFor(checked, busy, onChange, name = "") {
   const sw = el("input", "switch module-toggle");
   sw.type = "checkbox";
-  sw.checked = !!on;
+  sw.checked = !!checked;
   sw.setAttribute("role", "switch");
   if (name) sw.setAttribute("aria-label", name);   // the switch sits in a row's summary: it needs its own name
   sw.disabled = !!busy;
-  sw.addEventListener("click", (e) => e.stopPropagation());   // the row is not folded by a press on its switch
-  sw.addEventListener("change", onChange);
-  return sw;
+  on(sw, "click", "switch " + name, (n, e) => e.stopPropagation());   // the row is not folded by a press on its switch
+  return on(sw, "change", "switch " + name, onChange);
 }
 
 function foldedRow(key, name, line, right, body, { cls = "", open = false } = {}) {
@@ -53,6 +53,11 @@ function foldedRow(key, name, line, right, body, { cls = "", open = false } = {}
 }
 
 function card(m) {
+  if (m.id === "voice") {   // the hub's dictation is a row of its own kind: one switch, the models folded inside (voicehelp.js)
+    const c = voiceCard(m);
+    c.dataset.state = m.state;
+    return stay(c);
+  }
   const body = [];
   if (m.gives) body.push(el("p", "sp-h", m.gives));
   if (m.detail) body.push(el("p", "sp-h", m.detail));
@@ -78,11 +83,10 @@ function card(m) {
   // on the right: the switch of an optional module, else a short word of its state (the detail when it is short)
   const right = [];
   if (m.toggle) {
-    right.push(switchFor(m.enabled, false, async (e) => {
-      const sw = e.target;
+    right.push(switchFor(m.enabled, false, async (sw) => {
       sw.disabled = true;
       const r = await post("/api/modules/toggle", { id: m.id, enabled: sw.checked });
-      if (r.error) { sw.checked = !sw.checked; sw.disabled = false; sw.title = r.error; return; }
+      if (r.error) { sw.title = r.error; return false; }
       if (!(await load())) window.dispatchEvent(new Event("hub-modules"));   // even without new data: the switch comes back enabled
     }, m.title));
   } else {
@@ -101,28 +105,19 @@ function report(what) {   // one request per `what` at a time: blocks are rebuil
   if (!asking.has(what)) {
     asking.set(what, fetch(`/api/stats?what=${what}`).then((r) => r.json()).then((j) => j.text || j.error || "")
       .catch(() => t("web.modules.stats_offline"))
-      .then((text) => { reports.set(what, text); asking.delete(what); return text; }));
+      .then((text) => { reports.set(what, text); asking.delete(what); redraw(); }));
+    reports.delete(what);
+    redraw();
   }
-  return asking.get(what);
 }
+const redraw = () => window.dispatchEvent(new Event("hub-modules"));
 
 function statsSection() {
   const wrap = el("div", "stats-peek");
   for (const [what, title] of [["next", t("web.modules.stats_next")], ["sent", t("web.modules.stats_sent")]]) {
-    const d = el("details"), pre = el("pre", null, reports.get(what) ?? t("web.modules.loading"));
-    keepOpen(d, "stats:" + what);
-    d.append(el("summary", null, title), pre);
-    const ask = () => {
-      pre.textContent = t("web.modules.loading");
-      report(what).then((text) => { pre.textContent = text; });
-    };
-    let seen = d.open;   // a block restored open after a rebuild does not start a request: it joins the one under way
-    d.addEventListener("toggle", () => {
-      if (d.open === seen) return;
-      seen = d.open;
-      if (seen) ask();
-    });
-    if (d.open && (asking.has(what) || !reports.has(what))) ask();
+    const d = el("details");
+    keepOpen(d, "stats:" + what, false, (open) => { if (open) report(what); });
+    d.append(el("summary", null, title), el("pre", null, reports.get(what) ?? t("web.modules.loading")));
     wrap.append(d);
   }
   return wrap;
@@ -147,14 +142,20 @@ function load() {
 }
 
 // the filter of the list: a module stays when its words hold what was typed
-let query = "";
-const holds = (m) => !query || [m.title, m.gives, m.name, m.description].some((x) => String(x || "").toLocaleLowerCase().includes(query));
+let query = "", asked = 0;
+// the list is asked for as the tab opens and every few seconds while it is open
+export function askModules() {
+  if (pending || (got && Date.now() - asked < 5000)) return;
+  asked = Date.now();
+  load();
+}
+const needle = () => query.trim().toLocaleLowerCase();
+const holds = (m) => !needle() || [m.title, m.gives, m.name, m.description].some((x) => String(x || "").toLocaleLowerCase().includes(needle()));
 
 export function modulesSection() {
   const wrap = el("div", "modules");
   if (!got) {
     wrap.append(el("p", "hint", t("web.modules.loading")));
-    if (!pending) load();
     return wrap;
   }
   const find = el("label", "sec-find mod-find");
@@ -164,47 +165,46 @@ export function modulesSection() {
   input.placeholder = t("web.modules.find");
   input.setAttribute("aria-label", t("web.modules.find"));
   input.autocomplete = "off";
-  input.addEventListener("input", () => { query = input.value.trim().toLocaleLowerCase(); if (wrap.isConnected) fill(); });
+  on(input, "input", "find", (n) => { query = n.value; redraw(); });
   find.append(icon("search"), input);
-  const body = el("div", "mod-groups");
-  wrap.append(find, body);
-  function fill() {
-    // working core parts without a toggle or settings go in one folded row; the ones that work, the ones that can be turned on,
-    // and the third-party ones are the groups
-    const quiet = (m) => m.state === "on" && !m.toggle && !m.section && !hasModuleSettings(m.id);
-    const mine = got.filter(holds);
-    const running = mine.filter((m) => !quiet(m) && (m.state !== "off" || (m.toggle && m.enabled)));
-    const can = mine.filter((m) => !quiet(m) && !running.includes(m));
-    const always = mine.filter(quiet);
-    const parts = [];
-    if (running.length || always.length) {
-      const rows = running.map(card);
-      if (always.length) {
-        const det = el("details", "sp-fold mod-quiet");
-        keepOpen(det, ":quiet");
-        const sum = el("summary", "sp-row sp-link");
-        const lb = el("span", "sp-lb", t("web.modules.quiet_row"));
-        const r = el("span", "sp-r");
-        const chev = el("span", "sp-chev");
-        chev.append(icon("chevron"));
-        r.append(el("span", "sp-v", String(always.length)), chev);
-        sum.append(lb, r);
-        const inner = el("div", "sp-fold-body mod-body");
-        inner.append(...always.map(card));
-        det.append(sum, inner);
-        rows.push(det);
-      }
-      parts.push(group(t("web.modules.group_running"), rows, { count: running.length + always.length }));
-    }
-    if (can.length) parts.push(group(t("web.modules.group_can"), can.map(card), { count: can.length }));
-    const third = thirdParty();
-    if (third) parts.push(third);
-    if (!parts.length) parts.push(el("p", "hint", t("web.settings.find_none")));
-    body.replaceChildren(...parts);
-  }
-  fill();
-  if (!pending) load();   // fresh data on each opening of the tab; core snapshots do not trigger it
+  wrap.append(find, groups());
   return wrap;
+}
+function groups() {
+  const body = el("div", "mod-groups");
+  // working core parts without a toggle or settings go in one folded row; the ones that work, the ones that can be turned on,
+  // and the third-party ones are the groups
+  const quiet = (m) => m.state === "on" && !m.toggle && !m.section && !hasModuleSettings(m.id);
+  const mine = got.filter(holds);
+  const running = mine.filter((m) => !quiet(m) && (m.state !== "off" || (m.toggle && m.enabled)));
+  const can = mine.filter((m) => !quiet(m) && !running.includes(m));
+  const always = mine.filter(quiet);
+  const parts = [];
+  if (running.length || always.length) {
+    const rows = running.map(card);
+    if (always.length) {
+      const det = el("details", "sp-fold mod-quiet");
+      keepOpen(det, ":quiet");
+      const sum = el("summary", "sp-row sp-link");
+      const lb = el("span", "sp-lb", t("web.modules.quiet_row"));
+      const r = el("span", "sp-r");
+      const chev = el("span", "sp-chev");
+      chev.append(icon("chevron"));
+      r.append(el("span", "sp-v", String(always.length)), chev);
+      sum.append(lb, r);
+      const inner = el("div", "sp-fold-body mod-body");
+      inner.append(...always.map(card));
+      det.append(sum, inner);
+      rows.push(det);
+    }
+    parts.push(group(t("web.modules.group_running"), rows, { count: running.length + always.length }));
+  }
+  if (can.length) parts.push(group(t("web.modules.group_can"), can.map(card), { count: can.length }));
+  const third = thirdParty();
+  if (third) parts.push(third);
+  if (!parts.length) parts.push(el("p", "hint", t("web.settings.find_none")));
+  body.append(...parts);
+  return body;
 }
 
 // Third-party modules (Module API, installed with `hub module add`) are shown, each marked as third-party: the same
@@ -229,7 +229,7 @@ const hhmm = (ts) => clock(ts, locale);
 
 function thirdParty() {
   const mine = installed.filter(holds);
-  if (query && !mine.length) return null;
+  if (needle() && !mine.length) return null;
   const rows = [el("p", "sp-h mod-third-intro", t("web.modules.third_intro")), ...mine.map(thirdCard)];
   if (!installed.length) rows.push(el("p", "hint", t("web.modules.third_none")));
   const cmd = el("code", "module-cmd", t("web.modules.third_cmd"));
@@ -282,12 +282,12 @@ function thirdCard(m) {
   if (failed.has(m.name)) body.push(el("p", "hint warn", failed.get(m.name)));
   const name = [el("span", null, m.name), el("span", "module-ver", m.version)];
   const state = m.state === "ready" ? null : el("span", "pill module-state", THIRD_LABEL[m.state] || m.state);
-  const sw = switchFor(m.enabled, false, async (e) => {
-    const box = e.target;
+  const sw = switchFor(m.enabled, false, async (box) => {
     box.disabled = true;
     const r = await post("/api/modules/enable", { name: m.name, enabled: box.checked, embed: !!m.embed });
     if (r.error) failed.set(m.name, r.error); else failed.delete(m.name);
-    if (!(await load())) window.dispatchEvent(new Event("hub-modules"));   // even without new data: show the refusal, restore the switch
+    if (!(await load())) redraw();   // even without new data: show the refusal
+    return !r.error;
   }, m.name);
   sw.dataset.act = "enable";
   const c = foldedRow(`third:${m.name}`, name, m.description, [state, sw], body, { cls: "mod-item module-card third-party" });
@@ -300,12 +300,11 @@ function act(m, what, label, extra, cls) {
   const b = el("button", cls, label);
   b.type = "button";
   b.dataset.act = what;
-  b.addEventListener("click", async () => {
-    b.disabled = true;
+  return on(b, "click", `${what} ${m.name}`, async (n) => {
+    n.disabled = true;
     const r = await post(`/api/modules/${what}`, { name: m.name, ...extra });
     if (r.error) failed.set(m.name, r.error);
     else failed.delete(m.name);
     if (!(await load())) window.dispatchEvent(new Event("hub-modules"));   // even without new data: show the refusal, restore the button
   });
-  return b;
 }

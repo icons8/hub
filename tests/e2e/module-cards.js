@@ -2,7 +2,7 @@
 (async () => {
   window.addEventListener('error', e => { window.moduleCardsError = e.message; });
   window.addEventListener('unhandledrejection', e => { window.moduleCardsError = String(e.reason); });
-  const {modulesSection} = await import('/static/js/modules.js');
+  const {askModules, modulesSection} = await import('/static/js/modules.js');
   const {S} = await import('/static/js/state.js');
   S.snap ||= {settings: []};
   const response = {
@@ -25,6 +25,7 @@
   const mount = () => host.replaceChildren(modulesSection());
   window.addEventListener('hub-modules', mount);
   mount();
+  askModules();   // the tab asks for its list as it opens (settings.js)
   await new Promise(resolve => {
     const check = () => host.querySelector('.module-card') ? resolve() : requestAnimationFrame(check);
     check();

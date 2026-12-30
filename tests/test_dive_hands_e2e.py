@@ -1,0 +1,232 @@
+"""Voice control does on the page what a hand does (spec d4704025, line 71): folds, chooses, writes, opens a row's menu, scrolls
+to a place, changes the settings that can be put back - and what is dangerous it only shows (modules/web/bundled/dive/deeds.js,
+travel.js, guard.js, rights.js). The model's lines are given as it would write them; the writes of the page are kept, not sent."""
+import tests  # noqa: F401 - keep the machine's settings out
+import json
+import unittest
+
+from tests import test_dive_e2e as D
+from tests.fakes import cut
+
+js, said, NOTE = D.js, D.said, D.NOTE
+# what the page wants to write, and what it is told: each is taken
+KEEP = js("""(window.wrote = [], window.f0 = window.fetch, window.fetch = (u, o) => { const p = new URL(u?.url || u, location.href).pathname;
+  if ((o?.method || 'GET') === 'GET' || /send|seen|hold|paths/.test(p)) return f0(u, o); wrote.push([p, JSON.parse(o.body || '{}')]); return Promise.resolve(new Response('{"ok": true}', { status: 200 })); })""")
+DID = "(asked.length = 0, phrase('and'), line('ok'), sees.did)"
+AIM = "(() => { const d = document.querySelector('.dive'), l = document.querySelector('.dive-light').getBoundingClientRect(); return d.hasAttribute('data-aim') ? [Math.round(l.x), Math.round(l.y), Math.round(l.width), Math.round(l.height)] : null; })()"
+BOX = "((n) => { const r = n.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })"
+
+
+@cut.needs("listen")
+@unittest.skipUnless(D.E.READY, "Google Chrome and node are needed")
+class Hands(D.Dive):
+
+    def at(self, name="design"):
+        go = name if name.startswith("#") else f"#/s/{name}"
+        return [{"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/{go}"}, *D.UP, D.WIRE, KEEP, {"sleep": 500}]
+
+    def does(self, where, *steps):
+        """The answers of the eval steps that give a list."""
+        return [g["eval"] for g in self.page(*self.at(where), *steps) if isinstance(g.get("eval"), list)]
+
+    def after(self, text, *lines, wait=900):
+        return [*said(text, *lines), {"sleep": wait}]
+
+    def test_a_setting_is_changed_and_undo_puts_it_back(self):
+        got = self.does("#/settings/general", *self.after("name it Lab", "type Hub name | Lab"), {"eval": f"[wrote.at(-1), {NOTE}]"}, *self.after("put it back", "undo"), {"eval": "[wrote.at(-1)[1].value, wrote.length]"},
+                        *self.after("ten at once", "type Parallelism | 10"), {"eval": "[wrote.at(-1)]"},
+                        *self.after("the clock of Paris", "choose Time zone | Europe/Paris"), {"eval": f"[wrote.at(-1), {NOTE}]"}, *self.after("undo it", "undo"), {"eval": "[wrote.at(-1)[1].key, wrote.at(-1)[1].value !== 'Europe/Paris']"})
+        self.assertEqual(got[0][0], ["/api/settings/set", {"key": "title", "value": "Lab"}])
+        self.assertIn("Filled in", got[0][1])
+        self.assertEqual(got[1][1], 2)
+        self.assertNotEqual(got[1][0], "Lab")
+        self.assertEqual(got[2], [["/api/settings/set", {"key": "executors.parallel", "value": 10}]])
+        self.assertEqual(got[3][0], ["/api/settings/set", {"key": "timezone", "value": "Europe/Paris"}])
+        self.assertEqual(got[4], ["timezone", True])
+
+    def test_a_switch_is_put_as_wanted_and_the_state_copied_from_the_screen_is_no_wish(self):
+        # the model wrote the caption as the screen has it, "(off)" and all, and the page took it for "turn it off"
+        switch = "[...document.querySelectorAll('input[type=checkbox]')].find((n) => n.closest('label')?.textContent.includes('Large pictures'))"
+        got = self.does("#/settings/theme", {"eval": f"(window.sw = {switch}, [sw?.checked])"}, *self.after("show pictures large", "press Large pictures (off)"), {"eval": "[sw.checked]"},
+                        *self.after("undo", "undo"), {"eval": "[sw.checked]"}, *self.after("off with it", "switch Large pictures | off"), {"eval": f"[sw.checked, {NOTE}]"}, {"eval": f"[...{DID}]"},
+                        *self.after("on then", "switch Large pictures | on"), {"eval": "[sw.checked]"})
+        self.assertEqual(got[:4], [[False], [True], [False], [False, "Nothing has changed|"]])
+        self.assertEqual(got[4], ["switch Large pictures: it is so already, nothing was pressed"])
+        self.assertEqual(got[5], [True])
+
+    def test_what_is_dangerous_is_not_done_and_the_light_shows_it(self):
+        # a switch of a setting that opens the hub: refused, it stands as it stood; a plugin's switch goes
+        box = "[...document.querySelectorAll('input[type=checkbox]')].find((n) => /ask me/i.test(n.closest('label')?.textContent || ''))"
+        got = self.does("#/settings/general", {"eval": f"(window.box = {box}, window.was = box.checked, [!!box])"}, *self.after("allow all", "press " + "Don't ask me"), {"eval": f"[wrote.length, box.checked === was, {NOTE}, !!{AIM}]"},
+                        js("location.hash = '#/settings/plugins'"), {"sleep": 1500}, *self.after("no Flow", "switch flow | off"), {"eval": "[wrote]"})
+        self.assertEqual(got[0], [True])
+        self.assertEqual(got[1], [0, True, "Only your own press can do this|", True])
+        self.assertEqual(got[2], [[["/api/plugins/toggle", {"name": "flow", "enabled": False}]]])
+
+    def test_groups_of_the_list_fold_and_a_row_has_its_menu(self):
+        head = "[...document.querySelectorAll('#list .sgroup-h')].find((n) => n.getClientRects().length)"
+        got = self.does("design", js(f"(window.h = {head}, window.name_ = h.querySelector('.gt').textContent)"), {"eval": "[h.getAttribute('aria-expanded')]"}, js("(phrase('fold it'), line('fold ' + name_))"), {"sleep": 700},
+                        {"eval": f"[{head}.getAttribute('aria-expanded'), {NOTE}.includes('Folded')]"}, *self.after("back", "undo"), {"eval": f"[{head}.getAttribute('aria-expanded')]"},
+                        *self.after("the menu of maps", "menu maps"), {"eval": "[!!document.querySelector('.gpop'), document.querySelector('.gpop .gpop-t').textContent, D.screen.rows().flat(3).join(' ').includes('Move to')]"},
+                        *self.after("close", "close"), {"eval": "[!!document.querySelector('.gpop')]"})
+        self.assertEqual(got, [["true"], ["false", True], ["true"], [True, "maps", True], [False]])
+
+    def test_scrolling_goes_to_a_place_a_little_or_in_the_list(self):
+        for n in range(40):
+            self.ev("session.said", "design", text=f"Step {n} of the plan is ready.\n\nIt took a while, and the next one is on its way.\n\nNothing else to tell.")
+        feed = "document.querySelector('#main .feed')"
+        got = self.does("design", {"until": f"{feed}.scrollHeight > {feed}.clientHeight * 2", "ms": 8000}, *self.after("the top", "scroll top"), {"eval": f"[{feed}.scrollTop]"}, *self.after("a bit down", "scroll down a little"), {"eval": f"[{feed}.scrollTop / {feed}.clientHeight]"},
+                        *self.after("to the last answer", "scroll to the last answer"), {"eval": f"[(() => {{ const r = [...document.querySelectorAll('#main .feed .row.out')].at(-1).getBoundingClientRect(); return r.top > 0 && r.top < innerHeight; }})()]"},
+                        *self.after("to step 20", "scroll to Step 20 of the plan"), {"eval": f"[(() => {{ const n = [...document.querySelectorAll('#main .feed .row.out')].find((x) => x.textContent.includes('Step 20 of')), r = n.getBoundingClientRect(); return r.top > 0 && r.top < innerHeight; }})()]"},
+                        *self.after("nowhere", "scroll to the moon", wait=3500), {"eval": f"[asked.length > 0]"})
+        self.assertEqual(got[0], [0])
+        self.assertAlmostEqual(got[1][0], 0.3, delta=0.05)
+        self.assertEqual(got[2:4], [[True], [True]])
+
+    def test_what_is_not_there_is_asked_about_once_more_with_the_screen_and_then_said(self):
+        got = self.does("#/settings/theme", js("(phrase('the moon'), window.n1 = asked.length, line('press Moon'))"), {"until": "asked.length > n1", "ms": 4000}, {"eval": "[asked.at(-1)[1], sees.did]"},
+                        js("line('press Moon')"), {"sleep": 900}, {"eval": f"[asked.length - n1, {NOTE}]"})
+        self.assertEqual(got, [["the moon", ["press Moon: there is no such thing here"]], [1, "Nothing has changed|"]])
+
+    def test_a_look_gives_the_phrase_again_with_the_screen_its_lines_have_made(self):
+        got = self.does("design", js("(phrase('large pictures please'), window.n1 = asked.length, line('open set-theme\\nlook\\nsay never said'))"), {"until": "asked.length > n1", "ms": 6000},
+                        {"eval": "[asked.at(-1)[1], sees.did, sees.screen.flat(3).join(' ').includes('Large pictures'), location.hash]"}, js("line('switch Large pictures | on')"), {"sleep": 800}, {"eval": f"[{NOTE}.includes('never'), asked.length - n1]"})
+        self.assertEqual(got, [["large pictures please", ["done: open set-theme"], True, "#/settings/theme"], [False, 1]])
+
+    def test_the_keys_the_voice_presses_itself_are_not_the_persons_hand(self):
+        # Enter in a field, and Esc that closes a menu, were taken for the person's: the rest of the answer was dropped as after a "stop"
+        got = self.does("design", *self.after("the menu", "menu maps"), *self.after("close it and open billing", "close", "open billing"), {"eval": "[!!document.querySelector('.gpop'), location.hash]"},
+                        js("(window.entered = 0, document.getElementById('filter').addEventListener('keydown', (e) => { entered += e.key === 'Enter'; e.preventDefault(); e.stopPropagation(); }))"),
+                        *self.after("look for it and open maps", "type Find a session | zz", "enter", "type Find a session |", "open maps"), {"until": "location.hash === '#/s/maps'", "ms": 6000}, {"eval": "[entered, location.hash, document.getElementById('filter').value]"})
+        self.assertEqual(got, [[False, "#/s/billing"], [1, "#/s/maps", ""]])
+
+    def test_stop_said_while_the_page_is_looked_at_drops_the_phrase(self):
+        got = self.does("design", js("(phrase('large pictures'), window.n1 = asked.length, line('open set-theme\\nlook'))"), {"until": "location.hash === '#/settings/theme'", "ms": 4000}, js("D.stop()"), {"sleep": 2500}, {"eval": "[asked.length - n1]"},
+                        js("(phrase('the moon'), line('open set-about\\npress Moon'))"), {"until": "location.hash === '#/settings/about'", "ms": 4000}, js("(window.n2 = asked.length, D.stop())"), {"sleep": 3500}, {"eval": "[asked.length - n2]"})
+        self.assertEqual(got, [[0], [0]])
+
+    def test_words_in_a_field_of_numbers_save_nothing(self):
+        # the browser makes them "", and the setting was saved as 0
+        got = self.does("#/settings/general", {"eval": "(window.num = [...document.querySelectorAll('input[type=number]')].find((n) => n.closest('label')?.textContent.includes('Parallelism')), [num.value !== ''])"}, js("window.num0 = num.value"),
+                        *self.after("ten", "type Parallelism | ten of them"), {"eval": f"[wrote.length, num.value === num0, {NOTE}]"}, *self.after("nothing", "type Parallelism |"), {"eval": "[wrote.length, num.value === num0]"})
+        self.assertEqual([got[0], got[1][:2], got[2]], [[True], [0, True], [0, True]])
+
+    def test_a_number_with_its_thousands_apart_is_that_number_and_what_may_be_empty_is_cleared(self):
+        got = self.does("#/settings/general", *self.after("the rest", "unfold Advanced"), *self.after("a thousand", "type Attachments from the page and the app up to, MB | 1,000"), {"eval": "[wrote.at(-1)[1].value]"}, *self.after("more", "type Attachments from the page and the app up to, MB | 1 500"), {"eval": "[wrote.at(-1)[1].value]"},
+                        *self.after("no threshold", "type Coordinator and specialists, tokens | 200000", "type Coordinator and specialists, tokens |", wait=1800), {"eval": "[wrote.at(-2)[1].value, wrote.at(-1)[1].value]"})
+        self.assertEqual(got, [[1000], [1500], [200000, ""]])
+
+    def test_what_a_deed_is_said_to_have_done_is_its_own(self):
+        # the refusal of one deed was counted against the next, and a request the page makes by itself against a press
+        fail = js("window.fetch = ((f) => (u, o) => (o?.method === 'POST' && (String(u).includes('settings/set') || String(u).includes('bus/act')) ? Promise.resolve(new Response('{\"error\": \"no\"}', { status: 400 })) : f(u, o)))(window.fetch)")
+        got = self.does("#/settings/general", fail, *self.after("two hundred", "type Parallelism | 200"), {"eval": "(phrase('and'), line('open set-theme'), [...sees.did])"}, {"sleep": 1200}, *self.after("small pictures", "switch Large pictures | off"),
+                        {"eval": "(phrase('and'), line('ok'), [...sees.did])"}, *self.after("the hubs", "press External hubs"), {"eval": "(phrase('and'), line('ok'), [...sees.did])"})
+        self.assertEqual(got, [["not done: type Parallelism"], ["switch Large pictures: it is so already, nothing was pressed"], ["done: press External hubs"]])
+
+    def test_a_value_the_hub_does_not_take_is_not_said_to_be_done(self):
+        refuse = js("window.fetch = ((f) => (u, o) => (o?.method === 'POST' && String(u).includes('settings/set') ? new Promise((r) => setTimeout(() => r(new Response('{\"error\": \"no\"}', { status: 400 })), 700)) : f(u, o)))(window.fetch)")
+        got = self.does("#/settings/general", refuse, *self.after("two hundred", "type Parallelism | 200", wait=1600), {"eval": f"[{NOTE}.includes('is not filled in') || {NOTE}.includes('Nothing has changed')]"})
+        self.assertEqual(got, [[True]])
+
+    def test_the_button_that_is_named_is_shown_not_another_that_has_its_word(self):
+        # Send of the message field is the person's own; a button with "send" in its caption was pressed instead
+        got = self.does("design", js("(window.hit = 0, document.querySelector('#main .head').append(Object.assign(document.createElement('button'), { textContent: 'Send a copy', onclick: () => { hit += 1; } })), window.cap = document.querySelector('form.composer .send').getAttribute('aria-label') || document.querySelector('form.composer .send').title)"),
+                        {"eval": "[!!cap]"}, js("(phrase('send'), line('press ' + cap))"), {"sleep": 900}, {"eval": f"[hit, JSON.stringify({AIM}) === JSON.stringify({BOX}(document.querySelector('form.composer .send'))), {NOTE}]"},
+                        *self.after("the copy", "press Send a copy"), {"eval": "[hit]"})
+        self.assertEqual(got, [[True], [0, True, "Only your own press can do this|"], [1]])
+
+    def test_two_that_nothing_tells_apart_are_numbered_and_the_bare_name_is_the_one_in_sight(self):
+        put = js("""(window.hits = [], document.querySelector('#main').insertAdjacentHTML('beforeend', '<div id="two" style="position:fixed;inset:80px 80px auto;height:200px;overflow:auto;z-index:9;background:#fff"><button>Keep it</button><div style="height:900px"></div><button>Keep it</button></div>'),
+          [...document.querySelectorAll('#two button')].forEach((b, i) => { b.onclick = () => hits.push(i); }), document.getElementById('two').scrollTop = 9999)""")
+        got = self.does("design", put, {"eval": "[D.screen.rows().flat(3).join(' ').match(/Keep it \\d/g).sort()]"}, *self.after("keep", "press Keep it"), {"eval": "[...hits]"}, *self.after("the upper one", "press Keep it 1"), {"eval": "[...hits]"})
+        self.assertEqual(got, [[["Keep it 1", "Keep it 2"]], [1], [1, 0]])
+
+    def test_a_group_dissolved_by_voice_comes_back_whole_and_its_name_is_no_session(self):
+        got = self.does("design", js("window.g = [...document.querySelectorAll('#list .sgroup-hw')].find((n) => n.getClientRects().length).querySelector('.gt').textContent"), js("(phrase('its menu'), line('menu group ' + g))"), {"sleep": 700},
+                        {"eval": f"[!!document.querySelector('.gpop'), document.querySelectorAll('.dive-name').length, {NOTE}.includes(g)]"}, *self.after("ungroup", "press Ungroup"),
+                        {"eval": "[wrote.length, wrote[0][0], wrote[0][1].layout.groups.some((x) => x.title === g)]"}, js("(D.runner.state(), 1)"))
+        self.assertEqual(got, [[True, 0, True], [1, "/api/layout", False]])
+
+    def test_a_deed_on_the_page_and_a_message_that_waits_to_leave_do_not_hinder_each_other(self):
+        # the words for maps stand on the plate for their time; meanwhile a group is folded and a field written in: both are done at once,
+        # the plate goes on showing the words, and they leave - once
+        head = "[...document.querySelectorAll('#list .sgroup-h')].find((n) => n.getClientRects().length)"
+        turn = [js("D.turn(false)"), js("window.leaves = 2500")]
+        got = self.does("design", js(f"window.name_ = {head}.querySelector('.gt').textContent"), *turn, {"eval": """(import('/ext/dive/main.js').then((m) => { window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, log() {},
+              ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return {}; }, drop() {} }), swap: 0, wait: 2500 }); D.turn(true); }), 1)"""}, {"sleep": 600},
+                        js("(phrase('maps, begin with the east'), line('pass maps'))"), {"sleep": 200}, js("(phrase('and fold the list'), line('fold ' + name_))"), {"sleep": 500},
+                        {"eval": f"[sent.length, {head}.getAttribute('aria-expanded'), document.querySelector('.dive').innerText.includes('begin with the east'), !!{AIM}]"},
+                        *self.after("look for zz", "type Find a session | zz", wait=600), {"eval": "[sent.length, document.getElementById('filter').value]"}, {"until": "sent.length", "ms": 9000}, {"sleep": 1500}, {"eval": "[sent]"})
+        self.assertEqual(got, [[0, "false", True, True], [0, "zz"], [[["maps", "maps, begin with the east", "sent"]]]])
+
+    ASK = "[document.querySelector('.dive-goes')?.textContent, document.querySelector('.dive-go > span')?.textContent, wrote.length]"
+    LONG = js("window.leaves = 1500")   # ms it stands on the plate in this test: time to look at it and to keep it back
+
+    def waits(self, *steps, name="maps"):
+        go = f"http://127.0.0.1:{self.port}/#/s/{name}"
+        return [g["eval"] for g in self.page({"go": "about:blank"}, {"go": go}, *D.UP[:2], self.LONG, *D.UP[2:], D.WIRE, KEEP, {"sleep": 500}, *steps) if isinstance(g.get("eval"), list)]
+
+    def test_what_stops_something_stands_on_the_plate_first_with_a_press_that_says_what_it_does(self):
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        busy = {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'maps').state === 'busy'", "ms": 6000}
+        got = self.waits(busy, js("(phrase('stop it'), line('act interrupt maps'))"), {"sleep": 300}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 5000}, {"sleep": 400}, {"eval": f"[wrote, {NOTE}]"},
+                         js("(wrote.length = 0, phrase('compact it'), line('act compact'))"), {"sleep": 300}, {"eval": self.ASK}, {"mclick": ".dive-cancel"}, {"sleep": 2200}, {"eval": "[wrote.length]"}, *said("and", "ok"), {"eval": "[sees.did]"})
+        self.assertEqual(got[0], ["maps: Stop turn", "Stop turn", 0])
+        self.assertEqual(got[1], [[["/api/interrupt", {"session": "maps"}]], "Pressed \u201cStop turn\u201d|"])
+        self.assertEqual(got[2:4], [["maps: compact the conversation", "Compact the conversation", 0], [0]])
+        self.assertIn("act compact maps was taken back before it was done", got[4][0])
+
+    def test_no_said_to_it_keeps_it_back_and_a_card_and_the_way_out_go_by_the_same_line(self):
+        self.ev("turn.started", "billing", marker=None, prompt_head="x")
+        self.ev("permission.requested", "billing", request_id="r-b", tool="AskUserQuestion", input={"questions": [{"question": "How?", "header": "Card", "options": [{"label": "Mail", "description": ""}]}]})
+        card = {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending?.length", "ms": 6000}
+        got = self.waits(card, js("(phrase('put maps to sleep'), line('act sleep maps'))"), {"sleep": 300}, {"eval": self.ASK}, js("phrase('no')"), {"sleep": 2200}, {"eval": "[wrote.length]"},
+                         js("(phrase('close the card'), line('act dismiss billing'))"), {"until": "wrote.length", "ms": 6000}, {"eval": "[wrote]"},
+                         js("(wrote.length = 0, phrase('I am away for three hours'), line('act away 3'))"), {"sleep": 300}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 6000}, {"eval": "[wrote]"})
+        self.assertEqual(got, [["maps: Put to sleep", "Put to sleep", 0], [0], [[["/api/question/dismiss", {"session": "billing", "request_id": "r-b"}]]], ["Go away, 3 hours", "Go away", 0], [[["/api/away", {"hours": 3}]]]])
+
+    def test_what_waits_is_one_however_often_it_is_said_and_undo_after_it_takes_back_nothing_older(self):
+        got = self.waits(*said("no Flow", "open set-plugins"), {"sleep": 1500}, js("(phrase('off with it'), line('switch flow | off'))"), {"until": "wrote.length", "ms": 4000}, {"sleep": 500},
+                         js("(wrote.length = 0, phrase('compact maps'), line('act compact maps'))"), {"sleep": 300}, js("(phrase('well, compact it'), line('act compact maps'))"), {"until": "wrote.length", "ms": 6000}, {"sleep": 2200}, {"eval": "[wrote]"},
+                         *said("undo that", "undo"), {"sleep": 700}, {"eval": f"[wrote.length, {NOTE}]"})
+        self.assertEqual(got, [[[["/api/session/compact", {"session": "maps"}]]], [1, "Nothing has changed|"]])
+
+    def test_a_card_is_not_closed_under_their_hand_nor_another_that_came_in_its_place(self):
+        ask = {"tool": "AskUserQuestion", "input": {"questions": [{"question": "How?", "header": "Card", "options": [{"label": "Mail", "description": ""}]}]}}
+        self.ev("turn.started", "billing", marker=None, prompt_head="x")
+        self.ev("permission.requested", "billing", request_id="r-b", **ask)
+        card = {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending?.length && document.querySelector('.ask-card')", "ms": 6000}
+        got = self.waits(card, js("(phrase('close the card'), line('act dismiss billing'))"), {"sleep": 300}, {"mclick": ".ask-card legend"}, {"sleep": 2400}, {"eval": "[wrote.filter((w) => /dismiss/.test(w[0])).length]"},
+                         js("(phrase('close the card'), D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending[0].request_id = 'r-new', line('act dismiss billing'))"), {"sleep": 200}, *said("and", "ok"), {"eval": "[...sees.did].slice(-1)"}, name="billing")
+        self.assertEqual(got, [[0], ["act dismiss billing: the card has changed since they spoke: read them the new one"]])
+
+    def test_their_message_is_taken_out_of_the_queue_and_a_strangers_is_not(self):
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        self.ev("message.received", None, to="maps", text="Count the north too", channel="web", owner=True)
+        self.ev("message.received", None, to="maps", text="And the west", channel="telegram", member={"name": "Ann"})
+        there = {"until": "document.querySelectorAll('.strip-row[data-k=queue]').length > 0", "ms": 8000}
+        got = self.waits(there, js("(phrase('take it back'), line('act unqueue maps'))"), {"sleep": 300}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 6000},
+                         {"eval": "[wrote[0][0], wrote[0][1].session, D.hub.snapshot().messages[wrote[0][1].id]?.state]"})
+        self.assertEqual(got, [["maps: Remove: Count the north too", "Remove", 0], ["/api/queue/cancel", "maps", "queued"]])
+
+    def test_what_cannot_be_asked_says_why_and_its_buttons_are_not_named(self):
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        busy = {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'maps').state === 'busy'", "ms": 6000}
+        got = self.waits(busy, {"sleep": 500}, {"eval": "[D.screen.rows().flat(3).join(' ').match(/.{60}(Stop turn|Put to sleep).{30}/)?.[0] || '']"}, *said("stop design", "act interrupt design", "act unqueue maps", "act explode maps"), {"sleep": 400}, *said("and", "ok"), {"eval": "[wrote.length, ...sees.did]"})
+        self.assertEqual(got, [[""], [0, "act interrupt design: no turn of it is running", "act unqueue maps: no message of theirs waits in its queue", "act explode maps: there is no such thing to ask"]])
+
+    def test_the_pointer_comes_to_what_is_done_and_is_not_drawn_to_what_is_not_seen(self):
+        row = "document.querySelector('#list li[data-s=maps] > .srow')"
+        got = self.does("design", js(f"window.box = {BOX}({row})"), js("(phrase('open maps'), window.t0 = performance.now(), addEventListener('hashchange', () => { window.took = performance.now() - t0; }, { once: true }), line('open maps'))"), {"until": "!!window.took", "ms": 4000},
+                        {"eval": f"[JSON.stringify({AIM}) === JSON.stringify(box), took < 400]"}, {"sleep": 2000}, {"eval": f"[{AIM}]"},
+                        js("(document.querySelector('aside').style.display = 'none', phrase('open billing'), line('open billing'))"), {"until": "location.hash.endsWith('billing')", "ms": 4000}, {"eval": f"[{AIM}]"})
+        self.assertEqual(got, [[True, True], [None], [None]])
+
+
+def load_tests(loader, _standard, _pattern):
+    """Only its own tests: the class inherits those of the plate, and they run in their own module."""
+    return unittest.TestSuite(Hands(n) for n in Hands.__dict__ if n.startswith("test"))
+
+
+if __name__ == "__main__":
+    unittest.main()

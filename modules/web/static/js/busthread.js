@@ -7,6 +7,7 @@ import { S, render } from "./state.js";
 import { nameOf, paint, whoOf } from "./who.js";
 import { t, TO, isolate } from "./i18n.js";
 import { joinLetters, letterOf } from "./letters.js";
+import { on } from "./parts.js";
 
 // the name the owner sees for the hub: his own (alias) or what the hub called itself, else the contact's name
 const hubName = (contact) => {
@@ -61,7 +62,7 @@ export function busRow(it, words) {
     // what the session itself got (the frame, the markers) — for the one who wants to see it, folded
     const svc = el("div", "hubth-svc");
     const btn = svcButton(open);
-    btn.addEventListener("click", () => { open ? S.openSteps.delete(key) : S.openSteps.add(key); render(); });
+    on(btn, "click", "service", () => { open ? S.openSteps.delete(key) : S.openSteps.add(key); render(); });
     svc.append(btn);
     if (open) svc.append(el("pre", null, answer.text));
     th.append(svc);

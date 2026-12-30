@@ -15,7 +15,7 @@ Counters over the hub journal (archive and current), no model. It only suggests 
 import json
 import os
 
-from core import archivefile, i18n, journal, reducer
+from core import archivefile, i18n, journal, reducer, trouble
 
 WEEK = 7 * 86400
 GROWN_SPAN = 24 * 3600      # an executor stays on a task longer: a direction candidate
@@ -34,7 +34,7 @@ def _account_fault(*texts):
     logged in · Please run /login", "You've hit your weekly limit"): the account's, not the specialist's behaviour —
     such turns and the watchdog alerts about them do not count toward retraining."""
     text = "\n".join(str(t) for t in texts if t)
-    return bool(reducer.AUTH_TEXT.search(text) or reducer.LIMIT_TEXT.search(text))
+    return bool(reducer.AUTH_TEXT.search(text) or reducer.LIMIT_TEXT.search(text) or trouble.PLAN.search(text))
 
 
 def _events(state_dir):
@@ -145,7 +145,7 @@ def _sessions(state_dir, now):
             elif t == "turn.result" and now - ts < WEEK:
                 # an error is a result with error text; an empty error_during_execution is a stop or an aborted turn
                 text = (d.get("text") or "").strip()
-                x["errors"] += 1 if d.get("is_error") and text and not _account_fault(text) else 0
+                x["errors"] += 1 if d.get("is_error") and text and not _account_fault(trouble.said(d)) else 0
     return s
 
 

@@ -830,14 +830,14 @@ class AfterCritic(Route):
 
     def test_the_mark_of_a_recommended_option_goes_in_any_language_with_data(self):
         for mark in ("(Recommended)", "( recommended )", "(Recommended).",   # the mark as a session writes it
-                     f"({i18n.tr('ru', 'web.voicehelp.role_recommended')})",
-                     f"({i18n.tr('uk', 'web.voicehelp.role_recommended')})"):
+                     f"({i18n.tr('ru', 'cli.setup.voice_role_recommended').capitalize()})",
+                     f"({i18n.tr('uk', 'cli.setup.voice_role_recommended').capitalize()})"):
             qid = self.card_answer(f"Everything in maps {mark}")
             self.assertIsNone(self.set(who=HUB, zone="Everything in maps", **{"for": qid}), mark)
             self.ev("contact.deputy_off", None, person=ANNA, names=["Anna"], **OWNER)
 
     def test_only_the_mark_alone_in_its_bracket_goes(self):
-        word = i18n.tr("ru", "web.voicehelp.role_recommended")
+        word = i18n.tr("ru", "cli.setup.voice_role_recommended").capitalize()
         for said in ("Unrecommended", "Recommended, but not for the core", f"xy{word.lower()}"):
             qid = self.card_answer(f"Everything in maps ({said})")
             why = self.set(who=HUB, zone="Everything in maps", **{"for": qid})

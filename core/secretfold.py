@@ -43,6 +43,22 @@ def _handout(st, ev, kind, data):
     return None
 
 
+ROWS = ("secret.filled", "secret.used", "secret.saved")   # the facts with a line in the session's feed
+
+
+def row(kind, data):
+    """That line. "Secrets" (modules/secrets): what the session got out of the hub's vault, by name - the owner sees each
+    use; or what `hub secret add` or the owner's card put in."""
+    if kind == "secret.saved":
+        return saved_line(data)
+    item, field = str(data.get("item") or ""), str(data.get("field") or "")
+    if field not in ("", "password", "username"):   # a field of the secret's own (spec d3178582 §2.7): "aws (otp)"
+        item = f"{item} ({field})"
+    if kind == "secret.filled":
+        return i18n.t("core.views.secret.filled", item=item, origin=str(data.get("origin") or ""))
+    return i18n.t("core.views.secret.used", item=item, program=str(data.get("program") or ""))
+
+
 def saved_line(data):
     """The session's feed line of secret.saved: the owner's value from a card (spec d3701002), or `hub secret add` — a
     value the session put in or changed, and from which file (spec d2441132; the previous value stays for "Return")."""

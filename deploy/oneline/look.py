@@ -432,7 +432,7 @@ def demo(out=None, sleep=time.sleep):
     sleep(1.8)
     ui.done("the page answers on port 8787")
     ui.finish("The hub is running", [("Open", "http://localhost:8787/"), ("Command", "hub"),
-                                     ("Next", "the page takes you through the first session")],
+                                     ("Next", "write your first task on the page")],
               ["The hub command works in a new terminal window (or now: source ~/.bashrc)"])
     return 0
 

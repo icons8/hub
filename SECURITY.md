@@ -43,16 +43,17 @@ Be clear-eyed about these. If your threat needs one of them to hold, the hub is 
 - **One operating-system user.** The hub, its sessions and the `hub` command all run as the same user. A session can do
   anything that user can, including editing the hub's own files.
 - **Sessions in `bypassPermissions`.** There is no per-action prompt inside a session, and the hub does not sandbox it.
-- **A hub on Codex (OpenAI).** The engine is a setting of the whole hub, and everything above holds the same: a session
-  runs as your OS user with `approvalPolicy: never` and `sandbox: danger-full-access` — no prompt per action and no
-  sandbox. What leaves the machine goes to OpenAI through the Codex sign-in: the sessions' prompts, their context (files
-  and command output a session reads, the folder's instructions) and answers, and the hub's own short model calls (the
-  watchdog's "does it wait for you", push texts). The hub keeps Codex's sign-in, settings and conversations in its own
-  folder, not in your personal `~/.codex`. Other session modes (`default`, `acceptEdits`, `plan`, `dontAsk`) map to Codex's
-  approval policy and sandbox and ask or confine as Codex does; a command you approve runs outside the sandbox. The core's
-  bans stand in Codex's hook: if Codex does not trust the hook, the session does not start. On Windows the modes that need
-  Codex's sandbox set it up themselves, and a session that cannot get it does not start. Masking of secrets in the journal
-  is the hub's; it does not apply to what Codex sends to OpenAI.
+- **Sessions on Codex (OpenAI).** A hub can run Codex alone or next to Claude Code, and everything above holds the same:
+  a Codex session runs as your OS user with `approvalPolicy: never` and `sandbox: danger-full-access` — no prompt per
+  action and no sandbox. What leaves the machine goes to OpenAI through the Codex sign-in: the sessions' prompts, their
+  context (files and command output a session reads, the folder's instructions) and answers; for a session moved from
+  Claude Code, the core's note with its recent talk there; when Codex is the hub's one engine, the hub's own short model
+  calls (the watchdog's "does it wait for you", push texts). The hub keeps Codex's sign-in, settings and conversations
+  in its own folder, not in your personal `~/.codex`. Other session modes (`default`, `acceptEdits`, `plan`, `dontAsk`)
+  map to Codex's approval policy and sandbox and ask or confine as Codex does; a command you approve runs outside the
+  sandbox. The core's bans stand in Codex's hook: if Codex does not trust the hook, the session does not start. On
+  Windows the modes that need Codex's sandbox set it up themselves, and a session that cannot get it does not start.
+  Masking of secrets in the journal is the hub's; it does not apply to what Codex sends to OpenAI.
 - **"Operator" and "hub" checks inside the hub.** The core checks who is speaking, accepts only the operator's words for
   operator-only actions, and refuses forged facts from sessions. Within one OS user this is a convention that catches
   mistakes and most manipulation, not a wall. A process that does not carry a session name (`HUB_SESSION`) speaks as the
@@ -222,7 +223,9 @@ Be clear-eyed about these. If your threat needs one of them to hold, the hub is 
   token. What it does not see: the page, your messages and answers, cookies, the page's password, the text of pushes (it
   is sealed for the phone's own key). A server that wanted to be your hub fails the app's check of the hub's key from the
   QR code; it cannot be your phone either — the hub lets in only a certificate it signed at pairing, for a key that never
-  leaves the phone. A paired phone has your rights on the hub (the page's password, if set, still applies). Pairing
+  leaves the phone. A paired phone has your rights on the hub (the page's password, if set, still applies; the phone's
+  "Files" are a host of their own, so the hub opens them by the sign-in it saw from the same device on the page or in the
+  form of "Files", for as long as that sign-in lasts — a new password, "Sign out" on that phone or "Unpair" end it). Pairing
   needs a one-time code from the QR (ten minutes, five wrong tries close it for ten minutes), and every pairing is
   announced on the page and in Telegram with "Unpair". A lost phone: "Unpair" on the page, `/devices` in Telegram or
   `hub remote connect revoke <device>` — its open connections close within two seconds. Settings → Secrets adds and

@@ -1,0 +1,23 @@
+{
+ "clean": {
+  "moves": [],
+  "builds": [
+   "js/countsfit.js",
+   "js/hubhead.js"
+  ]
+ },
+ "classic": {
+  "moves": [],
+  "builds": [
+   "js/countsfit.js",
+   "js/hubhead.js"
+  ]
+ },
+ "phone": {
+  "moves": [],
+  "builds": [
+   "js/countsfit.js",
+   "js/hubhead.js"
+  ]
+ }
+}

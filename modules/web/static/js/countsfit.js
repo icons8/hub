@@ -6,6 +6,7 @@ import { el, lookSig } from "./dom.js";
 import { S } from "./state.js";
 import { t } from "./i18n.js";
 import { rolesOn } from "./roles.js";
+import { tucked } from "./calmlist.js";
 
 // the longest text of a count's word among the plural forms for a number of the same digits as n (1, 2, 5 — and 21, 22, 25: "one",
 // "few", "many" of the languages that have them)
@@ -18,7 +19,7 @@ const long = new WeakMap();   // a part → its longest form (kept off the DOM: 
 
 // the row: a part for every state that has sessions (the footer under the list, sidebar.js)
 export function stateCounts() {
-  const sess = S.snap.sessions;
+  const sess = S.snap.sessions.filter((s) => !tucked(s));
   // every session is counted exactly once, the sum is the number of sessions; an unknown or empty status counts as idle
   const by = (st) => sess.filter((s) => s.status === st).length;
   // (by roles no one is asleep on the screen: the resting ones count as free)

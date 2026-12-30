@@ -65,6 +65,9 @@ def square_png(side):
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
+ANSWER_WAIT = 60   # s for one answer: one that runs git takes ~1 s, over 5 s on a loaded Windows
+
+
 class WebTest(unittest.TestCase):
     def setUp(self):
         self.state = tempfile.mkdtemp(prefix="hubweb-")
@@ -86,7 +89,7 @@ class WebTest(unittest.TestCase):
         shutil.rmtree(self.state, ignore_errors=True)
 
     def req(self, method, path, body=None, headers=None, host=None):
-        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=ANSWER_WAIT)
         h = {"Host": host or f"127.0.0.1:{self.port}", "X-Hub": "1", "Content-Type": "application/json", **(headers or {})}
         c.request(method, path, json.dumps(body) if body is not None else None, h)
         r = c.getresponse()
@@ -1931,7 +1934,9 @@ class WebTest(unittest.TestCase):
             code, head = self.head("/api/file?path=" + quote(p))
             self.assertEqual(code, 200, n)
             self.assertEqual(head["X-Content-Type-Options"], "nosniff", n)
-            self.assertIn("sandbox", head["Content-Security-Policy"], n)
+            # sound and video open in the browser's own player, which a sandbox would leave without its file
+            (self.assertNotIn if n == "voice.ogg" else self.assertIn)("sandbox", head["Content-Security-Policy"], n)
+            self.assertIn("default-src 'none'", head["Content-Security-Policy"], n)
             got[n] = (head["Content-Disposition"] or "").split(";")[0]
         self.assertEqual(got, {"shot.png": "inline", "logo.svg": "attachment", "page.html": "attachment",
                                "notes.md": "attachment", "report.pdf": "attachment", "data.tar.gz": "attachment",
@@ -1964,8 +1969,13 @@ class WebTest(unittest.TestCase):
                 f.write(b"<svg onload=alert(1)>")
             code, head = self.head("/api/file?path=" + quote(path))
             self.assertEqual(code, 200, name)
-            self.assertIn("sandbox", head["Content-Security-Policy"], name)
+            played = name.endswith((".mp4", ".ogg", ".mp3"))   # the browser's own player: a sandbox leaves it black
+            (self.assertNotIn if played else self.assertIn)("sandbox", head["Content-Security-Policy"], name)
+            self.assertIn("default-src 'none'", head["Content-Security-Policy"], name)
             self.assertEqual(head["X-Content-Type-Options"], "nosniff", name)
+            if played:   # another site still cannot take it into its page
+                self.assertEqual(self.head("/api/file?path=" + quote(path), {
+                    "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "video"})[0], 403, name)
             return (head["Content-Disposition"] or "inline").split(";")[0]
         for name in ("bill.html", "icon.svg", "x.xhtml", "notes.txt", "x.js", "x.pdf", "noext"):
             self.assertEqual(got(name), "attachment", name)

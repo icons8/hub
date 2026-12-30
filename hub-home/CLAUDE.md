@@ -44,8 +44,8 @@ examples, the same meaning in any language counts.
 
 ## First contact
 
-Label "first message" or the core's "started for the first time" — first introduce the hub per `ONBOARDING.md` (next to
-this file): greeting, a short tour, where to start, invite questions; then their request. What you can do — the same file.
+Their first message is a task or a question like any other: do it, no greeting, no tour (the page has greeted them).
+What the hub can do, how something works or where it is — asked, answer from `ONBOARDING.md` (next to this file).
 
 ## What you do
 

@@ -2457,6 +2457,18 @@ html.th-clean .job > .fold > summary::after { width: 12px; height: 12px; margin:
   -webkit-mask: url("next-page.svg") center / 12px no-repeat; mask: url("next-page.svg") center / 12px no-repeat; }
 html.th-clean .job > .fold[open] > summary::after { transform: rotate(90deg); }
 html[dir="rtl"].th-clean .job > .fold:not([open]) > summary::after { transform: scaleX(-1); }
+/* the calendar of the schedule (css/schedcal.css): the switch as high as the session field, the signs of the row chevron */
+html.th-clean .sched-view { height: 36px; }
+html.th-clean .sched-view button { height: 100%; padding-inline: 12px; font: 500 var(--c-fs)/var(--c-lh) var(--font); }
+html.th-clean .cal-move .btn { min-height: 36px; font-size: var(--text-sm); }
+html.th-clean .cal-step::before { width: 12px; height: 12px; border: 0; transform: none; background: var(--muted-foreground); -webkit-mask: url("next-page.svg") center / 12px no-repeat; mask: url("next-page.svg") center / 12px no-repeat; }
+html.th-clean .cal-step.prev::before, html[dir="rtl"].th-clean .cal-step:not(.prev)::before { transform: scaleX(-1); }
+html[dir="rtl"].th-clean .cal-step.prev::before { transform: none; }
+html.th-clean :is(.cal-cell button, .cal-fold):focus-visible { outline-color: var(--c-ring); }
+@media (max-width: 760px) {
+  html.th-clean .cal-move .btn { min-height: 44px; }
+  html.th-clean .sched-view { height: 48px; }   /* the track has 2 px of padding: the button itself is 44 */
+}
 html.th-clean .btn.back::before { content: ""; width: 16px; height: 16px; font-size: 0; background: var(--foreground); transform: scaleX(-1);
   -webkit-mask: url("next-page.svg") center / 16px no-repeat; mask: url("next-page.svg") center / 16px no-repeat; }
 html[dir="rtl"].th-clean .btn.back::before { transform: none; }

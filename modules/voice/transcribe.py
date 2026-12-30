@@ -114,9 +114,43 @@ def _child(cfg, who):
     return {"stdin": subprocess.DEVNULL, "env": {**os.environ, **(cloud_proxy(cfg) if who == "cloud" else {})}}
 
 
-def enabled(cfg, state=None):
-    """Voice is set up: a recognition command, the cloud row is chosen, or the built-in model is installed."""
+def turned_off(state=None):
+    """The person turned the voice off in «Settings → Modules → Voice» and kept what was downloaded (install.mark_off):
+    the model and the cloud row stand as they were and recognize nothing until it is turned on again. A recognition
+    command has no such switch."""
+    from modules.voice import install
+    return install.off_marked(_state(state))
+
+
+def set_up(cfg, state=None):
+    """Something here can recognize a recording: a recognition command, the cloud row chosen, or the built-in model
+    installed - turned off or not."""
     return bool(command(cfg)) or bool(local_argv(state)) or bool(cloud_argv(state))
+
+
+def enabled(cfg, state=None):
+    """Voice is set up: a recognition command, the cloud row is chosen, or the built-in model is installed - and it is
+    not turned off."""
+    if command(cfg):
+        return True
+    return (bool(local_argv(state)) or bool(cloud_argv(state))) and not turned_off(state)
+
+
+def recognizers(cfg, state=None, whole=False, off_too=False):
+    """Who recognizes a recording here, in their order: [(who, argv with {wav})], who - cmd | cloud | local; [] - voice is
+    not set up, or turned off with its files kept (turned_off; off_too - those of a voice turned off as well: voice
+    control, where it hears with what the dictation has, is a switch of its own). The command alone; without it the
+    cloud row when chosen, then the local model — told with `whole` not to cut the audio at its pauses (local.py
+    --whole). The first gives the exact text, the next takes over when it refuses."""
+    cmd = command(cfg)
+    if cmd:
+        return [("cmd", platforms.current.split_command(cmd))]   # Windows: backslash paths stay intact
+    if turned_off(state) and not off_too:
+        return []
+    local = local_argv(state)
+    if local and whole:
+        local = [*local, "--whole"]
+    return [(who, argv) for who, argv in (("cloud", cloud_argv(state)), ("local", local)) if argv]
 
 
 def ffmpeg(cfg):
@@ -226,15 +260,13 @@ def _partial(stdout):
     return ""
 
 
-def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None):
+def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None, whole=False, by=None):
     """Audio bytes → text; VoiceError — what is wrong (Empty — no speech; Stopped — cancel or deadline). The command
     first; without it the cloud row when chosen (its refusal — the local model on disk recognizes the recording, the
-    refusal is noted for the row), then the local model."""
-    cmd = command(cfg)
-    if cmd:
-        plan = [("cmd", platforms.current.split_command(cmd))]   # Windows: backslash paths stay intact
-    else:
-        plan = [(who, argv) for who, argv in (("cloud", cloud_argv(state)), ("local", local_argv(state))) if argv]
+    refusal is noted for the row), then the local model. whole — the audio is one talk to hear as one, not a dictation
+    with pauses: the local model does not cut it at them; a command and the cloud hear all of it anyway. by — who
+    recognizes instead of all those ([(who, argv with {wav})]): voice control's own model (modules/voice/control.py)."""
+    plan = by or recognizers(cfg, state, whole)
     if not plan:
         raise VoiceError("voice is not set up (voice.cmd in hub.json, or the built-in model)")
     fmt = FORMATS.get(suffix.lower())
@@ -254,7 +286,7 @@ def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None
             raise _fail(f"ffmpeg rc={conv.returncode}: {conv.stderr.decode(errors='replace').strip()[-200:]}", "ffmpeg_failed")
         for i, (who, argv) in enumerate(plan):
             try:
-                return _recognize(argv, wav, who, cancel, deadline, cfg)
+                return _answered(state, who, _recognize(argv, wav, who, cancel, deadline, cfg))
             except (Empty, Stopped):   # no speech is the answer; a cancel or a deadline stops the fallback too
                 raise
             except VoiceError as e:
@@ -264,6 +296,14 @@ def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None
                 _cloud_refused(state, e.kind, bool(rest), e.status)
                 if not rest:
                     raise
+
+
+def _answered(state, who, text):
+    """A recognizer gave the text. The cloud row's: its last refusal is history from now (install.cloud_answered)."""
+    if who == "cloud":
+        from modules.voice import install
+        install.cloud_answered(_state(state))
+    return text
 
 
 def _recognize(argv, wav, who, cancel, deadline, cfg=None):

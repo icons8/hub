@@ -58,7 +58,7 @@ class Early:
     """The same for both servers: `self.port`, `self.inner()` — the body sent: an ordinary request's bytes."""
 
     def one_answer(self, raw, code=None):
-        codes, closed, got = talk(self.port, raw)
+        codes, closed, got = talk(self.port, raw, wait=20)   # it ends when the server closes: a slow machine is given its time
         self.assertEqual((len(codes), closed), (1, True), got[:400])
         self.assertIn(b"connection: close", got.split(b"\r\n\r\n")[0].lower())
         if code:

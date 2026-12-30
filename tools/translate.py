@@ -294,10 +294,7 @@ def ask(system, items, schema, model, effort="low"):
 
 def save(lang, got):
     """Put checked translations into the language's catalog and stamp them."""
-    path = os.path.join(CATALOGS, f"{lang}.json")
-    cat = tool._read(path, {})
-    cat.update(got)
-    tool._write(path, cat)
+    tool.put(os.path.join(CATALOGS, f"{lang}.json"), got)
     tool.stamp(lang, sorted(got), root=CATALOGS)
 
 

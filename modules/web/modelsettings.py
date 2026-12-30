@@ -1,13 +1,17 @@
-"""Session defaults and executor choices from the engines' existing model lists."""
+"""Session defaults and executor choices from the engines' existing model lists; which rows this hub does not show."""
 from core import catalog, engines, modelrule
 from core.catalog import EFFORTS
+from modules.voice import draft
 
 CODEX = ("codex.model", "codex.effort")
 CLEAR_ON_EMPTY = ("model", *CODEX)
 
 
 def hidden(key, cfg, allowed):
-    """Only show the session defaults of engines available on this hub."""
+    """Only show the session defaults of engines available on this hub, and the words of a dictation where its recognition
+    can give them."""
+    if key == "voice.live":
+        return not draft.opener(cfg)
     if key in CODEX:
         return engines.CODEX not in allowed
     return key in ("model", "effort") and modelrule.codex_only(cfg)

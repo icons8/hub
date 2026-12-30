@@ -9,6 +9,7 @@
 import { el, icon, avatarNode } from "./dom.js";
 import { S } from "./state.js";
 import { messageOf, reactOn, react, reactionSet, replyTo, textBlock } from "./feed.js";
+import { carried } from "./parts.js";
 import { copyText } from "./markdown.js";
 import { banner } from "./api.js";
 import { t } from "./i18n.js";
@@ -57,10 +58,10 @@ const own = (r, n) => rowOf(n) === r;
 // the target of the row's own "Reply" (the button is in the markup, hidden on a touch screen), or of the low one a tall
 // message gets once measured
 function replyTarget(r) {
-  const b = [...r.querySelectorAll("button")].find((x) => x.__reply && own(r, x));
-  if (b) return b.__reply;
-  const tall = [...r.querySelectorAll("[data-tall]")].find((x) => x.lowReply && own(r, x));
-  return tall ? tall.lowReply.target : null;
+  const b = [...r.querySelectorAll("button")].find((x) => carried(x).reply && own(r, x));
+  if (b) return carried(b).reply;
+  const tall = [...r.querySelectorAll("[data-tall]")].find((x) => carried(x).low && own(r, x));
+  return tall ? carried(tall).low.target : null;
 }
 // what "Copy" takes: the message as written; the owner's own words as he sees them; else the row's text
 function textOf(r, m) {

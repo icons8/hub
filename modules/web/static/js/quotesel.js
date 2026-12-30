@@ -15,6 +15,7 @@ import { render } from "./state.js";
 import { banner } from "./api.js";
 import { copyText } from "./markdown.js";
 import { reactionSet, emojiBtn, react, reactOn, replyTo } from "./feed.js";
+import { carried } from "./parts.js";
 import { t } from "./i18n.js";
 
 const GAP = 8;
@@ -58,14 +59,14 @@ function picked() {
     return text ? { box: marked, range, text, copy: text } : null;
   }
   const row = rowOf(range.startContainer);
-  if (!row?.__quote || row !== rowOf(range.endContainer)) return null;
+  if (!row || !carried(row).quote || row !== rowOf(range.endContainer)) return null;
   const box = boxOf(row);
   if (!box || !range.intersectsNode(box)) return null;
   const r = range.cloneRange(), inside = box.contains(r.startContainer) && box.contains(r.endContainer);
   if (!box.contains(r.startContainer)) r.setStart(box, 0);
   if (!box.contains(r.endContainer)) r.setEnd(box, box.childNodes.length);
   const text = r.toString().trim();
-  return text ? { row, box, range: r, text, copy: (inside && sel.toString().trim()) || text, ...row.__quote } : null;
+  return text ? { row, box, range: r, text, copy: (inside && sel.toString().trim()) || text, ...carried(row).quote } : null;
 }
 
 // a triple click: the whole message from its first visible word to its last (buttons and hidden parts left out)

@@ -114,6 +114,29 @@ class Run(unittest.TestCase):
         self.assertEqual([x["k"] for x in self.calls[1][1]], ["a.bad"])
         self.assertIn("placeholders", self.calls[1][1][0]["problem"])
 
+    def test_only_the_translated_keys_move_in_a_catalog_left_out_of_order(self):
+        # a merge left a block of the catalog out of order: a translation of two keys may not sort the whole file anew
+        self.write("en", {"b.one": "One", "b.two": "Two", "b.new": "New", "b.zoo": "Zoo", "b.first": "First"})
+        path = os.path.join(self.root, "de.json")
+        old = ['{', ' "b.two": "Zwei",', ' "b.zoo": "Zoo",', ' "b.more": "Mehr",', ' "b.one": "Alt"', '}', '']
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(old))
+        with self.model([{"b.one": "Eins", "b.new": "Neu", "b.first": "Erste"}]):
+            left = tr.translate("de", ["b.one", "b.new", "b.first"], tr.Spend(), jobs=1, log=lambda *_: None)
+        self.assertEqual(left, {})
+        with open(path, encoding="utf-8", newline="") as f:
+            self.assertEqual(f.read().split("\n"), [
+                '{', ' "b.first": "Erste",', ' "b.two": "Zwei",', ' "b.zoo": "Zoo",', ' "b.more": "Mehr",',
+                ' "b.new": "Neu",', ' "b.one": "Eins"', '}', ''])
+
+    def test_a_sorted_catalog_stays_sorted(self):
+        self.write("de", {"a.bad": "Alt", "glossary.session": "Sitzung"})
+        with self.model([{"a.hi": "Hallo, {name}", "a.n": {"other": "{count} Dateien", "one": "{count} Datei"}}]):
+            tr.translate("de", ["a.hi", "a.n"], tr.Spend(), jobs=1, log=lambda *_: None)
+        de = self.read("de")
+        self.assertEqual(list(de), ["a.bad", "a.hi", "a.n", "glossary.session"])
+        self.assertEqual(list(de["a.n"]), ["one", "other"])
+
     def test_a_key_failing_every_try_stays_missing_with_its_reason(self):
         with self.model([{"a.hi": "Hallo"}]):
             left = tr.translate("de", ["a.hi"], tr.Spend(), jobs=1, log=lambda *_: None)

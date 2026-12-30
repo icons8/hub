@@ -4040,7 +4040,7 @@ class PageInChrome(test_web.WebTest):
                "import('/static/js/state.js').then((m) => { m.render(); window.__cmp = was === flat(l.innerHTML); }); return 1; })()")
 
     def test_the_list_merged_into_place_equals_the_list_built_from_scratch(self):
-        # the list is merged into the previous one (reconcile.js): rows stay the same nodes; the result for any state changes
+        # the list is drawn by parts (parts.js): rows stay the same nodes; the result for any state changes
         # is the same as for a list rebuilt from scratch: order, new and departed rows, a caption changed in place
         for n in ("a", "b", "c"):
             self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True)
@@ -4086,7 +4086,9 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.exited", "atlas-roads", why="sleep")                         # one fell asleep
         self.ev("session.close_requested", "maps", retire=True)
         self.ev("session.exited", "maps", why="sleep")                                # and the specialist is in "Asleep or failed"
-        self.assertTrue(step({"sleep": 1500}))
+        # the list is drawn after the chat, in a task of its own: compared only once it shows who fell asleep
+        self.assertTrue(step({"until": "!!document.querySelector('#list li[data-f=\"atlas-roads\"] .srow.rest') && "
+                                       "!!document.querySelector('#list details.resting')", "ms": 8000}))
         self.assertTrue(step(click("#active-bar button[data-on=\"true\"]")))             # "Now"
         self.assertTrue(step(click("#active-bar button[data-on=\"false\"]")))            # "All"
         self.assertTrue(step({"eval": "(() => { const f = document.getElementById('filter'); f.value = 'atlas';"
@@ -4160,12 +4162,12 @@ class PageInChrome(test_web.WebTest):
         # PR #268 review: a row that moved down was carried by inserting before it all the rows it overtook; their nodes were
         # removed for a moment, and the pressed row lost its click. Now only the row itself moves; the order of any
         # permutation is as given
-        merge = ("(async () => { const { mergeInto } = await import('/static/js/reconcile.js');"
+        merge = ("(async () => { const { drawParts, part } = await import('/static/js/parts.js'), draw = (ul, names) => drawParts(ul, names.map((n) => part(n, n, li)));"
                  "const li = (n) => { const x = document.createElement('li'); x.dataset.s = n; x.textContent = n; return x; };"
                  "const run = (from, to) => { const ul = document.createElement('ul'); document.body.append(ul);"
-                 "  ul.append(...from.map(li)); const was = new Map([...ul.children].map((x) => [x.dataset.s, x])); let out = [];"
+                 "  draw(ul, from); const was = new Map([...ul.children].map((x) => [x.dataset.s, x])); let out = [];"
                  "  const o = new MutationObserver((ms) => { for (const m of ms) for (const r of m.removedNodes) out.push(r.dataset.s); });"
-                 "  o.observe(ul, {childList: true}); mergeInto(ul, to.map(li)); o.takeRecords().forEach((m) => [...m.removedNodes].forEach((r) => out.push(r.dataset.s)));"
+                 "  o.observe(ul, {childList: true}); draw(ul, to); o.takeRecords().forEach((m) => [...m.removedNodes].forEach((r) => out.push(r.dataset.s)));"
                  "  o.disconnect(); const got = [...ul.children].map((x) => x.dataset.s);"
                  "  const same = [...ul.children].every((x) => !was.has(x.dataset.s) || was.get(x.dataset.s) === x); ul.remove();"
                  "  return {got: got.join(''), moved: [...new Set(out)].sort().join(''), same}; };"
@@ -5315,9 +5317,38 @@ class PageInChrome(test_web.WebTest):
         spy = ("(async () => { const st = await import('/static/js/state.js'); window.__calls = { full: 0, pane: 0 };"
                " st.onRender(() => { window.__calls.full++; }, () => { window.__calls.pane++; }); return 1; })()")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.menu-btn')"},
-                        {"eval": spy}, {"eval": "(() => { const f = window.__calls.full; document.querySelector('.menu-btn').click();"
-                                                " return JSON.stringify({ full: window.__calls.full - f, pane: window.__calls.pane }); })()"})
+                        {"eval": spy}, {"until": "!!window.__calls"},   # the spy is in place: the step does not await its import
+                        {"eval": "(() => { const f = window.__calls.full; document.querySelector('.menu-btn').click();"
+                                 " return JSON.stringify({ full: window.__calls.full - f, pane: window.__calls.pane }); })()"})
         self.assertEqual(json.loads(got[-1]["eval"]), {"full": 0, "pane": 1})   # in the one task of the click: no snapshot between
+
+    def test_a_press_on_the_list_lands_while_the_chat_dissolves(self):
+        # a change of view dissolves the window for 140 ms, longer on a loaded machine. The root was captured with it and
+        # the transition's layer took the presses: a click on a row was lost, a right click opened the browser's own menu.
+        # The dissolve is stretched here, so that the presses come in the middle of it
+        for name in ("a", "b", "c"):
+            self.ev("session.requested", name, session_id="s-" + name, cwd="/w", channel="cli", owner=True)
+            self.ev("session.started", name, session_id="s-" + name)
+        row = '#list li[data-s="c"] .srow'
+        loaded = {"until": f"!!document.querySelector('{row}') && !document.documentElement.classList.contains('vt-pane')", "ms": 8000}
+        dissolving = "document.getAnimations().some((a) => a.effect.pseudoElement && a.playState === 'running')"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, loaded,
+                        {"eval": "document.documentElement.style.setProperty('--dur-pane', '60s'), location.hash = '#/s/b', 1"},
+                        {"until": dissolving, "ms": 4000},
+                        {"rclick": row}, {"until": "!!document.querySelector('.gpop')", "ms": 3000},
+                        {"eval": dissolving}, {"key": "Escape"}, {"until": "!document.querySelector('.gpop')", "ms": 3000},
+                        {"mclick": row}, {"until": "location.hash === '#/s/c'", "ms": 3000})
+        self.assertEqual([x["until"] for x in got if "until" in x], [True] * 5, got)
+        self.assertTrue([x["eval"] for x in got if "eval" in x][-1], got)   # the menu came while it still dissolved
+        # a phone going back to its list: main.js drops html.vt-pane halfway, and there may be nothing to dissolve, so
+        # the row is looked for under its point at the moment the transition's layer is up
+        probe = ("const start = Document.prototype.startViewTransition; Document.prototype.startViewTransition = function (fn) { "
+                 "const t = start.call(this, fn); t.ready.then(() => { const n = document.querySelector('%s'), r = n.getBoundingClientRect(); "
+                 "window.__under = String(n.contains(document.elementFromPoint(r.x + 30, r.y + r.height / 2))); }); return t; };" % row)
+        got = self.page({"size": [390, 800]}, {"go": "about:blank"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": probe}, loaded,
+                        {"eval": "location.hash = '#/sessions', 1"}, {"until": "window.__under", "ms": 4000})
+        self.assertEqual(got[-1]["until"], "true", got)
 
     def test_cleanup_after_executors_does_not_list_directions(self):
         # the hub's "Clean up after the executors" listed directions (role executor, raised_by hub and a backlog), and the
@@ -6651,16 +6682,10 @@ class PageInChrome(test_web.WebTest):
         said = self.page({"go": url}, {"until": "document.body.innerText.includes('the card is theirs again')", "ms": 8000})
         self.assertTrue(said[1]["until"])   # the withdrawn message says why, in words (REASONS in dom.js)
 
-    def test_without_voice_the_modules_tab_tells_about_handy(self):
-        # owner request: for the voice module, tell users who do not have voice activated how to get it
-        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"until": "!!document.querySelector('.setnav-item')", "ms": 8000}, {"click": "Modules"},
-                        {"wait": "Hub voice is not set up"}, {"wait": "press a hotkey"}, {"href": "Handy"})
-        self.assertEqual(got[-1]["url"], "https://github.com/danyiimp/handy-codex")
-
-    def test_the_voice_section_turns_the_built_in_model_on_and_off(self):
-        # spec d2109189: «Turn on voice» starts the setup step `voice` (here a fake run that only writes its status), the
-        # section shows the download, then «On» once the model is installed; «Turn off» removes it
+    def test_the_voice_row_turns_the_dictation_on_keeps_its_files_when_off_and_removes_them_by_a_press(self):
+        # the row's design of 2026-12-29: one switch. Turning it on starts the setup step `voice` (here a fake run that only
+        # writes its status), the line under the name counts the download in its place; turned off, the files stay (a press
+        # by mistake does not cost the download) and «Remove» inside frees them
         from unittest import mock
         from modules.setup import job as setup_job
         from modules.voice import install
@@ -6692,37 +6717,56 @@ class PageInChrome(test_web.WebTest):
                   mock.patch.object(self.web._setup, "run", run)):
             p.start()
             self.addCleanup(p.stop)
-        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the three states as pictures (the spec's check)
-        seen = {"eval": "(() => { const c = document.querySelector('.voice-local')?.closest('.module-card'); "   # a module is a row: open it
-                        "if (c) { c.open = true; c.scrollIntoView({block: 'center'}); } return 1; })()"}
-        sec = "((document.querySelector('.voice-local') || {}).innerText || '')"
-        press = ("(() => { const b = [...document.querySelectorAll('.voice-local button')].find((x) => "
-                 "x.textContent.startsWith(%s)); if (!b) return 0; b.click(); return 1; })()")
-        got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"until": f"{sec}.includes('Turn on voice')", "ms": 8000}, {"eval": sec},
-                        *([seen, {"shot": os.path.join(shots, "voice-off.png")}] if shots else []),
-                        {"eval": press % "'Turn on voice'"},
-                        {"until": f"{sec}.includes('Downloading the model: 100 of 298 MB')", "ms": 8000},
-                        *([seen, {"shot": os.path.join(shots, "voice-downloading.png")}] if shots else []))
-        self.assertIn(f"Turn on voice: GigaAM v3, {total} MB", got[3]["eval"])   # the model, the detector and the engine
-        self.assertIn("Parakeet Ultra", got[3]["eval"])   # the other row of the hub's language
-        self.assertTrue(got[-1 if not shots else -3]["until"])
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the states as pictures (the design's check)
+        seen = {"eval": "(() => { const c = document.querySelector('.mod-voice'); if (c) { c.open = true; c.scrollIntoView({block: 'center'}); } return 1; })()"}
+        sec = "((document.querySelector('.mod-voice') || {}).innerText || '').replace(/\\u00a0/g, ' ')"
+        now = "((document.querySelector('.mod-voice .voice-now') || {}).innerText || '').replace(/\\u00a0/g, ' ')"
+        sw = "document.querySelector('.mod-voice [data-k=sw]')"
+        theme = os.environ.get("HUB_TEST_THEME")   # with the pictures: the theme they are taken in (clean | classic)
+        look = {"hub.theme": json.dumps({"id": f"core:{theme}"})} if theme else {}
+        looks = lambda name: [{"shot": os.path.join(shots, f"voice-{name}-{theme or 'theme'}-{tone}-{width}.png"), "theme": tone, "width": width, "height": 900}  # noqa: E731
+                              for tone in ("light", "dark") for width in (1300, 390)]
+        got = self.page({"local": {"hub.settingsTab": "modules", **look}}, {"go": f"http://127.0.0.1:{self.port}/#/settings/modules"},   # (the section by its address: a phone's width shows it, not the menu)
+                        {"until": f"{now}.includes('Turning it on')", "ms": 8000}, {"eval": f"[{now}, {sw}.checked]"},
+                        *([seen, *looks("never")] if shots else []),
+                        {"eval": f"({sw}.click(), 1)"},
+                        {"until": f"{now}.includes('Downloading 100 of 298 MB')", "ms": 8000},
+                        # the download counts in its place: the same nodes, the switch on and not available, «Cancel» next to the words
+                        {"eval": f"[{now}.includes('Cancel'), {sw}.checked, {sw}.getAttribute('aria-disabled'), !!document.querySelector('.mod-voice .voice-bar > i')]"},
+                        *([seen, *looks("downloading")] if shots else []))
+        said = [g["eval"] for g in got if isinstance(g.get("eval"), list)]
+        self.assertEqual(said[0], [f"Turning it on makes the hub download {total} MB", False])   # the model, the detector and the engine
+        self.assertEqual(said[1], [True, True, "true", True])
         self.assertEqual(started.count("voice"), 1)   # (the page may start its own claude step on a stand without one)
-        lay_out(self.state)   # the step finished: the files are in place
+        lay_out(self.state, model="parakeet-ultra", file="p.gguf", name="Parakeet Ultra")   # the step finished: the files are in place
         from core import catalog
         catalog.write_private(setup_job.status_path(self.state, "voice"), {"step": "voice", "state": "done"})
-        got = self.page({"until": f"{sec}.includes('On: GigaAM v3')", "ms": 8000},
-                        *([seen, {"shot": os.path.join(shots, "voice-on.png")}] if shots else []),
-                        {"eval": press % "'Turn off'"},
-                        {"until": f"{sec}.includes('Turn on voice')", "ms": 8000}, {"errors": 1500})
+        off = install.off_marked
+        got = self.page({"until": f"{sw}.checked && !{sw}.hasAttribute('aria-disabled') && !document.querySelector('.mod-voice .voice-now')", "ms": 8000},   # on, the model by default: nothing to say
+                        seen, {"eval": f"[{sec}.includes('Dictation instead of typing, sound stays on the hub'), {sec}.includes('Selected'), {sec}.includes('25 languages, also listens to voice commands')]"},
+                        *(looks("open") if shots else []),
+                        {"eval": f"({sw}.click(), 1)"}, {"until": f"{sec}.includes('Model on disk')", "ms": 8000},
+                        {"eval": f"[{sw}.checked, !!document.querySelector('.mod-voice [data-k=del]')]"},
+                        *([seen, *looks("off")] if shots else []))
+        said = [g["eval"] for g in got if isinstance(g.get("eval"), list)]
         self.assertTrue(got[0]["until"])
+        self.assertEqual(said, [[True, True, True], [False, True]])
+        self.assertTrue(os.path.exists(os.path.join(self.state, "runtime", "voice.json")) and off(self.state))   # off, and nothing was removed
+        # switched back on: no download, no step; off again, and «Remove» frees the files
+        got = self.page({"eval": f"({sw}.click(), 1)"}, {"until": f"{sw}.checked && !{sec}.includes('Model on disk')", "ms": 8000},
+                        {"eval": f"({sw}.click(), 1)"}, {"until": "!!document.querySelector('.mod-voice [data-k=del]')", "ms": 8000},
+                        {"eval": "(document.querySelector('.mod-voice [data-k=del]').click(), 1)"},
+                        {"until": f"{now}.includes('Turning it on')", "ms": 8000}, {"errors": 1500})
+        self.assertTrue(got[1]["until"])
+        self.assertEqual(started.count("voice"), 1)
         self.assertTrue(got[-2]["until"])
         self.assertFalse(os.path.exists(os.path.join(self.state, "runtime", "voice.json")))
         self.assertEqual(got[-1]["errors"], [])
 
-    def test_the_voice_section_switches_the_model_with_one_press(self):
-        # spec d2126783: with voice on, a press on another row starts the setup step with that model; the row shows the
-        # download and the section says the model in use keeps working; «Cancel» asks to stop the switch, not voice
+    def test_the_voice_row_installs_another_model_by_one_press_inside(self):
+        # spec d2126783, the row's design of 2026-12-29: the other models are folded inside, a row each. With voice on, «Install»
+        # starts the setup step with that model; the line under the name counts its download by its name; «Cancel» stops the
+        # switch, not the voice
         from unittest import mock
         from modules.setup import job as setup_job
         from tests.test_voice_local import lay_out
@@ -6751,23 +6795,26 @@ class PageInChrome(test_web.WebTest):
             p.start()
             self.addCleanup(p.stop)
         shots = os.environ.get("HUB_TEST_SHOTS")
-        sec = "((document.querySelector('.voice-local') || {}).innerText || '')"
-        row = ("(() => { const b = [...document.querySelectorAll('.voice-local button.voice-model')].find((x) => "
-               "x.textContent.includes('Whisper Small')); if (!b) return 0; b.scrollIntoView({block: 'center'}); b.click(); return 1; })()")
-        press = ("(() => { const b = [...document.querySelectorAll('.voice-local > button')].find((x) => "
-                 "x.textContent.startsWith(%s)); if (!b) return 0; b.click(); return 1; })()")
+        sec = "((document.querySelector('.mod-voice') || {}).innerText || '').replace(/\\u00a0/g, ' ')"
+        now = "((document.querySelector('.mod-voice .voice-now') || {}).innerText || '').replace(/\\u00a0/g, ' ')"
         got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"until": "!!document.querySelector('.voice-local')", "ms": 8000},
-                        {"eval": "(() => { for (let d = document.querySelector('.voice-local')?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return 1; })()"},   # voice on: its setup and its row are folded
-                        {"until": f"{sec}.includes('in use')", "ms": 8000}, {"eval": row},
-                        {"until": f"{sec}.includes('Downloading the model: 112 of 270 MB')", "ms": 8000}, {"eval": sec},
+                        {"until": "!!document.querySelector('.mod-voice .voice-list')", "ms": 8000},
+                        {"eval": "(() => { const c = document.querySelector('.mod-voice'); c.open = true; c.scrollIntoView({block: 'center'}); return 1; })()"},   # the models are folded inside
+                        {"until": f"{sec}.includes('Selected')", "ms": 8000},
+                        # the model in use says «Selected», the others have their one press; nothing of the list before it is left
+                        {"eval": "[document.querySelector('.mod-voice [data-k=\"m:parakeet-ultra\"]').tagName, document.querySelector('#voice-b-whisper-small').textContent, "
+                                 "document.querySelector('#voice-b-whisper-small').getAttribute('aria-labelledby'), !!document.querySelector('.voice-model, .voice-local')]"},
+                        {"eval": "(document.querySelector('#voice-b-whisper-small').click(), 1)"},
+                        {"until": f"{now}.includes('Downloading Whisper Small, 112 of 270 MB')", "ms": 8000},
+                        {"eval": "[document.querySelector('.mod-voice [data-k=sw]').checked, document.querySelector('.mod-voice [data-k=\"m:whisper-small\"]').getAttribute('aria-disabled')]"},
                         *([{"shot": os.path.join(shots, "voice-switch.png")}] if shots else []),
-                        {"eval": press % "'Cancel'"}, {"until": f"{sec}.includes('Turn off')", "ms": 8000},
+                        {"eval": "(document.querySelector('.mod-voice .voice-now [data-k=now]').click(), 1)"},
+                        {"until": "!document.querySelector('.mod-voice .voice-now') && !document.querySelector('.mod-voice [aria-disabled]')", "ms": 8000},
                         {"errors": 1500})
         self.assertTrue(got[4]["until"])
-        self.assertEqual(got[5]["eval"], 1)
+        self.assertEqual(got[5]["eval"], ["SPAN", "Install", "voice-b-whisper-small voice-m-whisper-small", False])
         self.assertEqual([x for x in started if x[0] == "voice"], [("voice", "whisper-small")])   # (a stand may start claude)
-        self.assertIn("voice works on Parakeet Ultra", got[7]["eval"])
+        self.assertEqual(got[8]["eval"], [True, "true"])   # the voice stays on while the other model comes; its buttons wait
         self.assertTrue(got[-2]["until"])
         self.assertEqual(cancels, ["voice"])
         self.assertTrue(os.path.exists(os.path.join(self.state, "runtime", "voice.json")))   # the model in use stays
@@ -6807,36 +6854,36 @@ class PageInChrome(test_web.WebTest):
             p.start()
             self.addCleanup(p.stop)
         shots = os.environ.get("HUB_TEST_SHOTS")
-        sec = "((document.querySelector('.voice-local') || {}).innerText || '')"
-        row = ("(() => { const b = [...document.querySelectorAll('.voice-local button.voice-model')].find((x) => "
-               "x.textContent.includes('ChatGPT')); if (!b) return 0; b.scrollIntoView({block: 'center'}); b.click(); return 1; })()")
+        sec = "((document.querySelector('.mod-voice') || {}).innerText || '')"
+        unfold = {"eval": "(() => { const c = document.querySelector('.mod-voice'); c.open = true; c.scrollIntoView({block: 'center'}); return 1; })()"}
         got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"until": "!!document.querySelector('.voice-local')", "ms": 8000},
-                        {"eval": "(() => { for (let d = document.querySelector('.voice-local')?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return 1; })()"},
-                        {"until": f"{sec}.includes('press to sign in')", "ms": 8000}, {"eval": sec},
+                        {"until": "!!document.querySelector('#voice-b-chatgpt')", "ms": 8000}, unfold,
+                        {"until": f"{sec}.includes('Sign in')", "ms": 8000}, {"eval": sec},
                         *([{"shot": os.path.join(shots, "voice-cloud-row.png")}] if shots else []),
-                        {"eval": row}, {"until": f"{sec}.includes('AB12-CD34')", "ms": 8000},
+                        {"eval": "(document.querySelector('#voice-b-chatgpt').click(), 1)"}, {"until": f"{sec}.includes('AB12-CD34')", "ms": 8000},
+                        {"eval": "[document.querySelector('#voice-b-chatgpt').textContent]"},
                         *([{"shot": os.path.join(shots, "voice-cloud-code.png")}] if shots else []))
         self.assertTrue(got[4]["until"])
-        self.assertIn("kept there as a file", got[5]["eval"])   # the row says where the sound goes, before any press
-        self.assertIn("GigaAM v3 recognizes", got[5]["eval"])
-        self.assertTrue(got[-1 if not shots else -2]["until"])
+        self.assertIn("Sound goes to OpenAI and may be kept there for 30 days", got[5]["eval"])   # the row says where the sound goes, before any press
+        self.assertEqual(got[-1 if not shots else -2]["eval"], ["Cancel"])   # the press that forgets the sign-in stands where «Sign in» stood
         self.assertEqual(len(logins), 1)
-        # the tab is drawn anew while the person is entering the code (a new modules list, a language change): the section
-        # is a new node, and the old one's wait for the sign-in is gone with it — the new one has to take it over
-        mark = "document.querySelector('.voice-local')"
-        got = self.page({"eval": f"window.__old = {mark}; window.dispatchEvent(new Event('hub-modules')); 1"},
-                        {"until": f"!!{mark} && {mark} !== window.__old", "ms": 8000},
-                        {"eval": "(() => { for (let d = document.querySelector('.voice-local')?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return 1; })()"},
-                        {"until": f"{sec}.includes('AB12-CD34')", "ms": 8000})
-        self.assertTrue(got[1]["until"])
+        # the tab is drawn while the person is entering the code (a new modules list): the row is the same node. Another tab
+        # and back: the row still says the code and goes on waiting for the sign-in
+        mark = "document.querySelector('.mod-voice')"
+        got = self.page({"eval": f"window.__old = {mark}; window.dispatchEvent(new Event('hub-modules')); 1"}, {"sleep": 500},
+                        {"eval": f"[{mark} === window.__old, {mark}.open, {sec}.includes('AB12-CD34')]"},
+                        {"hash": "#/settings/general"}, {"until": f"!{mark}", "ms": 8000},
+                        {"hash": "#/settings/modules"}, {"until": f"!!{mark} && {mark}.open && {sec}.includes('AB12-CD34')", "ms": 8000})
+        self.assertEqual(got[2]["eval"], [True, True, True])
+        self.assertTrue(got[4]["until"], "the tab did not change")
         self.assertTrue(got[-1]["until"])
         sign(codexcli.home_of(self.state))   # the person entered the code: the hub's folder is signed in
-        got = self.page({"until": f"{sec}.includes('recognized in the OpenAI cloud')", "ms": 12000}, {"eval": sec},
+        got = self.page({"until": f"{sec}.includes('sound goes to OpenAI')", "ms": 12000}, {"eval": f"[{sec}]"},
+                        {"eval": "[document.querySelector('.mod-voice [data-k=\"m:chatgpt\"]').textContent, !!document.querySelector('.mod-voice .cx-code')]"},
                         *([{"shot": os.path.join(shots, "voice-cloud-on.png")}] if shots else []), {"errors": 1500})
-        self.assertTrue(got[0]["until"])
+        self.assertTrue(got[0]["until"], (got[1]["eval"], started))
         self.assertEqual([x for x in started if x[0] == "voice"], [("voice", "chatgpt")])
-        self.assertIn("if it refuses, GigaAM v3 recognizes", got[1]["eval"])
+        self.assertEqual(got[2]["eval"], ["Selected", False])
         self.assertEqual(got[-1]["errors"], [])
 
     def test_a_busy_modules_answer_keeps_the_list(self):
@@ -6853,13 +6900,13 @@ class PageInChrome(test_web.WebTest):
                 raise ReaderBusy()   # the journal lock was not obtained: 503
             return real(reader)
         busy.append(False)
-        text = "document.querySelector('main').innerText.includes('Hub voice is not set up')"
+        text = "document.querySelector('main').innerText.includes('Dictation instead of typing')"   # (a row of the list: the voice's)
         with mock.patch.object(self.web, "mod_state", mod_state):
             self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                      {"wait": "Hub voice is not set up"})
+                      {"wait": "Dictation instead of typing"})
             busy[0] = True
-            got = self.page({"eval": "window.dispatchEvent(new Event('hub-modules')); 1"}, {"sleep": 1500},
-                            {"eval": text})
+            got = self.page({"sleep": 5200},   # the tab asks no oftener than once in 5 s
+                            {"eval": "window.dispatchEvent(new Event('hub-modules')); 1"}, {"sleep": 1500}, {"eval": text})
         self.assertTrue(any(busy[1:]), "the tab did not ask /api/modules again")
         self.assertTrue(got[-1]["eval"])
 
@@ -11380,7 +11427,8 @@ class PageInChrome(test_web.WebTest):
                 f"- **see {root}/proj/refs/sheet-5.png and more**\n"  # portable: the test is skipped on Windows (POSIX paths)
                 f"- *{root}/proj/refs/sheet-6.png* in italics\n"
                 f"- **{root}/proj/refs/sheet-7.png {root}/proj/refs/sheet-8.png:** two in one\n"  # portable: the test is skipped on Windows (POSIX paths)
-                f"- **see _{root}/proj/refs/sheet-9.png_ and more** nested\n"  # portable: the test is skipped on Windows (POSIX paths)
+                # "*", not "_": the temporary folder's name is random and may hold a "_" that markdown pairs with ours
+                f"- **see *{root}/proj/refs/sheet-9.png* and more** nested\n"  # portable: the test is skipped on Windows (POSIX paths)
                 f"- ~~{root}/proj/refs/sheet-10.png~~ replaced")
         self.ev("session.said", "a", text=said)
         strongs = "[...document.querySelectorAll('.feed .md :is(strong, em, del)')].map((s) => s.textContent)"
@@ -13955,11 +14003,11 @@ class PageInChrome(test_web.WebTest):
                 self.assertEqual(again, before, got)                          # folded again: where it was at the start
 
     def probe_place(self, rows, change):
-        """The list's place (reconcile.js placeOf/putBack) on a list of our own in the page: `rows` builds ul (40 rows of 40 px, the
+        """The list's place (listplace.js placeOf/putBack) on a list of our own in the page: `rows` builds ul (40 rows of 40 px, the
         list scrolled to 810), `change` is what the redraw does; rows 22 and 23 are watched. Returns [where they stood, where
         they stand, the scroll]."""
         script = ("(async () => { window.__probe = await (async () => {"
-                  "const { placeOf, putBack } = await import('/static/js/reconcile.js');"
+                  "const { placeOf, putBack } = await import('/static/js/listplace.js');"
                   "const l = document.createElement('div'); l.id = 'probe';"
                   "l.style.cssText = 'position:fixed;top:0;left:0;width:200px;height:300px;overflow:auto;overflow-anchor:none;z-index:99';"
                   "const ul = document.createElement('ul'); ul.style.cssText = 'list-style:none;margin:0;padding:0'; l.append(ul);"
@@ -16585,9 +16633,12 @@ class PageInChrome(test_web.WebTest):
         under = ("JSON.stringify([...document.querySelectorAll('#list details.resting li[data-m=\"alpha\"] + li.forks .srow .nm')]"
                  ".map(x => x.textContent.trim().split(/\\s+/).pop()).sort())")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, self.STEADY,
+                        # a still list may be a list not drawn yet: the group itself is waited for
+                        {"until": "!!document.querySelector('#list details.resting')"},
                         {"eval": "(document.querySelector('#list details.resting').open = true, 1)"},
-                        {"until": "!!document.querySelector('#list details.resting li[data-m=\"alpha\"] .fork-toggle')"},
-                        {"eval": "(document.querySelector('#list details.resting .fork-toggle').click(), 1)"},
+                        # both sleepers: the list may come in parts, and a press on "all that are folded" missed delta, not there yet
+                        {"until": "['alpha', 'delta'].every((n) => document.querySelector(`#list details.resting li[data-m=\"${n}\"] .fork-toggle`))"},
+                        {"eval": "(document.querySelector('#list details.resting li[data-m=\"alpha\"] .fork-toggle').click(), 1)"},
                         {"until": "!!document.querySelector('#list details.resting li.forks')"}, {"eval": under},
                         {"eval": "[...document.querySelectorAll('.fork-toggle[aria-expanded=\"false\"]')].forEach(t => t.click()); 1"},
                         {"until": "document.querySelectorAll('#list details.resting li.forks').length === 2"}, {"eval": where},
@@ -17743,10 +17794,12 @@ class PageInChrome(test_web.WebTest):
         self.assertNotIn("Failed", text)
         self.assertFalse(locked, "a refused request must free the button")
         self.assertEqual(got[8]["eval"], ["a", "b", "c"])
-        self.ev("session.requested", "d", session_id="s-d", cwd="/w", channel="cli", owner=True)   # a snapshot: the band is redrawn
-        again = self.page({"until": f"{self.OLD_BAND} !== window.__band", "ms": 5000}, {"sleep": 500},
-                          {"eval": f"{self.OLD_BAND}.innerText"})
-        self.assertTrue(again[0]["until"], "the band was not redrawn: nothing to prove")
+        self.page({"eval": self.SNAPS})
+        self.ev("session.requested", "d", session_id="s-d", cwd="/w", channel="cli", owner=True)   # a snapshot
+        again = self.page({"until": self.snap_with("d"), "ms": 8000}, {"sleep": 1500},
+                          {"eval": f"{self.OLD_BAND} === window.__band"}, {"eval": f"{self.OLD_BAND}.innerText"})
+        self.assertTrue(again[0]["until"], "no snapshot: nothing to prove")
+        self.assertTrue(again[2]["eval"], "the band is another node")
         self.assertIn("2 will restart, 1 refused: no way", again[-1]["eval"])
 
     def test_the_old_claude_button_with_nothing_left_to_restart_sends_nothing_and_promises_nothing(self):
@@ -22690,8 +22743,8 @@ class PageInChrome(test_web.WebTest):
         self.assertFalse(got[4]["eval"])                                  # and no "third party" warning
         self.assertEqual(got[-1]["errors"], [])
 
-    def test_plugin_icons_keep_their_node_when_a_snapshot_redraws_the_plugins_tab(self):
-        # the tab is rebuilt on every core snapshot; a new <img> each time made Safari show the icons blank for a frame
+    def test_plugin_icons_keep_their_node_when_a_snapshot_comes(self):
+        # a new <img> with every core snapshot made Safari show the icons blank for a frame
         from modules.market import market
         self.shop()
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")
@@ -22704,18 +22757,21 @@ class PageInChrome(test_web.WebTest):
                                      "document.querySelectorAll('.plugin-icon img').length"})
             self.assertTrue(got[2]["until"], got[2])
             icons = got[3]["eval"]
-            self.ev("turn.started", "a", marker=None, prompt_head="x")
-            got = self.page({"until": f"!!{row} && {row} !== window.__row", "ms": 8000},
-                            {"eval": f"{row}.querySelector('.plugin-icon img') === window.__img"},
+            self.page({"eval": self.SNAPS})
+            self.ev("session.requested", "maps", session_id="s-m", cwd="/w")
+            got = self.page({"until": self.snap_with("maps"), "ms": 8000}, {"sleep": 1500},
+                            {"eval": f"[{row} === window.__row, {row}.querySelector('.plugin-icon img') === window.__img]"},
+                            {"eval": "window.dispatchEvent(new Event('hub-plugins')), 1"}, {"sleep": 300},   # and the tab asking for a redraw itself
+                            {"eval": f"[{row} === window.__row, {row}.querySelector('.plugin-icon img') === window.__img]"},
                             {"eval": "document.querySelectorAll('.plugin-icon img').length"})
-        self.assertTrue(got[0]["until"], got[0])                         # the row was rebuilt by the snapshot
-        self.assertTrue(got[1]["eval"])
-        self.assertEqual(got[2]["eval"], icons)                          # no icon lost or doubled
+        self.assertTrue(got[0]["until"], got[0])
+        self.assertEqual((got[2]["eval"], got[5]["eval"]), ([True, True], [True, True]))
+        self.assertEqual(got[-1]["eval"], icons)                         # no icon lost or doubled
 
     def test_a_slow_install_preview_still_shows_the_rights_after_the_tab_redrew(self):
         # "Install" asks the core for the rights first; a slow answer (a slow clone of the catalog) arrives after the
-        # tab was redrawn by a catalog or updates load: the question lives in the shared state and is drawn from it,
-        # not appended to the row the click started from
+        # tab was redrawn by a catalog or updates load: the row pressed is the same node, a second press of it is ignored,
+        # the question is asked once
         from modules.market import market
         cfg = self.shop()
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")
@@ -22728,10 +22784,10 @@ class PageInChrome(test_web.WebTest):
                             {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": slow},
                             {"until": f"!!{row}", "ms": 8000},
                             {"eval": f"window.__row = {row}; {row}.querySelector('.plugin-actions button').click() || 1"},
-                            {"eval": "window.dispatchEvent(new Event('hub-plugins')); window.__gone = !window.__row.isConnected; "
-                                     f"{row}.querySelector('.plugin-actions button').click(); window.__release(); window.__n"},   # a second press of the new button is ignored
+                            {"eval": "window.dispatchEvent(new Event('hub-plugins')); window.__stays = window.__row.isConnected; "
+                                     f"{row}.querySelector('.plugin-actions button').click(); window.__release(); window.__n"},   # a second press is ignored
                             {"until": "!!document.querySelector('.plugin-review')", "ms": 6000},
-                            {"eval": "[window.__gone, document.querySelectorAll('.plugin-review').length, "
+                            {"eval": "[window.__stays, document.querySelectorAll('.plugin-review').length, "
                                      "[...document.querySelectorAll('.plugin-review button')].map((b) => b.textContent).join()]"})
         self.assertTrue(got[5]["until"], got[5])
         self.assertEqual(got[4]["eval"], 1)
@@ -22757,7 +22813,7 @@ class PageInChrome(test_web.WebTest):
                             {"eval": f"{row}.querySelector('.plugin-actions button').click() || 1"},
                             {"until": "!!document.querySelector('.plugin-review button')", "ms": 6000},
                             {"eval": "window.__btn = document.querySelector('.plugin-review button'); window.__btn.click() || 1"},
-                            {"eval": "window.dispatchEvent(new Event('hub-plugins')); const gone = !window.__btn.isConnected; window.__release(); gone"},
+                            {"eval": "window.dispatchEvent(new Event('hub-plugins')); const stays = window.__btn.isConnected; window.__release(); stays"},
                             {"until": "[...document.querySelectorAll('.plugin-note')].some((n) => n.textContent.includes('boom-slow'))", "ms": 6000})
         self.assertTrue(got[4]["until"], got[4])
         self.assertTrue(got[6]["eval"], got[6])
@@ -24947,7 +25003,8 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelector('.app-restored')?.textContent || ''"},
                         {"eval": "JSON.stringify([...document.querySelectorAll('.app-files code')].map((c) => c.textContent))"},
                         {"eval": "(document.querySelector('[data-act=app-restore]').click(), 1)"},
-                        {"until": "((document.querySelector('.app-code .upd-actions .hint') || {}).textContent || '').length > 0"},
+                        # first it says what is under way, then the answer
+                        {"until": "((document.querySelector('.app-code .upd-actions .hint') || {}).textContent || '').includes('only an app hub')", "ms": 8000},
                         {"eval": "document.querySelector('.app-code .upd-actions .hint').textContent"})
         self.assertTrue(got[2]["until"], got)
         self.assertIn("edited (2 files)", got[3]["eval"])
@@ -25364,6 +25421,9 @@ class PageInChrome(test_web.WebTest):
             except OSError:
                 time.sleep(0.1)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # a real restart ends the old process and its connections; here the old server's threads go on answering a
+        # connection the page keeps open, so from now on they are the new server too (else: 404 for some 15 s more)
+        old["on"] = False
         got = self.page({"wait": "line to check", "ms": 15000}, {"eval": keys},
                         {"eval": "document.querySelector('#banner').textContent"})
         self.assertFalse(got[1]["eval"])
@@ -26352,6 +26412,36 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"},
                         drawn, {"eval": band})
         self.assertTrue(got[3]["eval"].startswith(en("web.accounts.pool_exhausted").strip()), got)
+
+    @cut.needs("profile")
+    def test_an_account_says_what_it_was_refused_by(self):
+        """The line of the latest reading said "refused by limit" of every refusal: a plan that has ended and a refused sign-in
+        (core/trouble.py) have their own words."""
+        from modules.accounts import accounts
+        accounts.save({"accounts": [{"name": n, "token": f"sk-ant-oat01-{n}"} for n in ("alpha", "beta", "gamma")], "switch_at": 0.95})
+        self.addCleanup(os.remove, accounts.path())
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        for name, words in (("alpha", "Claude Code can't use your Claude subscription"), ("beta", "Failed to authenticate: OAuth token revoked")):
+            self.ev("account.switched", None, to=name, restart=True, channel="core")
+            self.ev("message.received", None, to="a", text="go", channel="cli", owner=True)
+            self.ev("session.started", "a", session_id="s-a")
+            self.ev("turn.started", "a", marker=None)
+            self.ev("turn.result", "a", text=words, is_error=True, turns=1)
+            self.ev("turn.stopped", "a")
+        self.ev("account.switched", None, to="gamma", restart=True, channel="core")
+        self.settle()
+        shots = os.environ.get("HUB_TEST_SHOTS")
+        row = lambda n: f"document.querySelector('details.acr[data-account={n}]')"   # noqa: E731
+        got = self.page({"local": {"hub.settingsTab": "accounts"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"},
+                        {"until": f"!!{row('beta')}"}, {"eval": f"({row('alpha')}.open = true, {row('beta')}.open = true, {row('alpha')}.scrollIntoView())"},
+                        {"eval": f"[{row('alpha')}, {row('beta')}].map((r) => r.querySelector('.acr-meas .sp-h').textContent)"},
+                        *([{"shot": os.path.join(self.state, "refused.png"), "width": 900, "height": 700}] if shots else []))
+        if shots:
+            import shutil
+            shutil.copy(os.path.join(self.state, "refused.png"), shots)
+        words = [i18n.tr("en", f"web.accounts.measured_{k}", when="").split(", ")[1] for k in ("plan", "signin")]
+        self.assertEqual([x.split(", ")[-1] for x in got[4]["eval"]], words, got)
 
     def account_cards_fit(self):
         """The pool of four accounts (a busy one, a current one, emails of a usual length, a week reset on another day): at the
@@ -28032,8 +28122,12 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[2]["until"])
         self.assertEqual(got[-1]["eval"], 1)
 
-    MARK_LINE = "(document.querySelector('.upd-check').dataset.old = '1', 1)"   # gone once the screen is drawn again
-    REDRAWN = "!!document.querySelector('.upd-check') && !document.querySelector('.upd-check').dataset.old"
+    # the page draws only what changed, its nodes stay: that a snapshot has come is told by the session it brings
+    SNAPS = "import('/static/js/state.js').then((m) => { window.__m = m; }), 1"
+
+    @staticmethod
+    def snap_with(name):
+        return f"!!window.__m && window.__m.S.snap.sessions.some((s) => s.name === '{name}')"
 
     def test_updates_check_line_buttons_keep_what_they_said_when_the_next_snapshot_comes(self):
         # the screen is drawn again on every snapshot: "Ask the hub to update Claude Code" was enabled again a moment after
@@ -28052,11 +28146,11 @@ class PageInChrome(test_web.WebTest):
                         {"until": f"!!{ask}", "ms": 8000}, {"eval": f"({ask}.click(), 1)"},
                         {"until": f"{line}.startsWith('Sent to the hub')", "ms": 4000})
         self.assertTrue(got[-1]["until"])
-        self.page({"eval": self.MARK_LINE})
-        self.ev("session.requested", "other", session_id="s-o", cwd="/o")   # any snapshot redraws the screen
+        self.page({"eval": self.SNAPS})
+        self.ev("session.requested", "other", session_id="s-o", cwd="/o")   # any snapshot
         self.settle()
-        got = self.page({"until": self.REDRAWN, "ms": 8000},
-                        {"sleep": 300}, {"eval": f"[{line}, {ask}.disabled]"}, {"eval": f"({ask}.click(), 1)"}, {"sleep": 500})
+        got = self.page({"until": self.snap_with("other"), "ms": 8000},
+                        {"sleep": 1500}, {"eval": f"[{line}, {ask}.disabled]"}, {"eval": f"({ask}.click(), 1)"}, {"sleep": 500})
         self.assertTrue(got[0]["until"])
         self.assertEqual(got[2]["eval"][1], True)
         self.assertTrue(got[2]["eval"][0].startswith("Sent to the hub"), got[2]["eval"])
@@ -28080,22 +28174,22 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"until": f"!!{restart}", "ms": 8000}, {"eval": answers}, {"eval": f"({restart}.click(), 1)"},
                         {"until": f"{line} === 'Failed: y'", "ms": 4000})
         self.assertTrue(got[-1]["until"])
-        self.page({"eval": self.MARK_LINE})
+        self.page({"eval": self.SNAPS})
         self.ev("session.requested", "third", session_id="s-t", cwd="/t")
         self.settle()
-        got = self.page({"until": self.REDRAWN, "ms": 8000},
-                        {"sleep": 300}, {"eval": f"[{line}, {restart}.disabled]"})
+        got = self.page({"until": self.snap_with("third"), "ms": 8000},
+                        {"sleep": 1500}, {"eval": f"[{line}, {restart}.disabled]"})
         self.assertTrue(got[0]["until"])
         self.assertEqual(got[-1]["eval"], ["Failed: y", False])
         # a second press that goes through: the old error does not come back with the next snapshot
         ok = answers.replace("{error: 'y'}", "{ok: true}").replace("status: 500", "status: 200")
         got = self.page({"eval": ok}, {"eval": f"({restart}.click(), 1)"}, {"sleep": 300},
                         {"eval": "[...document.querySelectorAll('.upd-list > h3.day')].map((h) => h.textContent)"},
-                        {"eval": self.MARK_LINE})
+                        {"eval": self.SNAPS})
         self.assertEqual(got[-2]["eval"], [])   # the line says the restart again: the heading that stood for it goes at once
         self.ev("session.requested", "fourth", session_id="s-f", cwd="/f")
         self.settle()
-        got = self.page({"until": self.REDRAWN, "ms": 8000}, {"sleep": 300}, {"eval": f"[{line}, {restart}.disabled]"})
+        got = self.page({"until": self.snap_with("fourth"), "ms": 8000}, {"sleep": 1500}, {"eval": f"[{line}, {restart}.disabled]"})
         self.assertTrue(got[0]["until"])
         self.assertEqual(got[-1]["eval"], ["Restarting once the sessions are free", True])
 
@@ -28118,11 +28212,11 @@ class PageInChrome(test_web.WebTest):
                    " headers: {'Content-Type': 'application/json'}})) : f(u, o); return 1; })()")
         got = self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": f"!!{back}", "ms": 8000}, {"eval": answers}, {"eval": f"({back}.click(), 1)"},
-                        {"until": f"{line} === 'Failed: z'", "ms": 4000}, {"eval": self.MARK_LINE})
+                        {"until": f"{line} === 'Failed: z'", "ms": 4000}, {"eval": self.SNAPS})
         self.assertTrue(got[-2]["until"])
         self.ev("session.requested", "other", session_id="s-o", cwd="/o")
         self.settle()
-        got = self.page({"until": self.REDRAWN, "ms": 8000}, {"sleep": 300}, {"eval": f"[{line}, {back}.disabled]"})
+        got = self.page({"until": self.snap_with("other"), "ms": 8000}, {"sleep": 1500}, {"eval": f"[{line}, {back}.disabled]"})
         self.assertTrue(got[0]["until"])
         self.assertEqual(got[-1]["eval"], ["Failed: z", False])
 
@@ -28456,7 +28550,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[17]["eval"], [])
         self.assertEqual(got[-1]["eval"], ["alpha", "beta", "gamma", "delta"])
         self.assertTrue(all(g["until"] for g in got if "until" in g), got)   # until does not fail on a timeout — check it ourselves
-        # a subgroup header stays the same node when the list is redrawn (reconcile.js): otherwise a click that falls on a
+        # a subgroup header stays the same node when the list is redrawn (parts.js): otherwise a click that falls on a
         # snapshot between press and release is lost, as with session rows
         same = "document.querySelector('#list li[data-sub=\"work\"]') === window.__held"
         got = self.page({"eval": "window.__mode = ''; window.__redraw(); 1"},
@@ -29801,9 +29895,11 @@ class PageInChrome(test_web.WebTest):
         for look in ("clean", "classic"):
             for step, (big, small) in steps.items():
                 scale = init + "; localStorage.setItem('hub.textScale', '%s')" % step
+                # Clean sizes the check of the chip once it has put its own mark on it, in a frame after the draw
+                marked = " && !!document.querySelector('main > .head .bus-chip.ok .icon[data-clean-mask]')" if look == "clean" else ""
                 got = self.page({"go": "about:blank", "look": None}, {"size": [390, 844]},
                                 {"go": f"http://127.0.0.1:{self.port}/#/hub/maps", "init": scale, **({"look": None} if look == "clean" else {})},
-                                {"until": ready, "ms": 10000}, {"eval": size}, {"mclick": "main > .head .bus-more"},
+                                {"until": ready + marked, "ms": 10000}, {"eval": size}, {"mclick": "main > .head .bus-more"},
                                 {"until": "!!document.querySelector('.gpop')", "ms": 3000}, {"eval": sheet})
                 r, s = [x["eval"] for x in got if "eval" in x]
                 with self.subTest(look=look, step=step):
@@ -31003,7 +31099,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[1]["eval"], 3, got)   # the second report was asked once: the rebuilt block did not ask again
         self.assertEqual(got[-1]["eval"], "report 3", got)
 
-    def test_a_task_button_rebuilt_while_held_frees_itself(self):
+    def test_a_task_button_drawn_again_while_held_frees_itself(self):
         # PR #500: "Fix" stays held for a few seconds after a press (a double click sent the task twice); a redraw of the
         # tab in that time built the button anew, disabled, and nothing freed it — on a quiet hub it stayed grey for good
         from unittest import mock
@@ -31026,15 +31122,15 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"local": {"hub.settingsTab": "plugins"}},
                         {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": f"!!{fix}", "ms": 8000},
-                        # the press and a redraw at once (synchronous): the new button is built while the first one holds
+                        # the press and a redraw at once (synchronous), while the button holds
                         {"eval": f"const old = {fix}; old.click(); window.dispatchEvent(new Event('hub-plugins')); "
-                                 f"const b = {fix}; [b !== old, !!b && b.disabled]"},
+                                 f"const b = {fix}; [b === old, !!b && b.disabled]"},
                         {"until": "[...document.querySelectorAll('.plugin-note')].some((n) => n.textContent.length > 0)", "ms": 6000},
                         {"until": f"!!{fix} && !{fix}.disabled", "ms": 14000})
         self.assertTrue(got[2]["until"], got[2])
-        self.assertEqual(got[3]["eval"], [True, True])     # rebuilt, and held right after the press
+        self.assertEqual(got[3]["eval"], [True, True])     # the same button, held right after the press
         self.assertTrue(got[4]["until"], got[4])
-        self.assertTrue(got[5]["until"], got[5])           # the hold is over: the new button takes a press again
+        self.assertTrue(got[5]["until"], got[5])           # the hold is over: the button takes a press again
         self.assertEqual(len([e for e in self.spooled() if e["type"] == "message.received"]), 1)
 
     def test_a_password_in_this_hub_s_row_keeps_this_tab_and_closes_the_others(self):
@@ -31844,14 +31940,18 @@ class PageInChrome(test_web.WebTest):
         rename = "[...document.querySelectorAll('.bus-htools .btn')].find((b) => b.textContent === 'Rename')"
         field = "main .head input.bus-rename"
         sent = "window.__calls.filter((c) => c[0] === '/api/bus/act' && c[1].op === 'rename').map((c) => c[1].alias)"
+        # the name the field gives way to, taken at that moment: the core behind the stub has renamed nothing, so its next
+        # snapshot puts the former name back
+        shown = ("new MutationObserver((_, o) => { const h = document.querySelector('main .head h2'); "
+                 "if (h) { window.__name = h.textContent; o.disconnect(); } }).observe(document.querySelector('main .head'), {childList: true}); ")
         for how in ("mclick", "tap"):
             with self.subTest(how=how):
                 got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/hub/hub-0", "init": self.RENAME_STUB},
                                 {"until": "!!document.querySelector('.bus-htools .btn')", "ms": 10000},
-                                {"eval": "(" + rename + ").click(); document.activeElement === document.querySelector('%s')" % field},
+                                {"eval": "(" + rename + ").click(); " + shown + "document.activeElement === document.querySelector('%s')" % field},
                                 self.type_into(field, "Typed and left"), {how: "main .head .bus-hchips"},
                                 {"until": "!document.querySelector('%s')" % field, "ms": 5000}, {"sleep": 300},
-                                {"eval": sent}, {"eval": "document.querySelector('main .head h2').textContent"},
+                                {"eval": sent}, {"eval": "window.__name"},
                                 # Esc: no call
                                 {"eval": "(" + rename + ").click(); true"}, self.type_into(field, "Not this"),
                                 self.key(field, "Escape"), {"sleep": 400}, {"eval": sent},
@@ -35434,11 +35534,14 @@ class CleanTheme(PageInChrome):
         # (before: the row vanished in one frame and the list jumped up by 44, then slid down with the name row: 139, 95, 143)
         st = {"eval": self.PULL}
         frames = {"eval": "JSON.stringify({ tops: window.__tops })"}
+        # the ease (220 ms) five times longer: a loaded machine gives so few frames that none falls inside the real one
+        longer = {"eval": "{ const a = Element.prototype.animate; Element.prototype.animate = function (k, o) {"
+                          " return a.call(this, k, { ...o, duration: o.duration * 5 }); }; } 1"}
         for how in ({"tap": ".find-cancel"}, {"key": "Escape"}, {"eval": "document.getElementById('filter').blur(); 1"}):
             with self.subTest(how=list(how)):
                 opened, shut, rest = self.pull_run(
                     "clean", self.AS_APP_SWITCH, self.pull(56), {"sleep": 400}, {"tap": "#filter"}, {"sleep": 400}, st,
-                    {"eval": self.TOPS + "; 1"}, how, {"sleep": 1700}, frames, st)[:3]
+                    longer, {"eval": self.TOPS + "; 1"}, how, {"sleep": 1700}, frames, st)[:3]
                 tops = [t for t, _ in shut["tops"]]
                 self.assertEqual(tops[-1], rest["list"], shut)
                 # no frame above where the list stood open, and it only goes down: no jump up, then down
@@ -37136,15 +37239,19 @@ class CleanTheme(PageInChrome):
         settle = {"until": "document.querySelector('.dock-inner')?.dataset.fit != null", "ms": 5000}
         # reloaded: "go" to the same address only moves the hash and keeps the document with the last run's plugin nodes
         row = {"eval": self.INPUT_ROW}
+        # fit.js refits in the frame after a change, and a loaded machine gives that frame late: the row is read two
+        # frames on
+        drawn = [{"eval": "window.__drawn = 0, requestAnimationFrame(() => requestAnimationFrame(() => { window.__drawn = 1; })), 1"},
+                 {"until": "window.__drawn", "ms": 8000}]
         steps = [{"size": [width, 800]}, self.go("#/s/a"), {"eval": "(location.reload(), 1)"}, {"sleep": 300},
-                 {"until": "!!document.querySelector('.stat-mod')", "ms": 8000}, settle, {"sleep": 300}, row]
+                 {"until": "!!document.querySelector('.stat-mod')", "ms": 8000}, settle, {"sleep": 300}, *drawn, row]
         if n or ghost:
-            steps += [{"eval": f"{self.PLUG}({n}, {json.dumps(ghost)})"}, {"sleep": 400}, row]
+            steps += [{"eval": f"{self.PLUG}({n}, {json.dumps(ghost)})"}, {"sleep": 400}, *drawn, row]
         if record:
             mic = "form.composer .bar > .btn.round.mic"
             steps += [{"eval": self.MIC_STUB}, {"mclick": mic}, {"until": "!!document.querySelector('form.composer.rec')", "ms": 5000},
-                      {"sleep": 600}, row, {"mclick": "form.composer .rec-cancel"},
-                      {"until": "!document.querySelector('form.composer.rec')", "ms": 5000}, {"sleep": 600}, row]
+                      {"sleep": 600}, *drawn, row, {"mclick": "form.composer .rec-cancel"},
+                      {"until": "!document.querySelector('form.composer.rec')", "ms": 5000}, {"sleep": 600}, *drawn, row]
         return steps
 
     def test_plugin_buttons_in_the_input_row_take_room_from_the_model_and_nothing_else_after_the_spacer_does(self):
@@ -38329,16 +38436,16 @@ class CleanTheme(PageInChrome):
         self.addCleanup(stop.set)
         worker.start()
         top = "document.querySelector('.boards-body').scrollTop"
-        redraws = "window.__n"   # how many times the body's children were replaced since the scroll was set
+        redraws = "window.__n"   # how many snapshots came since the scroll was set
         got = self.page({"size": [1200, 700]}, {"local": {"hub.boardOpen": '["maps"]'}}, self.go("#/s/maps"),
                         {"until": "document.querySelectorAll('.board .board-card').length === 30 && !!document.querySelector('.boards-body > .clean-recap')", "ms": 8000},
                         {"eval": "(() => { const b = document.querySelector('.boards-body'); b.scrollTop = 700; window.__n = 0;"
-                                 " new MutationObserver((m) => window.__n += m.length).observe(b, { childList: true });"
+                                 " import('/static/js/state.js').then(({S}) => { let was = S.snap; setInterval(() => { if (S.snap !== was) { was = S.snap; window.__n++; } }, 50); });"
                                  " return [b.scrollTop, b.scrollHeight - b.clientHeight]; })()"},
                         *[x for _ in range(5) for x in ({"sleep": 1500}, {"eval": top})], {"eval": redraws})
         self.assertEqual(got[4]["eval"][0], 700, got[4])   # the board is taller than the window: 700 is reachable
         self.assertGreater(got[4]["eval"][1], 700)
-        self.assertGreaterEqual(got[-1]["eval"], 5, "the page did not redraw the board body: the test proved nothing")
+        self.assertGreaterEqual(got[-1]["eval"], 3, "no snapshots came: the test proved nothing")
         self.assertEqual([g["eval"] for g in got[5:-1] if "eval" in g], [700] * 5)   # and the scroll stayed where it was put
 
     def test_clean_mirrors_in_a_right_to_left_language(self):
@@ -39052,16 +39159,15 @@ class CleanTheme(PageInChrome):
         self.assertTrue(250 < c <= 300, c)     # a new wait after the feed came: counted anew
 
     def test_a_phone_chats_band_keeps_its_sweep_when_the_feed_is_rebuilt(self):
-        # the page rebuilds the feed on every snapshot; the band of the plates is a new element each time and must go on from where
-        # the last one was, not start its sweep over (the plates seemed to flicker at every event)
+        # the band of the plates goes on through the redraws of the feed: the same element in the same animation, not one that starts its
+        # sweep over (the plates seemed to flicker at every event)
         self.ev("session.requested", "quiet", session_id="s-quiet", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "quiet", session_id="s-quiet")
-        # the page's clock is held still and moved by hand: no waiting on the real one. The band of a rebuilt feed starts where the
-        # first one would be by now: 700 ms and then 1500 ms (a sweep and 100 ms) after the first wait began
+        # the page's clock is held still and moved by hand: no waiting on the real one
         tick = ("window.__t = []; window.__now = 1000; performance.now = () => window.__now;"
                 " Promise.all([import('/static/js/state.js'), import('/static/js/skeleton.js')]).then(([m, sk]) => {"
-                " const read = () => { const a = document.querySelector('main .sk-feed .sk-shine')?.getAnimations()[0];"
-                " window.__t.push(a ? -a.effect.getTiming().delay : null); };"
+                " let was = null; const read = () => { const a = document.querySelector('main .sk-feed .sk-shine')?.getAnimations()[0];"
+                " window.__t.push(a ? [!was || a === was, -a.effect.getTiming().delay] : null); was ||= a; };"
                 " sk.feedSkeletonDone('quiet'); for (const at of [1000, 1700, 2500]) { window.__now = at; m.renderPane(); read(); } window.__done = true; }); 1")
         got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
                         {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
@@ -39071,8 +39177,7 @@ class CleanTheme(PageInChrome):
                         {"until": "!!document.querySelector('main .sk-feed')", "ms": 8000},
                         {"eval": tick}, {"until": "window.__done", "ms": 10000}, {"eval": "window.__t"},
                         {"eval": "window.__release(), 1"}, {"touch": False})
-        first, second, third = got[-3]["eval"]
-        self.assertEqual((first, second, third), (0, 700, 100), f"the band started over at a rebuild")
+        self.assertEqual(got[-3]["eval"], [[True, 0]] * 3, "the band started over at a redraw")
 
     def test_a_restarted_open_chat_goes_on_waiting_where_it_was_and_a_removed_one_forgets_its_wait(self):
         # the session of an open chat starts a new conversation while its feed is still on the way: the plates are the same wait, they
@@ -39170,8 +39275,7 @@ class BoardKeepsCards(PageInChrome):
         # 12-24 frames a second, so it is read per frame, not by a timer
         record = ("(() => { const sel = %s, first = document.querySelector(sel), want = getComputedStyle(first).backgroundColor;"
                   " const r = window.__rec = {frames: 0, swapped: 0, off: 0, muts: 0, want, seen: [], done: false};"
-                  # one batch per redraw: the column heads are built anew each time, the cards are not
-                  " new MutationObserver(() => { r.muts++; }).observe(document.querySelector('.boards-body'), {childList: true, subtree: true});"
+                  " import('/static/js/state.js').then((m) => { let was = m.S.snap; setInterval(() => { if (m.S.snap !== was) { was = m.S.snap; r.muts++; } }, 50); });"
                   " const t0 = performance.now(); const step = () => { const c = document.querySelector(sel); r.frames++;"
                   " if (c !== first) r.swapped++; const now = c ? getComputedStyle(c).backgroundColor : null;"
                   " if (now !== want) { r.off++; if (r.seen.length < 5) r.seen.push(now); }"
@@ -39181,7 +39285,7 @@ class BoardKeepsCards(PageInChrome):
                          {"until": "window.__rec.done", "ms": 12000}, ("rec", {"eval": "window.__rec"}))
         idle, hovered, rec = got["idle"]["eval"], got["hovered"]["eval"], got["rec"]["eval"]
         self.assertNotEqual(idle, hovered, "the mouse is on the card but it has no hover colour: the test sees nothing")
-        self.assertGreaterEqual(rec["muts"], 3, f"the board was not redrawn while the mouse stood: nothing was tested {rec}")
+        self.assertGreaterEqual(rec["muts"], 3, f"no snapshots came while the mouse stood: nothing was tested {rec}")
         self.assertGreater(rec["frames"], 20, rec)
         self.assertEqual(rec["swapped"], 0, f"the card under the mouse was replaced by a new node {rec}")
         self.assertEqual(rec["want"], hovered)
@@ -39190,7 +39294,7 @@ class BoardKeepsCards(PageInChrome):
     def test_a_card_whose_data_changed_is_updated_and_the_others_stay(self):
         keep = ("[...document.querySelectorAll('.board-item')].forEach((i) => { i.__mark = 1; i.querySelector('.board-card').__mark = 1; }), 1")
         marks = ("(() => Object.fromEntries([...document.querySelectorAll('.board-item')].map((i) => [i.dataset.id, "
-                 "[!!i.__mark, !!i.querySelector('.board-card').__mark, i.querySelector('.t').textContent]])))()")
+                 "[!!i.__mark, !!i.querySelector('.board-card').__mark, i.querySelector('.t').textContent, i.querySelector('.meta').textContent]])))()")
         edit = ("window.__cards.tasks.find((t) => t.id === 'TASK-2').title = 'Slice 2: renamed'; "
                 "window.__cards.tasks.find((t) => t.id === 'TASK-3').priority = 'high'; 1")
         got = self.board({"eval": keep}, {"eval": edit},
@@ -39198,20 +39302,24 @@ class BoardKeepsCards(PageInChrome):
                          ("now", {"eval": marks}))
         now = got["now"]["eval"]
         self.assertEqual(now["TASK-2"][2], "Slice 2: renamed")
-        self.assertEqual(now["TASK-2"][:2], [False, False], "a changed card kept its old node")
-        self.assertEqual(now["TASK-3"][:2], [False, False], "a card with a new priority kept its old node")
-        for id in ("TASK-1", "TASK-4", "TASK-5", "TASK-6"):
-            self.assertEqual(now[id][:2], [True, True], f"{id} did not change but was replaced")
+        for id in ("TASK-1", "TASK-2", "TASK-3", "TASK-4", "TASK-5", "TASK-6"):   # a changed one is written into
+            self.assertEqual(now[id][:2], [True, True], f"{id} was replaced")
+        self.assertIn("high", now["TASK-3"][3])
+
+    def test_a_card_unpicked_above_the_field_is_not_picked_on_the_board(self):
+        one = self.ITEM % "TASK-1"
+        got = self.board({"mclick": one + " .pick-box"}, {"until": f"document.querySelector('{one} .pick-box').classList.contains('on')", "ms": 3000},
+                         {"eval": "([...document.querySelectorAll('form.composer .mention-bar .mchip button')][0].click(), 1)"},
+                         ("off", {"until": f"!document.querySelector('{one} .pick-box').classList.contains('on')", "ms": 6000}))
+        self.assertTrue(got["off"]["until"], "the card is still ticked after its chip has gone")
 
     def test_a_kept_card_acts_on_the_current_data_after_a_snapshot_changed_it(self):
-        # the status is not in the card's markup (a card moves to another column), so the card stays the same node and its
-        # handlers must not carry the status the build saw: the pick goes to the field with the new one
-        keep = "document.querySelector('%s .board-card').__mark = 1; document.querySelector('%s').__mark = 1, 1" % (self.ITEM % "TASK-1", self.ITEM % "TASK-1")
+        # the status is not in the card's markup (a card moves to another column): its handlers must not carry the status an earlier
+        # build saw, the pick goes to the field with the new one
         move = "window.__cards.tasks.find((t) => t.id === 'TASK-1').status = 'In Progress'; 1"
-        where = ("(() => { const i = document.querySelector('%s'); return [i.closest('.board-col').querySelector('h3').textContent, !!i.__mark, "
-                 "!!i.querySelector('.board-card').__mark]; })()") % (self.ITEM % "TASK-1")
+        where = ("(() => { const i = document.querySelector('%s'); return i.closest('.board-col').querySelector('h3').textContent; })()") % (self.ITEM % "TASK-1")
         chip = "[...document.querySelectorAll('form.composer .mention-bar .mchip')].map((c) => c.title)"
-        got = self.board({"eval": keep}, {"eval": move},
+        got = self.board({"eval": move},
                          {"until": "document.querySelector('%s').closest('.board-col').querySelector('h3').textContent.startsWith('In Progress')" % (self.ITEM % "TASK-1"),
                           "ms": 25000},
                          ("where", {"eval": where}),
@@ -39219,7 +39327,7 @@ class BoardKeepsCards(PageInChrome):
                          {"mclick": self.ITEM % "TASK-1" + " .board-card"}, {"sleep": 400},
                          ("detail", {"eval": "document.querySelector('.board-detail')?.textContent || ''"}),
                          ("open", {"eval": "document.querySelector('.board-card.open')?.closest('.board-item')?.dataset.id || null"}))
-        self.assertEqual(got["where"]["eval"], ["In Progress 2", True, True], "the card that only moved was built anew")
+        self.assertEqual(got["where"]["eval"], "In Progress 2")
         self.assertEqual(got["picked"]["eval"], ["TASK-1 Slice 1: schema (In Progress)"])
         self.assertEqual(got["open"]["eval"], "TASK-1")
         self.assertIn("Details about Slice 1: schema", got["detail"]["eval"])
@@ -39235,10 +39343,10 @@ class HeadNoteStays(PageInChrome):
     NOTE = "main > .head .clean-bg"
     # every frame as it is painted: a resize observer asked anew in a frame runs after all the frame's callbacks and before
     # the paint. missing — frames without the note; swapped — with another node; unhovered — the node under the mouse not
-    # hovered; lefts — the places of the schedule chip; redraws — the hub's redraws seen (the feed or the board changed)
+    # hovered; lefts — the places of the schedule chip; redraws — the snapshots that came
     RECORD = ("(() => { const sel = 'main > .head .clean-bg', first = document.querySelector(sel);"
               " const r = window.__rec = {frames: 0, missing: 0, swapped: 0, unhovered: 0, redraws: 0, lefts: [], done: false};"
-              " new MutationObserver(() => { r.redraws++; }).observe(document.querySelector('main > .feed'), {childList: true, subtree: true});"
+              " import('/static/js/state.js').then((m) => { let was = m.S.snap; setInterval(() => { if (m.S.snap !== was) { was = m.S.snap; r.redraws++; } }, 50); });"
               " const probe = document.body.appendChild(document.createElement('i')); probe.style.cssText = 'position:fixed;width:1px;height:1px';"
               " const ro = new ResizeObserver(() => { const c = document.querySelector(sel); r.frames++;"
               " if (!c) r.missing++; else { if (c !== first) r.swapped++; if (!c.matches(':hover')) r.unhovered++; }"
@@ -39400,16 +39508,16 @@ class PluginsButtonsKeepUnderMouse(PageInChrome):
                     got = self.page({"local": {"hub.theme": json.dumps({"id": theme})}}, {"go": "about:blank"},
                                     {"go": f"http://127.0.0.1:{self.port}/#/settings/plugins", "init": init},
                                     {"until": f"!!document.querySelector({css!r})", "ms": 10000},
-                                    {"eval": f"window.__btn = document.querySelector({css!r}); window.__redraws = 0;"
-                                             " new MutationObserver(() => { window.__redraws++; }).observe(document.querySelector('#app'),"
-                                             " { childList: true, subtree: true }); 1"},
+                                    {"eval": f"window.__btn = document.querySelector({css!r}); window.__snaps = 0;"
+                                             " import('/static/js/state.js').then((m) => { let was = m.S.snap; setInterval(() => {"
+                                             " if (m.S.snap !== was) { was = m.S.snap; window.__snaps++; } }, 50); }); 1"},
                                     {"hover": css},
                                     # the hover itself starts one transition; one more is the button drawn anew under the mouse
                                     {"sleep": 400},
                                     {"eval": "window.__runs = 0; document.addEventListener('transitionrun', (e) => { if (e.target === window.__btn) window.__runs++; }, true); 1"},
                                     {"sleep": 6500},
                                     {"eval": f"[window.__btn === document.querySelector({css!r}), window.__btn.isConnected,"
-                                             " window.__btn.matches(':hover'), window.__redraws > 0, window.__runs]"})
+                                             " window.__btn.matches(':hover'), window.__snaps > 1, window.__runs]"})
                     self.assertEqual(got[-1]["eval"], [True, True, True, True, 0], got)
 
 

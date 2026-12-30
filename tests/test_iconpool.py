@@ -4,6 +4,7 @@ next one, an unused connection is closed."""
 import tests  # noqa: F401 — keep the machine's settings out
 import http.client
 import http.server
+import select
 import socket
 import threading
 import time
@@ -101,7 +102,8 @@ class Kept(unittest.TestCase):
     def test_a_connection_the_other_side_closed_is_opened_again_without_an_error(self):
         self.pool.get("/n5", 10, 100)
         self.host.socks[0].shutdown(socket.SHUT_RDWR)
-        self.assertTrue(self.host.closed.acquire(timeout=10))
+        # the end has come to the kept connection; the host's own thread is no sign of it: on Windows it stays in recv
+        self.assertTrue(select.select([self.pool._idle[0][0].sock], [], [], 10)[0])
         self.assertEqual(self.pool.get("/n6", 10, 100)[1], b"n6....")
         self.assertEqual(self.host.opened, 2)
 

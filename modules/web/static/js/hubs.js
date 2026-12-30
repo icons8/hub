@@ -8,6 +8,8 @@
 // The core decides everything (core/busflow.py in the page server, modules/web/busweb.py); the page only asks. Nothing
 // here depends on a new server: an older one has no /api/bus… and no "bus" in the snapshot's features — then the tab
 // says so and the list has no group.
+import { box, on, part } from "./parts.js";
+import { saysNew } from "./answers.js";
 import { el, time, chevron, icon, kb } from "./dom.js";
 import { attachList } from "./feed.js";
 import { goBack } from "./swipeback.js";   // the phone app: "back" moves the screen away
@@ -117,6 +119,7 @@ async function load(force = false) {
     // the page was reloaded after the link was made: its text comes with the job (only in that answer)
     else if (V.job?.what === "link" && V.job.done?.code === "ok" && V.job.done.id !== V.adopted) adopt((await post("/api/bus/job", {})).data?.job);
   } else V.err = r.error;
+  if (!saysNew("hubs", [V.view, V.err, V.job, S.snap?.bus]) && !force) return;
   redraw(!force);   // after the owner's own action — at once; a snapshot's refresh waits for his field
 }
 
@@ -1043,48 +1046,46 @@ export function hubsGroup(open, fold, kept = null) {
   const marks = seen(HEARD);
   told0(marks);
   const list = (S.snap?.bus?.contacts || []).filter((c) => !kept || c.waiting || fresh(c, marks) || kept(c));
-  if (!busOn() || !list.length) return null;
-  const box = el("section", "sgroup asec bus-group");
-  box.dataset.sec = "hubs";   // not data-g: session rows are not dropped here (groups.js)
+  if (!busOn() || !list.length) return [];
+  // folded: a dot if a hub is waiting for the owner or has something new (as on a folded group)
+  const dot = open ? "" : list.some((c) => c.waiting) ? "wants" : list.some((c) => fresh(c, marks)) ? "fresh" : "";
+  return [box("sec:hubs", "section", "sgroup asec bus-group", [part("head", { n: list.length, open, dot }, (f) => hubsHead(f, fold)),
+    ...(open ? [box("rows", "ul", "", list.map((c) => part("hub:" + c.name, { name: c.name, label: c.label, sub: subOf(c, marks), ok: !!c.verified, fresh: fresh(c, marks),
+      on: S.selected === ":hub:" + c.name }, hubRow)))] : [])], { sec: "hubs" })];   // not data-g: session rows are not dropped here (groups.js)
+}
+function hubsHead({ n, open, dot }, fold) {
   const h = el("button", "sgroup-h");
   h.type = "button";
   h.setAttribute("aria-expanded", String(open));
-  h.append(chevron(open), el("span", "gt", t("web.bus.group")), el("span", "gcount", String(list.length)));
-  if (!open) {   // folded: a dot if a hub is waiting for the owner or has something new (as on a folded group)
-    const wants = list.some((c) => c.waiting), news = list.some((c) => fresh(c, marks));
-    if (wants || news) {
-      const d = el("span", wants ? "fdot wants" : "fdot");
-      d.title = t(wants ? "web.sidebar.group_wants" : "web.sidebar.group_fresh");
-      h.append(d);
-    }
+  h.append(chevron(open), el("span", "gt", t("web.bus.group")), el("span", "gcount", String(n)));
+  if (dot) {
+    const d = el("span", dot === "wants" ? "fdot wants" : "fdot");
+    d.title = t(dot === "wants" ? "web.sidebar.group_wants" : "web.sidebar.group_fresh");
+    h.append(d);
   }
-  h.addEventListener("click", () => fold(!open));
-  box.append(h);
-  if (!open) return box;
-  const ul = el("ul");
-  for (const c of list) {
-    const li = el("li");
-    li.dataset.hub = c.name;
-    const a = el("a", "srow bus-srow");
-    a.href = "#/hub/" + encodeURIComponent(c.name);
-    if (S.selected === ":hub:" + c.name) a.setAttribute("aria-current", "true");
-    const n = newIn(c);
-    const sub = c.person ? [c.person, c.verified ? t("web.bus.verified") : t("web.bus.unverified")]
-      : [c.verified ? t("web.bus.verified") : t("web.bus.unverified")];
-    // first, as "Answered you" of the sessions: a narrow list cuts the line's end, not this
-    if (answeredYou(c, marks)) sub.unshift(t("web.bus.answered"));
-    if (n) sub.push(t("web.bus.n_new", { count: n }));
-    if (c.waiting) sub.push(t("web.bus.n_waiting", { count: c.waiting }));
-    const txt = el("span", "txt"), g = el("span", "glyph", "↔");
-    g.dataset.s = a.dataset.look = c.verified ? "idle" : "dialog";
-    txt.append(el("span", "nm", c.label), el("span", "lb", sub.join(", ")));
-    a.append(g, txt);
-    if (fresh(c, marks)) { a.append(el("span", "dot")); a.dataset.mark = "dot"; }
-    li.append(a);
-    ul.append(li);
-  }
-  box.append(ul);
-  return box;
+  return on(h, "click", "fold", () => fold(!open));
+}
+function subOf(c, marks) {
+  const n = newIn(c), sub = c.person ? [c.person, c.verified ? t("web.bus.verified") : t("web.bus.unverified")]
+    : [c.verified ? t("web.bus.verified") : t("web.bus.unverified")];
+  // first, as "Answered you" of the sessions: a narrow list cuts the line's end, not this
+  if (answeredYou(c, marks)) sub.unshift(t("web.bus.answered"));
+  if (n) sub.push(t("web.bus.n_new", { count: n }));
+  if (c.waiting) sub.push(t("web.bus.n_waiting", { count: c.waiting }));
+  return sub.join(", ");
+}
+function hubRow({ name, label, sub, ok, fresh: news, on: open }) {
+  const li = el("li"), a = el("a", "srow bus-srow");
+  li.dataset.hub = name;
+  a.href = "#/hub/" + encodeURIComponent(name);
+  if (open) a.setAttribute("aria-current", "true");
+  const txt = el("span", "txt"), g = el("span", "glyph", "↔");
+  g.dataset.s = a.dataset.look = ok ? "idle" : "dialog";
+  txt.append(el("span", "nm", label), el("span", "lb", sub));
+  a.append(g, txt);
+  if (news) { a.append(el("span", "dot")); a.dataset.mark = "dot"; }
+  li.append(a);
+  return li;
 }
 
 // what changed in the contacts since the last snapshot: «Linked», «Unlinked», a new word of the other owner

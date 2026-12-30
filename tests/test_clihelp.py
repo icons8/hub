@@ -529,7 +529,7 @@ class FromTheCommandLine(unittest.TestCase):
         self.assertLess(len(r.stderr.encode()), 12_000)
 
     def test_the_guesses_of_the_audit_are_answered_with_what_to_run_instead(self):
-        """30.11 audit: `tools show`, `question list`, `card`, `msg`, `schedule show` were guessed ~30 times; each
+        """30.11 audit: `tools show`, `question list`, `card`, `msg`, `schedule get` were guessed ~30 times; each
         refusal names what answers the need (not the whole index, not the same form again)."""
         for args, shown in (
                 (("tools", "show", "x"), "hub tools list"),
@@ -537,7 +537,7 @@ class FromTheCommandLine(unittest.TestCase):
                 (("question", "list"), "hub status"),
                 (("card", "q5"), "hub show qN"),
                 (("msg", "m5"), "hub show qN"),
-                (("schedule", "show", "x"), "hub schedule list --full")):
+                (("schedule", "get", "x"), "hub schedule show <id>")):
             r, evs = run_hub(*args)
             self.assertNotEqual(r.returncode, 0, args)
             self.assertEqual(evs, [], args)

@@ -404,15 +404,27 @@ def state_lang(st):
     return owner_code(st) or ((st or {}).get("ui_lang_default") or None)
 
 
+def came_lang(st):
+    """The language the owner's page spoke when they first came (reducer owner.came), until their own words name one; None —
+    not known. Latin letters name none, but they do tell that a language of another script is not theirs."""
+    o = (st or {}).get("owner") or {}
+    came = o.get("came")
+    lang = known(came.get("lang") if isinstance(came, dict) else came)   # the state, lang_facts
+    from core import forms, ownerlang
+    wrote = forms.lang_code(o.get("lang"))
+    return None if wrote and lang in ownerlang.SCRIPT_LANGS else lang
+
+
 def human(cfg, st, header=None, page=False, default=None):
-    """A human's language (spec section 4.2): hub.json -> the owner -> a pre-languages hub (ru) -> the browser (page) -> English.
+    """A human's language (spec section 4.2): hub.json -> the owner -> a pre-languages hub (ru) -> the browser (page) -> the page
+    they first came with (came_lang) -> English.
     The first one named decides: a not-ready language means English, not the next step. default - state_lang() computed
     in advance (the session host gets it in the spawn action, it has no state). HUB_LANG - the default language before the
     browser (tests are pinned to en)."""
     picked = ((cfg or {}).get("language") or None) or state_lang(st) or default or os.environ.get("HUB_LANG") or None
     if not picked and page:
         picked = negotiate(header)
-    return known(picked) or SOURCE
+    return known(picked or came_lang(st)) or SOURCE
 
 
 def stamp(lang):

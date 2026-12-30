@@ -616,7 +616,7 @@ class ShotLabel(unittest.TestCase):
 
 
 SETTLE_PAGE = """<!doctype html><meta charset="utf-8"><body style="margin:0">
-<div style="height:3000px">top</div>
+<div style="height:6000px">top</div>
 <img id="pic" loading="lazy" src="pic.png?slow" width="64" height="64">
 <video id="vid" src="clip.mp4?slow" muted preload="none" width="64" height="64"></video>
 %s"""
@@ -637,6 +637,21 @@ class Slow(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+def h264_encoder():
+    """The ffmpeg options hub video itself would record with, when Chrome plays what they make (H.264; MPEG-4 Part 2,
+    its last resort, does not play there). Not libx264 by name: an LGPL build has none. None — no such ffmpeg."""
+    if not FFMPEG:
+        return None
+    try:
+        options = video.encoder(FFMPEG)
+    except steps.Usage:
+        return None
+    return options if "264" in options[1] else None
+
+
+H264 = h264_encoder()
+
+
 @unittest.skipUnless(CHROME, chrome.INSTALL)
 class Settle(unittest.TestCase):
     """hub shot waits for media itself: lazy pictures, videos, fonts (a shot of a page with videos came out empty)."""
@@ -644,9 +659,9 @@ class Settle(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         tiny_png(os.path.join(self.dir, "pic.png"))
-        if FFMPEG:
+        if H264:
             import subprocess
-            subprocess.run([FFMPEG, "-v", "quiet", "-f", "lavfi", "-i", "color=c=blue:s=64x64:d=0.5", "-c:v", "libx264",
+            subprocess.run([FFMPEG, "-v", "quiet", "-f", "lavfi", "-i", "color=c=blue:s=64x64:d=0.5", *H264,
                             "-pix_fmt", "yuv420p", os.path.join(self.dir, "clip.mp4")], check=True)
         handler = functools.partial(Slow, directory=self.dir)
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -675,7 +690,7 @@ class Settle(unittest.TestCase):
         shot.shot(self.url, os.path.join(self.dir, "o.png"), wait=0, warn=warns.append, **kw)
         return seen[0], warns
 
-    @unittest.skipUnless(FFMPEG, "ffmpeg is needed")
+    @unittest.skipUnless(H264, "an ffmpeg with an H.264 encoder is needed")
     def test_full_page_has_lazy_image_and_video_frame_by_the_shot(self):
         self.page()
         state, warns = self.at_capture(full=True)

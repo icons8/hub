@@ -7,6 +7,7 @@
 // (/vendor/qrcode.js, loaded only when a code is shown) as plain SVG rectangles — no markup string from it reaches the
 // page. A page server without this part (older, before its restart) answers 404 — no block; a hub with no server
 // known, no phone and the channel off answers `available: false` — no block either.
+import { saysNew } from "./answers.js";
 import { el } from "./dom.js";
 import { post } from "./api.js";
 import { locale, t } from "./i18n.js";
@@ -21,7 +22,7 @@ const USE = "/api/connect/use";
 let root = null, info = null, asked = 0, shown = null, error = "", errorOf = "", busy = false, directWait = 0;
 // `turn` — an order of the owner's was given since: an answer asked for before it tells of the state of before it;
 // `sending` — an order is on its way: nothing is asked for or drawn under it, its own answer brings the state
-let turn = 0, sending = 0;
+let turn = 0, sending = 0, owed = false;   // owed: an answer came while a control of the section was in use
 let wanted = "", told = "";   // the server last chosen here; the refusal of it already read out
 // a control of the section is in use (a list open under the finger: a redraw would take it away, unchosen); not "Copy
 // the link" — the owner is in the app then, and the device it pairs shows here
@@ -37,10 +38,10 @@ async function order(path, body) {
   if (newest) turn++;   // a look begun during a long order tells of the state of before its answer
   if (newest || (r.error && !error)) { error = r.error || ""; errorOf = path; told = ""; }   // the outcome of a newer order stays
   const ours = newest && (!inUse() || document.activeElement === at);
-  if (!ours) asked = 0;
+  if (!ours) { asked = 0; owed = true; }
   return { ...r, ours };
 }
-const redraw = () => { if (sending || inUse()) asked = 0; else draw(); };   // not by the owner's press on what is drawn
+const redraw = () => { if (sending || inUse()) { asked = 0; owed = true; } else draw(); };   // not by the owner's press on what is drawn
 
 async function load(force = false) {
   if (sending || (!force && Date.now() - asked < AGAIN)) return;
@@ -52,10 +53,12 @@ async function load(force = false) {
     got = r.ok ? await r.json() : null;
   } catch { /* no answer: no section */ }
   if (mine !== turn) return;
-  if (inUse()) { asked = 0; return; }   // asked again once the control is let go
+  if (inUse()) { asked = 0; owed = true; return; }   // asked again once the control is let go
   info = got;
-  if (errorOf === USE && got?.use === wanted) error = errorOf = "";   // the choice had reached the hub, only its answer was lost
-  draw();
+  const cured = errorOf === USE && got?.use === wanted;   // the choice had reached the hub, only its answer was lost
+  if (cured) error = errorOf = "";
+  // (whether the hub should be listening by now is said in words too)
+  if (saysNew("phone", [got, Date.now() > directWait]) || force || cured || owed) draw();
 }
 
 let lib = null;
@@ -235,6 +238,7 @@ function deviceRow(d) {
 }
 
 function draw() {
+  owed = false;
   if (!root) return;
   // nothing to show on a hub that knows no hub-connect server, has no phone and is off (most hubs): no section at all
   if (!info || !info.available) return void root.replaceChildren();

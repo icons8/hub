@@ -177,11 +177,12 @@ class OlderCoreDecided(Delegating):
         self.decided_by_the_older_core()
         self.journal_of(self.events[self.setup_events:])
         journal.save_state(self.dir, self.st)
-        t.adopt_next = 0   # the page's own clock: the time to compare with the core has come
+        was, t.adopt_next = t.rev, 0   # the page's own clock: the time to compare with the core has come
         t.poll()
         self.assertEqual(self.page_row(t)["spec"]["state"], "accepted")
         self.assertEqual(t.reader.state["messages"][self.word]["session"], "notes")
-        self.assertEqual((t.adopted, t.rev), (1, 1))   # the stream of a quiet hub sees the change (Web.stream_view rev)
+        self.assertEqual(t.adopted, 1)
+        self.assertNotEqual(t.rev, was)   # the stream of a quiet hub sees the change (Web.stream_view rev)
 
     def test_the_checkpoint_of_the_reader_holds_the_core_state_it_took(self):
         self.journal_of(self.events[:self.setup_events])

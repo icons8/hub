@@ -2,7 +2,8 @@
 // thirds of the page's nodes, built anew on every event for nobody to see — megabytes of garbage a second, which a tab left
 // open for a day grew to hundreds of megabytes on. Folded, it is its heading alone; opening it draws the rows in the same step.
 import { chevron, el } from "./dom.js";
-import { CLOSED } from "./i18n.js";
+import { t } from "./i18n.js";
+import { part, within } from "./parts.js";
 
 // The group opens by itself for a session in it that is open, and for a search (why: which one it is for). Folded by hand
 // it stays folded for that one
@@ -12,28 +13,29 @@ export function restOpen(open, why) {
   return why === null ? open : foldedFor !== why;
 }
 
-// title — the heading's nodes after the chevron; open — restOpen(); fill() — its content; redraw() — the list anew
-export function restGroup(title, open, fill, redraw) {
-  const det = el("details", "resting"), sum = el("summary", "sgroup-h");   // the same look as group headings
+// n — how many are in it; open — restOpen(); fill() — the parts of its content; redraw() — the list anew. The node is one for as
+// long as the page lives. The press opens it here and not in the browser: "toggle" comes a task later, and the group would stand
+// empty for a frame
+let det = null;
+export function restGroup(n, open, fill, redraw) {
+  det ||= made(redraw);
   det.open = open;
-  sum.append(chevron(open), ...title);
-  det.append(sum);
-  if (open) det.append(...fill());
-  // the node lives on across redraws (reconcile.js): the handlers read the live one. The press opens it here and not in the
-  // browser: "toggle" comes a task later, and the group would stand empty for a frame
-  det.addEventListener("click", (e) => {
-    if (e.target.closest?.("summary")?.parentElement !== det) return;
+  return within("resting", det, [part("head", { n, open }, head), ...(open ? fill() : [])]);
+}
+function head({ n, open }) {   // the same look as group headings
+  const sum = el("summary", "sgroup-h");
+  sum.append(chevron(open), el("span", "gt", t("web.sidebar.group_resting")), el("span", "gcount", String(n)));
+  return sum;
+}
+function made(redraw) {
+  const d = el("details", "resting");
+  d.addEventListener("click", (e) => {
+    if (e.target.closest?.("summary")?.parentElement !== d) return;
     e.preventDefault();
-    det.open = !det.open;
-    foldedFor = det.open ? null : openFor;
-    const at = det.contains(document.activeElement);
+    d.open = !d.open;
+    foldedFor = d.open ? null : openFor;
     redraw();
-    if (at && !det.contains(document.activeElement)) det.querySelector(":scope > summary")?.focus({ preventScroll: true });   // the heading is a new node now
   });
-  det.addEventListener("toggle", () => {   // opened by something else than a press
-    const c = det.querySelector(":scope > summary .chev");
-    if (c) { c.textContent = det.open ? "▾" : CLOSED; if (det.open) c.dataset.down = "1"; else delete c.dataset.down; }
-    if (det.open !== !!det.querySelector(":scope > ul")) redraw();
-  });
-  return det;
+  d.addEventListener("toggle", () => { if (d.open !== !!d.querySelector(":scope > ul")) redraw(); });   // opened by something else than a press
+  return d;
 }

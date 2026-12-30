@@ -19,7 +19,7 @@ import json
 import os
 import re
 
-from core import forms, modpages, modrun, modules
+from core import forms, modpages, modrun, modules, pluginver
 from core.coretext import T
 from core.tools import Rejected
 
@@ -417,7 +417,7 @@ def view(mods, state_dir, records=None, now=None):
     for n, w in want:
         p = web_of(w)
         if p:
-            plugins.append({"name": f"mod:{n}", "main": p[1], "base": f"/mod/{n}/web/", **({"css": p[2]} if p[2] else {})})
+            plugins.append({"name": f"mod:{n}", "main": pluginver.stamped(p[0], p[1]), "base": f"/mod/{n}/web/", **({"css": p[2]} if p[2] else {})})
         claims = w.get("claims") if isinstance(w.get("claims"), dict) else {}
         launch = ready_launch(state_dir, n, (records or {}).get(n), now) if claims else None
         if not launch:

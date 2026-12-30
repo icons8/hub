@@ -158,6 +158,7 @@ export function pasteTile(name, text) {
 
 export function pickFiles(name) {
   const input = $("file-input");
+  delete input.dataset.words;   // js/first.js: the ready words of the document task go with that choice only
   input.dataset.for = name;
   if (recordingBox() === name) {   // a screenshot for the voice message: the recording does not stop on the quiet while the picker is open
     // closed: a file chosen, "cancel", or the window has the focus back (a browser without "cancel" — before 2023)

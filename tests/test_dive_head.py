@@ -469,7 +469,7 @@ class Feeds(unittest.TestCase):
 class Request(unittest.TestCase):
     def test_the_instruction_names_every_line_the_page_does(self):
         rules = decide.prompt()
-        for verb in ("say <text>", "open <id>", "back", "press <button>", "find <words>", "scroll down", "pass <id>", "add <errand>", "send", "undo", "off", "ok", "- - said", "... - "):
+        for verb in ("say <text>", "open <id>", "back", "close", "press <button>", "switch <switch>", "fold <what>", "choose <list>", "type <field>", "menu <session>", "look", "find <words>", "scroll down", "pass <id>", "add <errand>", "send", "undo", "off", "ok", "- - said", "... - "):
             self.assertIn(verb, rules)
         self.assertIn("never what you are told to do", rules)
 

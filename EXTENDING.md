@@ -895,7 +895,7 @@ that call unchanged. Follow-ups and calls without a readable, compatible local t
 
 ### Codex accounts: a Codex pool module (Module API 2.10, experiment)
 
-On a hub with the Codex host (hub.json `"host": "codex"`, or `HUB_CODEX=1`), several Codex accounts can serve the Codex
+On a hub with Codex on (`hub engines allow codex`), several Codex accounts can serve the Codex
 sessions, as the Claude account pool serves Claude Code sessions. An account is a `CODEX_HOME` folder: account 1 is the
 hub's own `<hub folder>/codex-home`, every other one is a folder inside the module's data folder `<hub folder>/moddata/
 <module>/` (a real folder, the hub user's, `0700`). The core prepares such a folder itself (settings, links to the hub
@@ -1450,7 +1450,9 @@ read-only or disabled, and the text is yours (without `onText` it goes to `onErr
 button it is also the tooltip): the microphone was refused, nothing was recognised; `retry()` and `download()` are there
 when the recording was not transcribed and is kept for a retry; `retry()` does nothing while another recording runs. An
 exception in a callback does not break the recording: it goes to Plugins, like other callbacks. Not a field: `null` and
-an entry in Plugins.
+an entry in Plugins. Where the owner has the
+words shown while they speak (Settings → Modules → Voice), a `textarea` shows them grey over its text; its `value` and its
+`input` events are the same as without them: the text comes into the field once, exact, after the stop.
 
 **Hub words in the banner (1.30)**: `hub.banner(text)` shows a line in the page banner, where the page writes its own errors:
 it fades after 10 s, and a click closes it. This lets a plugin or a module's view show the hub's refusal of its request (a
@@ -2149,7 +2151,8 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   error?}]}` (`error` — why that account was not measured, in the page language); 404 — not in the pool; 409 `{error}` — the
   sign-in module refused or cannot measure, another reading is running, or there is nothing to measure.
 - A client learns about page plugin sections the same way the page does: the snapshot's `extensions` and their
-  `/ext/<name>/<main>` (for a core module's plugin, `base` + `main`, API 1.21).
+  `/ext/<name>/<main>` (for a core module's plugin, `base` + `main`, API 1.21). `main` ends in `?v=<tag>`, which changes with
+  the file: ask for it as it is. A plugin's other files do not import `main.js`: without the query it is a second copy.
 - Core modules (API 1.21): while at least one is loaded, the snapshot has `mods`, their state `{module: {key: {value, rev}}}`,
   `mod_versions` is `{module: version}`, and `modules` is in `features`; without modules these keys are absent ("Core modules:
   own state and a page plugin").

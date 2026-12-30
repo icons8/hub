@@ -1,4 +1,5 @@
-"""A short model call for a core module (Module API 2.7, the model right; EXTENDING "Model through the core"): the same
+"""A short model call for a core module (Module API 2.7, the model right; EXTENDING "Model through the core") and for the
+core itself (core/resumepick.py): the same
 `claude -p` as the watchdog line (modules/watch/watch.py:_claude) - without tools, settings and MCP, without saving the
 conversation, on the active pool account. Called by the page process (modules/web/server.py: /api/module-model): it
 reads the pool token, the module gets only the answer. The limits live here too: what can be asked and how many times.
@@ -112,15 +113,17 @@ class Limits:
                 del self.live[module]
 
 
-def command(prompt_file, model, schema):
+def command(prompt_file, model, schema, flags=None):
+    """model None - the one a session of this hub would run on (Claude Code's default for the account); flags - its level."""
     from core import realclaude   # the real claude, bypassing the session wrapper
-    return [realclaude.find(), "-p", "--model", model, *(["--effort", "low"] if model == "haiku" else []),
+    return [realclaude.find(), "-p", *(["--model", model] if model else []),
+            *(flags if flags is not None else ["--effort", "low"] if model == "haiku" else []),
             "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
             "--output-format", "json", "--system-prompt-file", prompt_file,
             *(["--json-schema", json.dumps(schema)] if schema is not None else [])]
 
 
-def call(prompt, text, model, schema, tokens, timeout, account=None, run=None):
+def call(prompt, text, model, schema, tokens, timeout, account=None, run=None, flags=None):
     """One call -> {"text"|"json", "usd", "model"} or Error (timeout, failed, unavailable). usd - the price at API rates,
     as claude gave it, or None."""
     if os.environ.get("HUB_NO_MODEL"):   # tests: do not call the live model
@@ -134,7 +137,7 @@ def call(prompt, text, model, schema, tokens, timeout, account=None, run=None):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(prompt)
-        cmd = command(prompt_file, model, schema)   # the release's own copy turns its updates off here (core/ownclaude)
+        cmd = command(prompt_file, model, schema, flags)   # the release's own copy turns its updates off here (core/ownclaude)
         r = (run or subprocess.run)(cmd, input=text, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                     timeout=timeout, cwd=tempfile.gettempdir(),
                                     env={**env, **{k: os.environ[k] for k in ownclaude.ENV if k in os.environ}})
@@ -157,9 +160,7 @@ def call(prompt, text, model, schema, tokens, timeout, account=None, run=None):
     usd = usd if isinstance(usd, (int, float)) and not isinstance(usd, bool) else None
     if out.get("is_error"):
         raise Error("failed", str(out.get("result"))[:300], usd)
-    # modelUsage may also hold an auxiliary model next to the called one: the one named from the family, otherwise the costlier
-    usage = out.get("modelUsage") if isinstance(out.get("modelUsage"), dict) else {}
-    used = max(usage, key=lambda k: (model in k, _cost(usage[k])), default=None)
+    used = _used(out, model)
     if schema is not None:
         if not isinstance(out.get("structured_output"), dict):
             raise Error("failed", f"the answer does not match the schema: {str(out.get('result'))[:200]}", usd)
@@ -177,8 +178,8 @@ def call_codex(prompt, text, model, schema, tokens, timeout, account=None, state
     from core import codexmodel
     picks = codexmodel.picks(state_dir)
     used, effort = picks["core"]
-    if model == "sonnet":
-        used, effort = picks["session"][0] or used, picks["session"][1] or "medium"
+    if model != "haiku":   # "sonnet", or the id of a Codex model the core itself names (core/resumepick.py)
+        used, effort = picks["session"][0] or (used if model in MODELS else model), picks["session"][1] or "medium"
     try:
         got = codexmodel.ask(text, prompt, schema, state_dir=state_dir, model=used, effort=effort, timeout=timeout, by=by)
     except codexmodel.Off as e:   # tests, or paused after a refusal (no sign-in, a limit): nothing was started
@@ -188,6 +189,13 @@ def call_codex(prompt, text, model, schema, tokens, timeout, account=None, state
     except codexmodel.Error as e:
         raise Error("failed", str(e), model=used) from None
     return {"json": got, "usd": None, "model": used} if schema is not None else {"text": got, "usd": None, "model": used}
+
+
+def _used(out, model):
+    """The model of the call. modelUsage may also hold an auxiliary one next to it: the one named from the family, otherwise
+    the costlier."""
+    usage = out.get("modelUsage") if isinstance(out.get("modelUsage"), dict) else {}
+    return max(usage, key=lambda k: (bool(model) and model in k, _cost(usage[k])), default=None)
 
 
 def _cost(rec):

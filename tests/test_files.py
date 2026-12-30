@@ -354,6 +354,15 @@ class FilesTest(unittest.TestCase):
         self.assertNotIn("sandbox", h["content-security-policy"])
         self.assertIn("form-action 'none'", h["content-security-policy"])
         self.assertEqual(h["cross-origin-resource-policy"], "same-site")
+        for name in ("clip.mp4", "voice.mp3"):   # the browser's own player stays black in a sandbox
+            self.media(name, 10)
+            url = "/raw?root=proj&path=docs/" + name
+            _, h, _ = self.raw("GET", url)
+            self.assertNotIn("sandbox", h["content-security-policy"], name)
+            self.assertEqual(h["x-content-type-options"], "nosniff", name)
+            self.assertIn("default-src 'none'", h["content-security-policy"], name)
+            foreign = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "video"}
+            self.assertEqual(self.raw("GET", url, foreign)[0], 403, name)
 
     def test_raw_download(self):
         """"Download" on every file: ?download=1 gives Content-Disposition attachment with the file name, including
