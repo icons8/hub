@@ -390,6 +390,7 @@ class TestWatch(Conf):
         from core import owner
         data = {**self.watch.FROM, "connect": {"kind": "down", "shard": "e1", "to": "s1"}}
         self.assertEqual(owner.notice_marks(data), {"urgent": False, "connect": {"kind": "down"}})
+        self.assertEqual(owner.notice_marks({**data, "channel": "core"}), owner.notice_marks(data))   # a page of before the update
         self.assertEqual(owner.notice_marks({**data, "channel": "plugin", "urgent": True}), {"urgent": True})
 
 

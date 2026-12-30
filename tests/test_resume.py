@@ -336,6 +336,17 @@ class Sessions(Fold):
                 self.ev("turn.result", "maps", text="It works.")
                 self.assertEqual(resume.due(self.st), [1])
 
+    def test_a_first_cut_by_the_network_lets_the_second_go_once_the_core_gives_up(self):
+        self.answer(self.card(matter("/x/maps"), matter("/x/maps", "Add the search")), 0, 1)
+        self.up(0)
+        self.ev("session.started", "maps")
+        sess = lambda: self.st["sessions"]["maps"]   # noqa: E731
+        for tries, due in ((0, []), (reducer.NET_TRIES, [1])):
+            self.ev("turn.started", "maps", **CORE)
+            sess()["net_tries"] = tries
+            self.ev("turn.result", "maps", text="API Error: Connection error.", is_error=True)
+            self.assertEqual((bool(sess().get("net_cut")), resume.due(self.st)), (not due, due))
+
     def test_a_name_out_of_any_folder(self):
         for folder, want in (("/x/My Shop!", "my-shop"), ("C:\\work\\Site", "site"), ("/x/" + "a" * 60, "a" * 32), ("/x/" + chr(0x3c7) * 3, "work"),
                              ("/x/hub", "hub-2"), ("/x/critic-notes", "work-critic-notes"), ("/x/liaison", "work-liaison"), ("/x/critic", "work-critic")):

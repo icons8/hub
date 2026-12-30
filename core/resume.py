@@ -21,7 +21,7 @@ expired - the card stood for a day with no answer (owner.ASK_TTL): the row stand
 import re
 import unicodedata
 
-from core import critic, firstrun, forms, i18n, liaison, questions, trouble
+from core import critic, firstrun, forms, i18n, liaison, questions
 from core.coretext import T
 from core.dispatch import NEXT
 
@@ -299,12 +299,16 @@ def _came_up(st, deals, name, data):
         st["sessions"][name].update(solo=True, deal=True)
 
 
+HELD = ("limit_cut", "net_cut", "cut_turn", "trouble")   # a session's failed turn that goes on: a limit, the network, a refused account
+
+
 def renamed(st, old, new):
     _of(record(st).get("deals") or [], old, session=new)
 
 
 def _turn_over(st, deals, name, data):
-    if not trouble.stands(data):   # refused to the account, a limit, no network: it is still on its first words
+    sess = st["sessions"].get(name) or {}
+    if not any(sess.get(k) for k in HELD):   # the core gives it its words again; a cut it has given up on is an end
         _of(deals, name, ended=True)
 
 
@@ -334,7 +338,7 @@ def over(st, deal):
     if sess is None or sess["state"] in GONE:
         return True
     return bool(deal.get("ended")) and sess["state"] in ("idle", "parked") and not any(
-        sess.get(k) for k in ("pending", "asks", "background", "limit_cut", "net_cut", "cut_turn", "trouble"))
+        sess.get(k) for k in ("pending", "asks", "background", *HELD))
 
 
 def due(st):

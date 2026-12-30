@@ -324,6 +324,7 @@ class Model(Voice):
         n = lambda text, model, effort=None: modelrule.unnamed(text, model, effort, heard=True)   # noqa: E731
         for level, noun in (("max", "maximum"), ("minimal", "minimum")):   # declined, as the owner's language does
             self.assertEqual((n(f"opus na {noun}e", "opus", level), modelrule.level_said(f"opus na {noun}e", "opus")), ([], True))
+        self.assertFalse(modelrule.level_said("on opus, minimum two reviewers", "opus"))   # a count, no level
         for said, model in ((FABLE, "fable"), (SONNET, "sonnet"), (SONET, "sonnet"), (OPUS, "opus"), (LUNA, "codex/gpt-9-luna"), (FABLE, "claude-fable-5-2")):
             self.assertEqual(n(said, model), [], model)
         self.assertEqual(n(OPUS, "fable"), ["model"])
