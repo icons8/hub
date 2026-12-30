@@ -25004,7 +25004,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "(" + item + ")?.getAttribute('aria-current') === 'true'"})
         same, glyph, sched, hover, names = got[0]["eval"]
         self.assertEqual([same, glyph, sched, hover], [True, True, True, True], got)
-        self.assertEqual(names, ["Settings", "Away…", "Schedule", "Files", "Flow", "Usage", "Board"])   # same order
+        self.assertEqual(names, ["Settings", "Away…", "Schedule", "Files", "Flow", "Usage", "Board", "How to work with Hub"])   # same order
         self.assertTrue(got[-1]["until"], got)                   # the chosen kind is marked, on the same item
 
     def test_menu_items_follow_the_theme_icons(self):
@@ -25038,9 +25038,9 @@ class PageInChrome(test_web.WebTest):
         # how many items (schedule, kind) carry the theme's icon
         kits = "document.querySelectorAll('#nav-extra .srow.nav .glyph .kit-img').length"
         items = "[...document.querySelectorAll('#nav-extra .srow.nav')]"
-        same = "(() => { const n = " + items + "; return n.length === 7 && n.every((b, i) => b === window.__nav[i]); })()"
+        same = "(() => { const n = " + items + "; return n.length === 8 && n.every((b, i) => b === window.__nav[i]); })()"
         got = self.page({"local": {"hub.settingsTab": "theme"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"wait": "Bricks"}, {"until": f"{items}.length === 7"},   # the plugin view, "Files", "Flow" and "Usage" arrive later
+                        {"wait": "Bricks"}, {"until": f"{items}.length === 8"},   # the plugin view, "Files", "Flow" and "Usage" arrive later
                         {"eval": kits}, {"eval": "(window.__nav = " + items + ", 1)"},
                         {"click": "Bricks"}, {"until": kits + " === 2"}, {"eval": kits}, {"eval": same},
                         {"click": "Classic"}, {"until": kits + " === 0"}, {"eval": kits}, {"eval": same})
@@ -36961,7 +36961,7 @@ class CleanTheme(PageInChrome):
         rest = {"row": True, "foot": False, "open": False, "sheet": False, "last": None, "order": None, "sign": None}
         # (under the line "Hubs" with the link sign, the owner's q778888, then "Settings")
         opened = {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn",
-                  "order": ["flow", "schedule", "away", "usage", "files", "app-hubs", "conn"], "sign": "link"}
+                  "order": ["flow", "schedule", "away", "usage", "files", "how", "app-hubs", "conn"], "sign": "link"}
         self.assertEqual([json.loads(s["eval"]) for s in got if "eval" in s],
                          [dict(rest, focus="other"), dict(opened, focus="sheet"), dict(rest, focus="menu"),
                           dict(opened, focus="item"), dict(rest, focus="other")])

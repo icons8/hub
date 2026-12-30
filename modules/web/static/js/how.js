@@ -166,7 +166,8 @@ export function howNav() {
   if (!nav) {
     const b = el("button", "srow nav"), g = el("span", "glyph"), txt = el("span", "txt"), nm = el("span", "nm", T("title"));
     b.type = "button";
-    txt.append(nm);
+    b.dataset.view = "how";
+    txt.append(nm, el("span", "lb"));   // as every line of ☰ has one; nothing to say in it
     b.append(g, txt);
     b.addEventListener("click", open);
     nav = { b, g, sign: null };
