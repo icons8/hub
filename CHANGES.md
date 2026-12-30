@@ -9,7 +9,7 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A message a session sends with both `--about` and `--for` arrives whole. It used to reach the other session as the words
   "--for m… -", and the text was lost while the command answered "accepted". `--card` without `--for`, and `--thread`,
   `--attach` or `--secret` without `--to`, are now refused with the right call instead of going as words of the text, and
-  `hub session wake <name> - --about dN` reads the text from stdin — thanks: @kalimullin (PR #NNN)
+  `hub session wake <name> - --about dN` reads the text from stdin — thanks: @kalimullin (PR #312)
 
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
