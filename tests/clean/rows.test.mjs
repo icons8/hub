@@ -209,6 +209,10 @@ test("what a row shows: the hub has the preview but no time (on a phone it has),
   assert.deepEqual(detailOf(s, NOW, WORDS), { prev: "Fixed the flash on reload", ago: "2 Min.", cwd: s.cwd });
   assert.equal(detailOf({ ...s, out_head: null, gist: { text: "The gist of the turn" } }, NOW, AGO).prev, "The gist of the turn", "an executor that never wrote to the owner: the gist of its turn");
   assert.deepEqual(detailOf({ ...s, out_head: null }, NOW, AGO), { prev: "", ago: "2m", cwd: s.cwd });
+  const agent = { ...s, role: "agent", about: "Maps: keeps the tiles fresh" };
+  assert.equal(detailOf({ ...agent, out_head: null }, NOW, AGO).prev, "Maps: keeps the tiles fresh", "an agent before its first work: what it is for");
+  assert.equal(detailOf(agent, NOW, AGO).prev, "Fixed the flash on reload", "it worked: its last result");
+  assert.equal(detailOf({ ...agent, role: "worker", out_head: null }, NOW, AGO).prev, "", "another session's task is not a preview");
   assert.deepEqual(detailOf({ ...s, cwd: "", out_head: undefined }, NOW, AGO), { prev: "", ago: "2m", cwd: "" });
   const ans = { ...s, unread: true, owner_reply: 7, seen: 5, reply_head: "Opened the MR" };
   assert.equal(detailOf(ans, NOW, AGO).prev, "Opened the MR", "an unread answer to the owner: the answer, not a later result");
