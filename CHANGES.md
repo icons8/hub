@@ -12,6 +12,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   every variant). The page looks the same — thanks: @kalimullin (PR #313)
 - EXTENDING.md has a section "The page's design system": which ready controls, classes and tokens the page has, where they are,
   and a whole example of a plugin's screen built from them — thanks: @kalimullin (PR #318)
+- Files on a phone (or any device but the hub's own machine): a document a session sent you opens when you press it, as it does
+  from the chat; before, it was downloaded and nothing changed on the screen. An archive is still downloaded, and so is a
+  document whose original is gone or lies outside your project folders. Works after `hub restart web`
 
 ## 2026-12-30
 

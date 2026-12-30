@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 import unittest
 from urllib.parse import quote
 
@@ -143,6 +144,58 @@ class SectionOnPhone(E.PageInChrome):
                 self.assertTrue(see["whole"], see)
                 one, two = see["tiles"]["one.png"], see["tiles"]["two.png"]
                 self.assertEqual(one[1], two[1], see)                                    # pictures: side by side
+
+    def test_a_document_a_session_sent_opens_and_an_archive_is_downloaded(self):
+        """From off the machine: a press on a sent document downloaded its copy, and nothing changed on the screen; from
+        the feed the same document opened. With HUB_TEST_SHOTS (a folder): the section and what opened, in both looks."""
+        from unittest import mock
+        from modules.files.server import Files
+        from modules.web import library as weblib
+        d = os.path.realpath(tempfile.mkdtemp(prefix="library-"))
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)   # portable: a temp folder of plain files
+        cfg = {"projects": {"maps": {"path": d}}}
+        self.ev("session.requested", "a", session_id="s-a", cwd=d)
+        self.ev("session.started", "a", session_id="s-a")
+        for i, (name, body) in enumerate((("plan.md", b"# The plan\n\nThree map layers.\n"), ("tiles.zip", b"PK\3\4\0\xff"))):
+            copy = os.path.join(self.state, "attachments", f"c{i}", name)
+            os.makedirs(os.path.dirname(copy))
+            for p in (os.path.join(d, name), copy):
+                with open(p, "wb") as f:
+                    f.write(body)
+            self.ev("owner.file", None, path=copy, source=os.path.join(d, name), caption=name, channel="session", owner=False, sender="a")
+        self.settle()
+        files, tiles = Files(config=lambda: cfg, state_dir=self.state), weblib._tiles
+        roots = files.roots
+        files.roots = lambda local=False: roots(False)   # this browser is on the machine: both see it as one off it
+        server = files.serve(port=0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        shots = os.environ.get("HUB_TEST_SHOTS")
+
+        def shot(what, look):
+            return [{"shot": os.path.join(shots, f"sent-{what}-{look}.png"), "width": 390, "height": 740}] if shots else []
+        press = """(() => { const pressed = []; addEventListener('click', (e) => { const a = e.target.closest('a[target=_blank]');
+            if (a) { e.preventDefault(); pressed.push(a.href); } });
+          const by = (n) => [...document.querySelectorAll('.flib-grid > *')].find((t) => t.querySelector('.flib-name').textContent === n);
+          by('plan.md').click(); by('tiles.zip').click(); return pressed; })()"""
+        with mock.patch.object(weblib, "_tiles", lambda web, session, local, reading: tiles(web, session, False, reading)), \
+                mock.patch.object(self.web, "config", lambda: cfg):
+            for look in ("classic", "clean"):
+                with self.subTest(look=look):
+                    init = (f"window.__hubFilesOrigin = 'http://127.0.0.1:{server.server_address[1]}';"
+                            f"localStorage.setItem('hub.theme', JSON.stringify({{id: 'core:{look}'}}))")
+                    got = self.page({"size": [390, 740]}, {"go": "about:blank", "look": None},
+                                    {"go": f"http://127.0.0.1:{self.port}/#/x/files", "look": None, "init": init},
+                                    {"until": "document.querySelectorAll('.flib-grid > *').length === 2", "ms": 15000},
+                                    *shot("section", look), {"eval": press})
+                    doc, archive = got[-1]["eval"]
+                    self.assertIn("/open?path=" + quote(os.path.join(d, "plan.md"), safe=""), doc)
+                    self.assertIn("/api/file?path=", archive)
+                    see = self.page({"size": [390, 740]}, {"go": "about:blank"}, {"go": doc},
+                                    {"until": "!!document.querySelector('#view .md h1')", "ms": 8000}, *shot("opened", look),
+                                    {"eval": "document.querySelector('#view .md').textContent"})
+                    self.assertIn("Three map layers.", see[-1]["eval"])
 
 
 def load_tests(loader, standard, pattern):

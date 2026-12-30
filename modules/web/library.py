@@ -8,6 +8,7 @@ web.own_file/web.shown_file) or "Files" opens it for this client (Files.locate: 
 the whole disk from the machine itself). A file neither serves for this client is not listed for it. A written file
 inside a git repository is code of a branch, not listed (its folder is in "Files"); off with files.library: false.
 """
+import codecs
 import json
 import os
 import random
@@ -36,6 +37,7 @@ DISK_TTL = 300         # seconds (to twice that, spread) what the disk said of a
 MADE_TTL = 60          # seconds a list of tiles is answered again while its library has not changed
 NONE_TTL = 10          # seconds "not listed" of a missing file holds; made by other than a Write (no new row), it shows
                        # once the list itself is made again (MADE_TTL)
+HEAD = 64 << 10        # bytes of a sent file's source read to tell a text from an archive
 _DISK = {}             # (library, key, path, copy, written, local) -> (until when, (ways, size) or None)
 _MADE = {}             # (library, session, local) -> (its generation, its people, when, tiles): _tiles of an unchanged library
 
@@ -140,8 +142,30 @@ class Gate:
         fresh, self.read = not self.read, True
         return self.web.shown_file(p, fresh=fresh)
 
-    def ways(self, path, copy=None):
-        """{"api": the path /api/file serves, "files": whether "Files" opens it} — empty when neither: not listed."""
+    def _reads(self, path):
+        """Whether "Files" shows this file rather than says it cannot: a picture, a video, a sound, a pdf, or text of a size
+        it reads (Files.read). Its start is enough to tell a text from an archive."""
+        from modules.files import server
+        if server.kind_of(path):
+            return True
+        try:
+            if os.path.getsize(path) > server.MAX_READ:
+                return False
+            with open(path, "rb") as f:
+                head = f.read(HEAD)
+            codecs.getincrementaldecoder("utf-8")().decode(head)   # a letter cut at the end of the head is no error
+        except (OSError, UnicodeDecodeError):
+            return False
+        return b"\0" not in head
+
+    def _source_opens(self, source):
+        """Whether the feed's link of a sent file (/open of its source, sentfile.js) shows it to this client."""
+        return bool(netpaths.reachable(source, lambda: self.files.roots(self.local)) and self._isfile(source)
+                    and self.files.locate(source, self.local) and self._reads(source))
+
+    def ways(self, path, copy=None, source=None):
+        """{"api": the path /api/file serves, "files": whether "Files" opens it} — empty when neither: not listed. source:
+        what a sent file (path is its copy) was made of; "Files" opens that one, as from the feed."""
         path = os.path.expanduser(str(path))
         out = {}
         for p in (path, copy):
@@ -149,7 +173,7 @@ class Gate:
                 out["api"] = p
                 break
         here = path if self._isfile(path) else copy if copy and self._isfile(copy) else None
-        if here and self.files.locate(here, self.local):
+        if here and self.files.locate(here, self.local) or source and self._source_opens(source):
             out["files"] = True
         return out
 
@@ -184,6 +208,11 @@ def _short(path):
     return "~" + path[len(home):] if path == home or path.startswith(home + os.sep) else path
 
 
+def _source(f):
+    """The file a sent one was copied from (its path is the copy, its key the source: core/library._sent), or None."""
+    return f["key"] if f["last"].get("copy") else None
+
+
 def _disk(f, gate, copy, kind):
     """(ways, size, its pixels or None) of the file — what the disk and the gate say, None when it is not listed; kept
     DISK_TTL to twice that (each its own, so they do not all run out at one request) per file as asked (its last path,
@@ -202,7 +231,7 @@ def _disk(f, gate, copy, kind):
         return held[1]
     got = None
     if not (f["how"] == "written" and gate.in_git(os.path.expanduser(f["key"]))):
-        ways = gate.ways(last["path"], copy)
+        ways = gate.ways(last["path"], copy, _source(f))
         if ways:
             try:
                 size = os.path.getsize(ways.get("api") or os.path.expanduser(last["path"]))
@@ -231,7 +260,7 @@ def tile(f, gate, state):
     ways, size, wh = disk
     author = last.get("by") if last.get("by") in (state.get("sessions") or {}) else last["session"]
     agent, gone = agent_of(state, author)
-    out = {"key": f["key"], "name": name, "path": os.path.expanduser(last["path"]), "copy": copy,
+    out = {"key": f["key"], "name": name, "path": _source(f) or os.path.expanduser(last["path"]), "copy": copy,
            "kind": kind, "how": f["how"], "caption": f["caption"],
            "folder": _short(os.path.dirname(os.path.expanduser(f["key"]))), "ts": f["ts"], "session": last["session"],
            "seq": last.get("seq"), "by": last.get("by"), "agent": agent, "gone": gone, "size": size, **ways}

@@ -361,6 +361,41 @@ class Gate(unittest.TestCase):
         copy = self.make("attachments", "cd", "r.md")
         self.assertEqual(self.gate().ways(os.path.join(self.dir, "proj", "r.md"), copy), {"api": copy})
 
+    def sent(self, *source, text=b"# Plan\n"):
+        """A file a session sent (hub send-file): its source and the copy kept in the attachments."""
+        src, copy = self.make(*source), self.make("attachments", "ef", source[-1])
+        for p in (src, copy):
+            with open(p, "wb") as f:
+                f.write(text)
+        return src, copy
+
+    def test_a_sent_document_opens_in_files_by_its_source_as_from_the_feed(self):
+        src, copy = self.sent("proj", "docs", "plan.md")
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True})
+        letter = "\u03bb".encode()                                       # cut in two at the end of what is read
+        src, copy = self.sent("proj", "docs", "long.md", text=b"x" + letter * weblib.HEAD)
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True})
+
+    def test_a_sent_file_files_cannot_show_is_downloaded(self):
+        src, copy = self.sent("proj", "tiles.zip", text=b"PK\3\4\0\0\xff\xfe")
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})
+
+    def test_a_sent_documents_source_opens_nothing_this_client_could_not_open(self):
+        src, copy = self.sent("tmp", "plan.md")                          # outside the project folders
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})
+        src, copy = self.sent("proj", ".git", "plan.md")                 # a folder "Files" never opens
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})
+        src, copy = self.sent("proj", "gone.md")                         # only the copy is left
+        os.remove(src)
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})
+
+    def test_a_sent_tile_leads_to_its_source_and_names_the_copy(self):
+        src, copy = self.sent("proj", "docs", "plan.md")
+        row = {"kind": "file", "seq": 5, "ts": 5, "path": copy, "source": src, "name": "plan.md"}
+        (f,) = weblib.files_of(library.appearances("maps", row)).values()
+        t = weblib.tile(f, self.gate(), {"sessions": {"maps": {}}})
+        self.assertEqual((t["path"], t["copy"], t["api"], t.get("files")), (src, copy, copy, True))
+
     def test_a_folder_is_not_a_file(self):
         os.makedirs(os.path.join(self.dir, "proj", "box.d"))
         self.assertEqual(self.gate().ways(os.path.join(self.dir, "proj", "box.d")), {})
