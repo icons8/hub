@@ -36,7 +36,7 @@ CORE_ONLY = frozenset({
     "session.mcp_reconnected", "session.mcp_set", "session.model_refused", "session.parked",
     "session.queue_moved", "session.repo_made", "session.said", "session.start_stuck", "session.worktree_dropped", "session.worktree_removed",
     "session.worktree_restored", "spool.checked",
-    "spool.flagged", "spool.mode", "spool.refused", "task.auto_run", "task.run_failed", "task.run_held", "task.run_ready",
+    "spool.flagged", "spool.mode", "spool.refused", "task.auto_run", "task.run_failed", "task.run_held", "task.run_ready", "task.run_slow",
     "timer.fired",
     "tree.kept", "turn.result", "turn.tool", "turn.tool_result",
 })

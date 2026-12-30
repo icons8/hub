@@ -29,7 +29,7 @@ import time
 import platforms
 from core import codestore, coretext, perms, workspace
 from core.coretext import T
-from hosts import copyfolder   # it calls back into this module only at run time
+from hosts import copyfolder, gitinput   # it calls back into this module only at run time
 
 # why there is no copy, what the cleanup did (to whoever raised the executor, the hub's notice) and the copy's checks
 NO_FOLDER = T("core.worktree.no_folder", "there is no folder {path}")
@@ -337,13 +337,14 @@ def _git(cwd, *args, raw=False, timeout=30, english=False, group=False, binary=F
     # "index.lock exists". english: the core parses a git refusal by its text: LC_ALL=C for this call only (git hooks
     # inherit it too, and they should get the owner's locale). group: a timeout stops git's children too (POSIX: its
     # own group; Windows stops the tree anyway). binary: the output stays bytes (a path that is not UTF-8 survives: `ls-files -z`)
-    # input: what git reads from stdin (bytes with binary, text otherwise; `cat-file --batch`)
+    # input: what git reads from stdin (bytes with binary, text otherwise; `cat-file --batch`), from a file and not
+    # a pipe (hosts/gitinput.py)
     # the user's repo: working copy files get the user's umask, not the hub's closed one (core/perms.py)
     env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", **({"LC_ALL": "C"} if english else {})}
     text = {} if binary else {"text": True, "encoding": "utf-8", "errors": "replace"}
-    r = platforms.current.run(["git", "-c", "core.longpaths=true", "-C", cwd, *args], timeout, capture_output=True,
-                              **text, env=env, umask=perms.user_umask(), input=input,
-                              **(platforms.current.no_terminal() if group else {}))
+    r = gitinput.run(["git", "-c", "core.longpaths=true", "-C", cwd, *args], timeout, capture_output=True,
+                     **text, env=env, umask=perms.user_umask(), input=input,
+                     **(platforms.current.no_terminal() if group else {}))
     if binary:
         return r.returncode, r.stdout or b"", (r.stderr or b"").decode("utf-8", "replace").strip()
     out = r.stdout or ""
@@ -427,7 +428,7 @@ def _listed(tmp, listed, fold, paths):
                                   text=True, env=env)
         if r.returncode != 0:
             raise OSError(f"git init: {(r.stderr or '').strip()[:200]}")
-    r = platforms.current.run(
+    r = gitinput.run(
         ["git", "-c", f"core.excludesFile={listed}", "-c", f"core.ignorecase={str(fold).lower()}", "-C", tmp,
          "check-ignore", "--no-index", "-z", "--stdin"], COPY_TIMEOUT, input="\0".join(paths) + "\0",
         capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)

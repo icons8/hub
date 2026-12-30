@@ -85,6 +85,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   week refused it silently, and the notice that the phones' server does not answer too. Works after `hub restart web`
 - The page no longer stops at a letter from another hub whose files did not come in time. The list and the chats stood
   still from that letter on, and a restart of the hub could leave the page empty for minutes. Works after `hub restart web`
+- An executor no longer stays on "starting" for hours without a word. On a Mac short of memory for pipes, git and the hub
+  could wait for each other for good while the working copy of a big repo was being made, and every next executor of that
+  repo waited behind it. Now git reads its input from a file, and an executor waits for another copy of the same repo for
+  10 minutes at most: after that whoever asked for it hears that the repo is busy. A copy in the making for over 2 minutes
+  is told of once: which repo, how many minutes and what it waits for. Nothing to do on update
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

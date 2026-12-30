@@ -669,6 +669,36 @@ def on_unmerged(st, ev, data, ctx):
         ctx["notify"](ev, line, **({"task": did} if did else {}))
 
 
+RUN_SLOW = T("core.msg.run_slow", "Executor {name} is not up yet: its working copy of {repo} has been in the making for "
+                                  "{minutes} min — {waits}. It comes up by itself when the copy is ready; if that fails, "
+                                  "you get the reason.")
+SLOW_GIT = T("core.msg.run_slow_git", "git is still working on it")
+SLOW_COPY = T("core.msg.run_slow_copy", "the repo is busy with the copy for {holder}")
+SLOW_REPO = T("core.msg.run_slow_repo", "another git of a hub holds the repo")
+
+
+def on_slow(st, ev, data, ctx):
+    """The daemon saw that the copy of a request takes long (core/copywait.py): a message to whoever asked, once per
+    request — its mark `slow` outlives a restart of the core."""
+    if ev.get("src") != "core":
+        raise Rejected("task.run_slow is written by the core")
+    name = ev.get("entity") or ""
+    run = (st.get("runs") or {}).get(name)
+    if not run or run.get("slow"):
+        return
+    run["slow"] = True
+    if run.get("by") not in st["sessions"]:
+        return
+    waits = SLOW_GIT if data.get("git") else SLOW_COPY.format(holder=data["holder"]) if data.get("holder") else SLOW_REPO
+    ctx["new_message"](st, f"m{ev['seq']}", run["by"],
+                       RUN_SLOW.format(name=name, repo=data.get("repo"), minutes=data.get("minutes"), waits=waits),
+                       ev["ts"], origin=forms.ORIGIN_CORE,   # tied to the parent task as reducer._for_parent does
+                       **({"for_delegation": run["parent"]} if run.get("parent") and run.get("minihub") else {}))
+
+
+FACTS = {"executor.unmerged": on_unmerged, "task.run_slow": on_slow}   # the daemon's facts the fold hands over here
+
+
 def unmerged_due(st):
     """Executor results whose merge to check (hubd, check_merged): an executor with a copy base (not `--here`, not
     `--branch`), its turn is over (idle or parked, not asleep after handing in), its task has answered, and the fold has

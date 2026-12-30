@@ -22,7 +22,7 @@ import platforms
 from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexshared, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, resumejob, specmode, spool, \
     statemark, system, taskrec, workspace, zones
-from core import archivepass, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs, sessionrows, startsnap
+from core import archivepass, copywait, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs, sessionrows, startsnap
 from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
@@ -2970,7 +2970,7 @@ class Hub:
                     if job is None:
                         cwd, info = None, None
                     elif not job["done"].wait(0 if job["waited"] else max(0, until - time.monotonic())):
-                        job["waited"] = True
+                        copywait.not_ready(self, name, run, job)
                         continue   # git is still checking out the copy — the next tick will take the result
                     else:
                         del self.preparing[name]
@@ -3024,7 +3024,7 @@ class Hub:
         """The executor's working copy — in the background (hosts/worktree.prepare): `git worktree add` of a big repo on a slow
         disk takes minutes, the tick would stand still (10-21: a 30 s timeout in the tick — git killed, the executor did not spawn). The background
         does not touch the state: run_tasks takes the result."""
-        job = {"done": threading.Event(), "result": None, "moved": moved, "waited": False, "key": key}
+        job = copywait.job(base, moved, key)
         codex = engines.only(self.config, engines.CODEX)
         # several hubs on one machine (machine_hubs): an instance's namespace; with other hubs here — the owner mark,
         # another hub's copy refused, and the repo's file lock across the hubs
@@ -3042,7 +3042,7 @@ class Hub:
                 repo = common or base
                 with self.repo_locks_lock:
                     one = self.repo_locks.setdefault(repo, threading.Lock())
-                with one, worktree.repo_lock(worktree.lock_target(base, machine["owner"], common), worktree.COPY_TIMEOUT):
+                with copywait.turn(job, one, worktree.lock_target(base, machine["owner"], common), worktree.COPY_TIMEOUT):
                     job["result"] = worktree.prepare(base, name, branch=branch, **({"from_main": True} if from_main else {}),
                                                      # experiment, slice C: the copy's base — only on a hub on Codex
                                                      **({"with_base": True} if codex else {}), **hubs)
