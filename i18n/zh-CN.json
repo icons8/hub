@@ -9164,7 +9164,7 @@
  "web.voicehelp.install_codex": "安装 Codex",
  "web.voicehelp.list_all": "识别模型",
  "web.voicehelp.login": "登录",
- "web.voicehelp.m_chatgpt": "声音发送给 OpenAI，可能在那里保留 30 天，计入您的 ChatGPT 额度，口述的文字在您停止后才显示",
+ "web.voicehelp.m_chatgpt": "声音发送给 OpenAI，可能在那里保留 30 天，计入您的 ChatGPT 额度",
  "web.voicehelp.m_cohere": "阿拉伯语和英语，约占 4 GB 内存",
  "web.voicehelp.m_fun": "31 种语言",
  "web.voicehelp.m_gigaam": "仅支持俄语",

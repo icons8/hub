@@ -9641,7 +9641,7 @@
  "web.voicehelp.install_codex": "Встановити Codex",
  "web.voicehelp.list_all": "Модель розпізнавання",
  "web.voicehelp.login": "Увійти",
- "web.voicehelp.m_chatgpt": "Звук іде до OpenAI і може зберігатися там 30 днів, враховується в ліміт ChatGPT, продиктовані слова з’являються після зупинки",
+ "web.voicehelp.m_chatgpt": "Звук іде до OpenAI, може зберігатися там 30 днів і враховується в ліміт ChatGPT",
  "web.voicehelp.m_cohere": "арабська й англійська, займає близько 4 ГБ пам’яті",
  "web.voicehelp.m_fun": "31 мова",
  "web.voicehelp.m_gigaam": "лише російська",

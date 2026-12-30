@@ -9323,7 +9323,7 @@
  "web.voicehelp.install_codex": "Codex इंस्टॉल करें",
  "web.voicehelp.list_all": "पहचान मॉडल",
  "web.voicehelp.login": "साइन इन करें",
- "web.voicehelp.m_chatgpt": "आवाज़ OpenAI को जाती है और वहाँ 30 दिनों तक रखी जा सकती है, आपकी ChatGPT सीमा में गिनी जाती है, बोले गए शब्द आपके रुकने के बाद दिखते हैं",
+ "web.voicehelp.m_chatgpt": "आवाज़ OpenAI को जाती है और वहाँ 30 दिनों तक रखी जा सकती है और आपकी ChatGPT सीमा में गिनी जाती है",
  "web.voicehelp.m_cohere": "अरबी और अंग्रेज़ी, लगभग 4 GB मेमोरी लेता है",
  "web.voicehelp.m_fun": "31 भाषाएँ",
  "web.voicehelp.m_gigaam": "केवल रूसी",

@@ -9407,7 +9407,7 @@
  "web.voicehelp.install_codex": "Instalar Codex",
  "web.voicehelp.list_all": "Modelo de reconocimiento",
  "web.voicehelp.login": "Iniciar sesión",
- "web.voicehelp.m_chatgpt": "El sonido se envía a OpenAI y puede guardarse allí 30 días, cuenta para su límite de ChatGPT, y las palabras dictadas aparecen al terminar de hablar",
+ "web.voicehelp.m_chatgpt": "El sonido se envía a OpenAI, puede guardarse allí 30 días y cuenta para su límite de ChatGPT",
  "web.voicehelp.m_cohere": "árabe e inglés, ocupa unos 4 GB de memoria",
  "web.voicehelp.m_fun": "31 idiomas",
  "web.voicehelp.m_gigaam": "solo ruso",

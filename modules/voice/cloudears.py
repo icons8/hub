@@ -70,6 +70,32 @@ def _asked(state, cfg, lang, pcm):
             return ""
 
 
+def answer(state, cfg, lang, pcm, cancel, until):
+    """One request of a talk or of a draft -> its text; Refused - with its silence for PATIENCE too; Cancelled - at once."""
+    got, came = [], threading.Event()
+
+    def ask():
+        try:
+            got.append(_asked(state, cfg, lang, pcm))
+        except Exception as e:  # noqa: BLE001 - whatever it was, the model here makes the sound out
+            code = getattr(e, "code", None) or getattr(e, "kind", None)
+            got.append(Refused(code if isinstance(code, str) and code.startswith("cloud_") else "cloud_failed"))
+        came.set()
+    # a thread: neither a cancel nor the end of the patience waits for the network
+    threading.Thread(target=ask, daemon=True, name="voice-cloud").start()
+    end = min(until, time.monotonic() + PATIENCE + len(pcm) / 2 / stream.RATE / SOUND)
+    while not came.wait(0.02):
+        if cancel.is_set():
+            raise stream.Cancelled()
+        if time.monotonic() >= end:
+            raise Refused("cloud_failed")
+    if cancel.is_set():
+        raise stream.Cancelled()
+    if isinstance(got[0], Refused):
+        raise got[0]
+    return got[0]
+
+
 class Ears:
     """ChatGPT in one talk. told(event) - to the page: {k: "ears", why, name} - it refused, and `name` hears for now ("" -
     nobody does)."""
@@ -88,7 +114,7 @@ class Ears:
             return None
         if time.monotonic() >= self._again or not control.name(self.state):
             try:
-                text = self._answer(pcm, cancel, until)
+                text = answer(self.state, self._cfg(), self._lang, pcm, cancel, until)
             except Refused as e:
                 self._refused(e.code)
                 if not control.name(self.state):   # nobody stands in: the stream asks more seldom, as of any recognition
@@ -108,27 +134,3 @@ class Ears:
         if why != self._why:   # once: not again every REST seconds of a day without the limit
             self._why = why
             self._told({"k": "ears", "why": why, "name": name})
-
-    def _answer(self, pcm, cancel, until):
-        got, came = [], threading.Event()
-
-        def ask():
-            try:
-                got.append(_asked(self.state, self._cfg(), self._lang, pcm))
-            except Exception as e:  # noqa: BLE001 - whatever it was, the model here makes the sound out
-                code = getattr(e, "code", None) or getattr(e, "kind", None)
-                got.append(Refused(code if isinstance(code, str) and code.startswith("cloud_") else "cloud_failed"))
-            came.set()
-        # a thread: neither a cancel nor the end of the patience waits for the network
-        threading.Thread(target=ask, daemon=True, name="voice-cloud").start()
-        end = min(until, time.monotonic() + PATIENCE + len(pcm) / 2 / stream.RATE / SOUND)
-        while not came.wait(0.02):
-            if cancel.is_set():
-                raise stream.Cancelled()
-            if time.monotonic() >= end:
-                raise Refused("cloud_failed")
-        if cancel.is_set():
-            raise stream.Cancelled()
-        if isinstance(got[0], Refused):
-            raise got[0]
-        return got[0]

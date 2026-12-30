@@ -9323,7 +9323,7 @@
  "web.voicehelp.install_codex": "Codex installieren",
  "web.voicehelp.list_all": "Erkennungsmodell",
  "web.voicehelp.login": "Anmelden",
- "web.voicehelp.m_chatgpt": "Der Ton geht an OpenAI und kann dort 30 Tage gespeichert werden, zählt zu Ihrem ChatGPT-Limit, diktierte Wörter erscheinen erst nach dem Stoppen",
+ "web.voicehelp.m_chatgpt": "Der Ton geht an OpenAI, kann dort 30 Tage gespeichert werden und zählt zu Ihrem ChatGPT-Limit",
  "web.voicehelp.m_cohere": "Arabisch und Englisch, braucht etwa 4 GB Speicher",
  "web.voicehelp.m_fun": "31 Sprachen",
  "web.voicehelp.m_gigaam": "nur Russisch",

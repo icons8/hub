@@ -33,14 +33,16 @@ attaches to each session's next message only what it has not seen yet; the page 
   answers you, and for dictation: on a busy machine the words come into the field while you speak and not many seconds
   later, and so does the exact text after you stop. Nothing to set up; where the system gives no such priority it all works
   as before. After `hub restart web`; for voice messages in Telegram - after `hub restart`
-- One model hears both your dictation and voice control: the one selected in Settings → Modules → Voice. Pick another and
-  voice control hears with it from your next phrase, in a talk that is going on too - no restart, no turning the
+- One model hears both your dictation and voice control: the one selected in Settings → Modules → Voice. Pick another
+  and voice control hears with it from your next phrase, in a talk that is going on too - no restart, no turning the
   microphone off and on. Between a model that is on the hub already and ChatGPT (where the build has it and the hub is
   signed in) the press takes effect at once: worth trying when the hub's machine is busy, for ChatGPT does not depend on
-  its load; the sound then goes to OpenAI. When ChatGPT refuses or stays silent, the model on the hub makes out that same
-  phrase, and the plate says who is listening for now. Voice control was tried with Parakeet Ultra and ChatGPT; the row of
-  any other model says that it was not. The hub's log names what each phrase was heard by. Works after `hub restart web`;
-  reload the page
+  its load; the sound then goes to OpenAI. When ChatGPT refuses or stays silent, the model on the hub makes out that
+  same phrase, and the plate says who is listening for now. With "Show words while dictating" on, ChatGPT gives the
+  words of a dictation while you speak too, the first of them in two or three seconds; it is asked for them about once a
+  second, which counts toward your ChatGPT limit. When it refuses, the model on the hub goes on with the words. Voice
+  control was tried with Parakeet Ultra and ChatGPT; the row of any other model says that it was not. The hub's log
+  names what each phrase was heard by. Works after `hub restart web`; reload the page
 - The liaison, the session that talks to other hubs, can see where a card it has put to you stands: open, answered or
   withdrawn. Only its own recent card opens to it: your other cards, messages, tasks and the sessions' conversations stay
   closed, for it reads other hubs' words. Nothing to set or restart — thanks: @eniwito

@@ -2,10 +2,12 @@
 after the stop (transcribe.py); the draft is only what the person sees until then.
 
 A draft is given by the recognizer that gives the exact text, or by none: two different ones would disagree in front of the
-person. Which recognizer that is, nobody above this file knows: `opener` says whether there is a draft here, and `Draft`
-is one recording. A recognizer that can give a draft has a row in SOURCES: (cfg, state) → a function that opens its ears
-for one recording, or None. The ears: `hear(pcm, cancel, until)` as modules/voice/stream.py asks for it, `off` — why there
-is no more of the draft ("" — there is), `stop()` — nothing of it runs any more when it returns.
+person (the one exception: ChatGPT refused in the middle, and the model on this machine goes on - clouddraft.py). Which
+recognizer that is, nobody above this file knows: `opener` says whether there is a draft here, and `Draft` is one recording.
+A recognizer that can give a draft has a row in SOURCES: (cfg, state) → a function that opens its ears for one recording, or
+None. The ears: `hear(pcm, cancel, until)` as modules/voice/stream.py asks for it, `off` — why there is no more of the draft
+("" — there is), `stop()` — nothing of it runs any more when it returns; `tempo`, where they have one, — what of TEMPO is
+other for them.
 
     draft = opener(cfg, state)()          # the recording begins
     draft.feed(pcm, still)                # 16 kHz, 16 bits, one channel, about ten times a second
@@ -23,9 +25,9 @@ import difflib
 import threading
 import time
 
-from modules.voice import localdraft, stream, transcribe
+from modules.voice import clouddraft, localdraft, stream, transcribe
 
-SOURCES = {"local": localdraft.source}   # voice.cmd and the cloud: no draft
+SOURCES = {"local": localdraft.source, "cloud": clouddraft.source}   # voice.cmd: no draft
 SILENT = 15   # s without a piece of sound: the page went without a word
 RATE = stream.RATE
 # how the sound is asked for (stream.Stream): made out as one up to 12 s, a longer one is cut at the quietest moment of the last
@@ -100,7 +102,7 @@ class Draft:
     def __init__(self, ears, clock=time.monotonic):
         self._ears, self._clock, self._lock = ears, clock, threading.Lock()
         self._seen, self._fed = Steady(), clock()
-        self._stream = stream.Stream(ears.hear, self._told, clock=clock, gone=self._gone, tempo=TEMPO)
+        self._stream = stream.Stream(ears.hear, self._told, clock=clock, gone=self._gone, tempo={**TEMPO, **getattr(ears, "tempo", {})})
 
     def feed(self, pcm, still):
         """The next piece of the sound. still - ms since its last loud moment; None - there has been none yet. The recording is
@@ -122,9 +124,9 @@ class Draft:
         return self._ears.off
 
     def passes(self):
-        """For the log: how many passes there were, and how long one took."""
+        """For the log: how many passes there were, how long one took and by whom, where the ears say it."""
         took = sorted(getattr(self._ears, "passes", ()))
-        return f"{len(took)} passes" + (f", {took[len(took) // 2]:.2f} s each" if took else "")
+        return f"{len(took)} passes" + (f", {took[len(took) // 2]:.2f} s each" if took else "") + getattr(self._ears, "by", "")
 
     def quiet(self):
         """s since the last piece of the sound."""
