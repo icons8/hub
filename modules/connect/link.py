@@ -636,7 +636,7 @@ class Link:
             from core import i18n, spool
             spool.put(os.path.join(self.state_dir, "spool"), "owner.notify", None,
                       {"id": f"connect-{dev}", "title": i18n.t("connect.paired_title", device=name),
-                       "text": i18n.t("connect.paired_text"), "urgent": False, "channel": "core", "owner": False,
+                       "text": i18n.t("connect.paired_text"), "urgent": False, **watch.FROM,
                        "connect": {"kind": "paired", "device": dev, "name": d.get("name") or "",
                                    "model": d.get("model") or "", "os": d.get("os") or ""}},
                       src="web" if self.role == "page" else "files")

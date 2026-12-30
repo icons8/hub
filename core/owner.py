@@ -303,10 +303,10 @@ def _prune_notices(notices, now):
 
 
 def notice_marks(data):
-    """what a notice's row in the hub's feed carries beside its words: urgent, and the core's own offer to use another
-    hub-connect server (modules/connect/watch.py) — the page puts its two buttons under it"""
+    """what a notice's row in the hub's feed carries beside its words: urgent, and the page's own offer to use another
+    hub-connect server (modules/connect/watch.py; not a module's or a session's) — the page puts its two buttons under it"""
     about = data.get("connect")
-    down = data.get("channel") == "core" and isinstance(about, dict) and about.get("kind") == "down"
+    down = data.get("channel") == "web" and isinstance(about, dict) and about.get("kind") == "down"
     return {"urgent": bool(data.get("urgent")), **({"connect": {"kind": "down"}} if down else {})}
 
 
