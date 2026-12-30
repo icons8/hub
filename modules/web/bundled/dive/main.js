@@ -15,7 +15,8 @@ import { go } from "/static/js/dialogs.js";
 import { S } from "/static/js/state.js";
 import { setLiveKey } from "/static/js/livekey.js";
 import { newClientId, post, receiptOf, sendMessage } from "/static/js/api.js";
-import { going } from "/static/js/drafts.js";
+import { going, keep as keepDraft, unsent as tried } from "/static/js/drafts.js";
+import { sendSig } from "/static/js/composer.js";
 import { createCloud, reads } from "./cloud.js";
 import { createEars } from "./ears.js";
 import { attachErrands } from "./errands.js";
@@ -106,6 +107,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     },
     changed(st) {
       if (["done", "stopped"].includes(st.mode)) { waits.get(st.no)?.(st); waits.delete(st.no); if (st.mode === "done") doneAt = Date.now(); }
+      // the plans that waited behind it are dropped with it (plan.js): whoever waits for one of them is told, or nothing more is done
+      if (st.mode === "stopped") for (const [n, ok] of [...waits]) { waits.delete(n); ok({ mode: "stopped", why: "asked", results: [] }); }
       draw();
     },
   });
@@ -135,14 +138,20 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // a list the person has opened under the plate (errands.js) stays until they close it: the plate's next word waits for
     // that, but for one that wants them now - what is about to be sent, a word that asks them to say it again
     const held = !going_ && !note?.asks && attached.find((p) => p.holds?.());
-    const told_ = going_ || (held ? held.news(true) : null) || note || attached.map((p) => p.news?.(!going_ && !note)).find(Boolean) || leftover();
+    const told_ = going_ || (held ? held.news(true) : null) || note || tidings(!going_ && !note) || leftover();
     const shown = told_ && !told_.grows ? [told_.line, told_.more, told_.label && `[${told_.label}]`].filter(Boolean).join(" | ") : "";
     if (shown !== plate) { plate = shown; plateAt = performance.now(); if (shown) mic.trace?.({ k: "plate", text: shown.replaceAll(NAME, "") }); }
     // the sign: it acts; it hears them (also while an earlier phrase is still with the model); it thinks; it listens
     const view = { mode: acting || stands ? (leaves ? "sending" : "acting") : thinking ? "thinking" : told_ ? "answer" : "listening",
       sign: acting ? "stop" : voice ? "wave" : thinking ? "dots" : "wave", act: acting, voice, note: told_ };
     cloud.show(view);
-    for (const p of attached) p.show?.({ ...view, word: "", line: told_?.line || "", more: told_?.more || "", press: told_?.press, label: told_?.label, stay: told_?.stay, wait: told_?.wait });
+    for (const p of attached) p.show?.({ ...view, word: "", line: told_?.line || "", more: told_?.more || "", press: told_?.label ? told_.press : null, label: told_?.label, stay: told_?.stay, wait: told_?.wait });
+  }
+  // the news of the parts: one of them is said, and only that one is taken for said (each part marks it so when it is asked)
+  function tidings(free) {
+    let got = null;
+    for (const p of attached) got ||= p.news?.(free);
+    return got;
   }
   // sent - its request is on the way: the words stand, there is nothing to press any more
   function standing(h, sent) {
@@ -411,7 +420,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
       // itself. Its beginning stands under the plate
       if (a.no <= unsure) { a.kinds = a.kinds.filter((k) => k !== "more"); return; }
       carry = { text: saidOf(a), no: a.no, said: from(a) };
-      return awaited(a);
+      return a.no < no ? undefined : awaited(a);   // (what they said next is with the model already: it is the end itself)
     }
     if (x.do === "ok" || x.do === "none") return;
     // a list of remarks is being said: the model tells which phrase is the next of them, and whom the list is handed to
@@ -756,12 +765,17 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const all = [...unsent.splice(0), ...hold.clear().filter((h) => h.kind === "pass"),
       ...(unended && carry?.no === unended.no ? [{ text: carry.text, to: reader(onScreen() || hubName()) }] : []),   // a phrase whose end was waited for
       ...[...asks.values()].filter((a) => a.no > closed && !a.done && !a.kinds.length).map((a) => ({ text: saidOf(a), to: reader(onScreen() || hubName()) }))];
-    const by = new Map();
+    const by = new Map(), ids = new Map(all.filter((x) => typeof x.id === "string").map((x) => [x.text, x.id]));
     for (const x of all) by.set(x.to, [...(by.get(x.to) || []), x.text]);
     const out = [];
     for (const [name, texts] of by) {
       const text = texts.join(" ");
-      if (name && boxes.get(name) && fieldFree(name)) { S.drafts[name] = S.dictated[name] = text; boxes.get(name).refresh(); } else if (name && !boxes.get(name) && !plain(S.drafts[name] || "")) S.drafts[name] = text; else out.push(text);
+      if (!name || (boxes.get(name) ? !fieldFree(name) : plain(S.drafts[name] || ""))) { out.push(text); continue; }
+      keepDraft(name);   // (a field that has not been drawn on this page is not kept by itself: a reload would take the words)
+      S.drafts[name] = text;
+      // the hub may still have them, though it has not said so: sent from the field they go under the same number, one message
+      if (texts.length === 1 && ids.get(text)) tried.set(name, { sig: sendSig({ session: name, text }), client_id: ids.get(text) });
+      if (boxes.get(name)) { S.dictated[name] = text; boxes.get(name).refresh(); }
     }
     return out;
   }
