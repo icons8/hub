@@ -2,6 +2,7 @@
 Codex (not to Claude), and «Sign in» starts the hub's device-code sign-in (POST /api/codex/login, as «Settings →
 Codex») and shows the code to enter and Codex's link; there is no «Setup» tab to go to."""
 import tests  # noqa: F401
+import threading
 from unittest import mock
 
 from core import i18n
@@ -58,6 +59,49 @@ class CodexSetupPage(PageInChrome):
         self.assertEqual(got[6]["eval"], URL)
         self.assertEqual(got[10]["eval"], [False, 0])
         self.assertEqual(len(started), 1)
+
+    def test_accounts_shows_the_code_just_given_and_drops_it_when_the_sign_in_ends(self):
+        # an earlier sign-in's code is on the page: the new one comes with the answer, before any snapshot of it
+        st, codes = [{"info": {"url": URL, "code": "OLD-0000"}}], ["NEW-1111", "NEW-2222"]
+
+        def snapshot(status):
+            st[0] = status
+            self.ev("session.said", "maps", text=f"Beacon {status}")
+            self.settle()
+
+        def start_login(state_dir, wait=15.0, **kw):
+            code = codes.pop(0)
+            if not codes:   # the second one: a snapshot comes while its code is waited for
+                snapshot({"pid": {"pid": 1}})
+                self.assertTrue(self.gone.wait(10))
+                st[0] = {"info": {"url": URL, "code": code}}
+            return {"url": URL, "code": code}
+        real = self.web.config
+        self.enterContext(mock.patch.object(self.web, "config", lambda: {**real(), "host": "codex"}))
+        self.enterContext(mock.patch("core.codexcli.start_login", start_login))
+        self.enterContext(mock.patch("core.codexcli.page_status", lambda state_dir: st[0]))
+        self.gone = threading.Event()
+        self.ev("session.requested", "maps", session_id="s-m", cwd="/w")
+        code = "(document.querySelector('.cx-usercode')?.textContent || '')"
+        note = "document.querySelector('.eng-cx .ac-note').textContent"
+        press = {"eval": "document.querySelector('.eng-cx .eng-signin .btn').click(), 1"}
+
+        def until(js):
+            self.assertTrue(self.page({"until": js, "ms": 10000})[0]["until"], js)
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"})
+        until(f"{code} === 'OLD-0000'")
+        self.page(press)
+        until(f"{code} === 'NEW-1111'")
+        failed = {"ok": False, "why": "the code expired"}
+        snapshot({"info": {"url": URL, "code": "NEW-1111"}, "result": failed})
+        until(f"!{code} && {note}.includes('the code expired')")
+        self.page(press)
+        until(f"{note} === '\u2026'")   # the earlier refusal is not said of this one
+        self.page({"sleep": 1500})
+        self.gone.set()
+        until(f"{code} === 'NEW-2222'")
+        snapshot({"info": {"url": URL, "code": "NEW-2222"}, "result": failed})
+        until(f"!{code} && {note}.includes('the code expired')")
 
 
 def load_tests(loader, standard, pattern):

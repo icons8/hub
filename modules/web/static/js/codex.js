@@ -44,20 +44,25 @@ function windowsLine(windows, now) {
 }
 
 // what a press here said and what is under way: the section is drawn from it (parts.js). code — a link and a code the answer gave,
-// until the core's own comes with the snapshot (cx.page); going — the sign-in on its way, by whose it is
-let said = "", code = null, going = "";
+// until the core's own comes with the snapshot (cx.page); going — the sign-in on its way, by whose it is; before — what the
+// core said of a sign-in as the press was made and answered: until it says something else, that is of an earlier one
+let said = "", code = null, going = "", before = null;
+const told = () => JSON.stringify(S.snap?.codex?.page ?? null);
 const say = (text) => { said = text; render(); };
 async function signIn(whose, path, body) {
   going = whose;
   code = null;
+  before = told();
   say("…");
   const r = await post(path, body), d = r.data || {};
   going = "";
+  before = told();   // a snapshot may have come meanwhile, of a sign-in that has no code yet
   if (d.code && !r.error) code = d;
   say(r.error ? t("web.codex.failed", { why: r.error }) : d.code ? "" : t("web.codex.done"));
 }
 async function signOut() {
   going = "out";
+  before = told();
   say("…");
   const r = await post("/api/codex/logout", {});
   going = "";
@@ -65,9 +70,9 @@ async function signOut() {
 }
 // the code to enter now and the words under it
 function answer(page) {
-  if (page) code = null;
-  const now = page && page.code && !page.result ? page : code;
-  return [now ? codeBox(now.url, now.code, now.account) : null, page && page.result && !page.result.ok ? t("web.codex.failed", { why: page.result.why || "" }) : said];
+  if (before !== null && told() !== before) before = code = null;
+  const now = code || (page && page.code && !page.result ? page : null);
+  return [now ? codeBox(now.url, now.code, now.account) : null, before === null && page && page.result && !page.result.ok ? t("web.codex.failed", { why: page.result.why || "" }) : said];
 }
 
 // the row's state is the core's (codexcli.pool_view: no | lost | busy | active | free) — here only its words

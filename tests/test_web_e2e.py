@@ -38436,16 +38436,16 @@ class CleanTheme(PageInChrome):
         self.addCleanup(stop.set)
         worker.start()
         top = "document.querySelector('.boards-body').scrollTop"
-        redraws = "window.__n"   # how many redraws changed something since the scroll was set
+        redraws = "window.__n"   # how many snapshots came since the scroll was set
         got = self.page({"size": [1200, 700]}, {"local": {"hub.boardOpen": '["maps"]'}}, self.go("#/s/maps"),
                         {"until": "document.querySelectorAll('.board .board-card').length === 30 && !!document.querySelector('.boards-body > .clean-recap')", "ms": 8000},
                         {"eval": "(() => { const b = document.querySelector('.boards-body'); b.scrollTop = 700; window.__n = 0;"
-                                 " addEventListener('hub-drawn', () => window.__n++);"
+                                 " import('/static/js/state.js').then(({S}) => { let was = S.snap; setInterval(() => { if (S.snap !== was) { was = S.snap; window.__n++; } }, 50); });"
                                  " return [b.scrollTop, b.scrollHeight - b.clientHeight]; })()"},
                         *[x for _ in range(5) for x in ({"sleep": 1500}, {"eval": top})], {"eval": redraws})
         self.assertEqual(got[4]["eval"][0], 700, got[4])   # the board is taller than the window: 700 is reachable
         self.assertGreater(got[4]["eval"][1], 700)
-        self.assertGreaterEqual(got[-1]["eval"], 3, "the page was not redrawn: the test proved nothing")
+        self.assertGreaterEqual(got[-1]["eval"], 3, "no snapshots came: the test proved nothing")
         self.assertEqual([g["eval"] for g in got[5:-1] if "eval" in g], [700] * 5)   # and the scroll stayed where it was put
 
     def test_clean_mirrors_in_a_right_to_left_language(self):
