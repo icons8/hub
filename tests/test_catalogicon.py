@@ -2,8 +2,10 @@
 catalog gives its plugins new icons at once, and the list of the installed shows them without a new version of each
 plugin. No catalog, entry, icon or file — the icon of the plugin's own folder, as before."""
 import tests  # noqa: F401 — keep the machine's settings out of the test
+import http.client
 import json
 import os
+import threading
 import unittest
 from unittest import mock
 
@@ -28,6 +30,9 @@ class Installed(test_web.WebTest):
         env = mock.patch.dict(os.environ, {"HUB_CONFIG": self.cfg_path})
         env.start()
         self.addCleanup(env.stop)
+        wait = mock.patch("modules.web.catalogicon.WAIT", 60)   # a busy machine: the read is waited for to its end
+        wait.start()
+        self.addCleanup(wait.stop)
         self.write({})
         self.src = Catalog(self, {"name": "shop", "plugins": [owl(icon="icons/owl.svg")]}, {"icons/owl.svg": TILE})
         marketplaces.add(self.state, self.cfg_path, self.src.bare)
@@ -157,6 +162,45 @@ class Installed(test_web.WebTest):
             self.assertEqual(git.call_count, calls)
         with mock.patch.object(catalogicon, "RETRY", 0):
             self.assertIn("icon_own", self.row())
+
+    def test_a_hung_git_holds_no_snapshot_and_the_icons_held_stay_meanwhile(self):
+        from modules.web import catalogicon
+        before, go, load = self.row()["icon"], threading.Event(), catalogicon._load
+        self.addCleanup(go.set)
+        self.release(owl(icon="icons/owl.svg"), files={"icons/owl.svg": OLD.replace("8 8", "9 9")})
+
+        def hung(*args):
+            go.wait(60)
+            return load(*args)
+        with mock.patch.object(catalogicon, "_load", side_effect=hung) as read, mock.patch.object(catalogicon, "WAIT", 0.05):
+            self.assertEqual([self.row()["icon"] for _ in range(3)], [before] * 3)
+            self.assertEqual(read.call_count, 1)   # one read, however many snapshots came meanwhile
+            self.assertEqual(self.served(before), OLD.replace("8 8", "9 9"))   # the address of before still opens
+            done = catalogicon._READING[self.state][0]
+            go.set()
+            self.assertTrue(done.wait(60))
+            self.assertNotEqual(self.row()["icon"], before)
+
+    def test_a_read_that_broke_leaves_the_plugins_own_icon_and_ends(self):
+        from modules.web import catalogicon
+        with mock.patch.object(catalogicon, "_load", side_effect=KeyError("shape")), mock.patch.object(threading, "excepthook"):
+            self.assertOwn()
+        self.assertNotIn(self.state, catalogicon._READING)
+
+    def test_the_icon_is_served_closed_as_before(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        self.addCleanup(c.close)
+        heads = []
+        for url in (self.row()["icon"], "/api/marketplaces/icon?catalog=shop&entry=owl"):   # the address of an older page
+            c.request("GET", url, headers={"Host": f"127.0.0.1:{self.port}", "X-Hub": "1"})
+            r = c.getresponse()
+            self.assertEqual((r.status, r.read().decode().replace("\r\n", "\n")), (200, TILE))
+            heads.append({k: r.getheader(k) for k in ("Content-Type", "Content-Security-Policy", "X-Content-Type-Options", "Cache-Control")})
+        self.assertEqual(heads[0], heads[1])
+        policy = heads[0].pop("Content-Security-Policy")   # the server adds its own part (frame-ancestors) after these
+        self.assertTrue(policy.startswith("default-src 'none'; style-src 'unsafe-inline'; sandbox"), policy)
+        self.assertEqual(heads[0], {"Content-Type": "image/svg+xml", "X-Content-Type-Options": "nosniff",
+                                    "Cache-Control": "private, max-age=300"})
 
 
 class Listed(Installed):

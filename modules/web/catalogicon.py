@@ -16,9 +16,11 @@ from urllib.parse import quote
 from core import catalog, codestore, marketplace, marketplaces, pluginicon
 
 RETRY = 60        # seconds until a catalog that did not read is tried again
+WAIT = 1.0        # seconds a snapshot waits for a read, counted from its start: a hung git does not hold the page
 BATCH = 100       # icons per git call: a command line has a limit (32K characters on Windows)
 _LOCK = threading.Lock()
 _TILES_LOCK = threading.Lock()   # its own: opening the catalog does not hold up a snapshot
+_READING = {}     # state folder -> (set when the read is over, until when to wait for it)
 _TILES = {}       # (state folder, catalog) -> {"key", "at", "failed", "names": the entries whose icon is a tile}
 _HELD = {}        # state folder -> {"key", "at", "failed", "rows": {plugin: (catalog, entry)}, "files": {(catalog, commit, entry): (bytes, ext)}}
 
@@ -107,16 +109,38 @@ def _load(state_dir, cats, exts):
     return rows, files, failed
 
 
+def _renew(state_dir, key, cats, exts, done):
+    """The thread that reads: git runs here, never under the lock a snapshot takes."""
+    rows, files, failed = {}, {}, True
+    try:
+        rows, files, failed = _load(state_dir, cats, exts)
+    finally:
+        with _LOCK:
+            _HELD[state_dir] = {"key": key, "at": time.monotonic(), "failed": failed, "rows": rows, "files": files}
+            _READING.pop(state_dir, None)
+        done.set()
+
+
 def _held(state_dir, cfg):
+    """What was read for this state of the catalogs and the installs. A new state is read in a thread and waited for up to
+    WAIT from its start; a git slower than that leaves the snapshot what was held before, a later one takes the new."""
     exts = _installs(cfg)
     cats = _catalogs(cfg, {x["market"] for x in exts.values()})
     key = json.dumps([cats, exts], sort_keys=True)
     with _LOCK:
-        got = _HELD.get(state_dir)
-        if not got or got["key"] != key or got["failed"] and time.monotonic() - got["at"] >= RETRY:
-            rows, files, failed = _load(state_dir, cats, exts)
-            got = _HELD[state_dir] = {"key": key, "at": time.monotonic(), "failed": failed, "rows": rows, "files": files}
-        return got
+        got, reading = _HELD.get(state_dir), _READING.get(state_dir)
+        if got and got["key"] == key and not (got["failed"] and time.monotonic() - got["at"] >= RETRY):
+            return got
+        if not cats:   # nothing to read: no thread for a hub without plugins from catalogs
+            got = _HELD[state_dir] = {"key": key, "at": time.monotonic(), "failed": False, "rows": {}, "files": {}}
+            return got
+        if not reading:
+            reading = _READING[state_dir] = (threading.Event(), time.monotonic() + WAIT)
+            threading.Thread(target=_renew, args=(state_dir, key, cats, exts, reading[0]), name="catalogicon", daemon=True).start()
+    done, until = reading
+    done.wait(max(0.0, until - time.monotonic()))
+    with _LOCK:
+        return _HELD.get(state_dir) or {"rows": {}, "files": {}}
 
 
 def over(plugins, state_dir, cfg):
