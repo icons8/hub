@@ -612,6 +612,7 @@ final class HubClient {
         while true {
             let (u, reused) = try ready.map { (upstream: $0, reused: true) } ?? take(files: false, fresh: again)
             ready = nil
+            u.idleSince = nil   // at work: the time of this answer is no idling (the caller looks at `fits` once more)
             do {
                 try u.write(head(method: "GET", target: target, files: false, headers: headers, bodyLength: nil))
                 let r = Reader(u)
