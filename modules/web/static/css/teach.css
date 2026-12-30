@@ -91,7 +91,7 @@ main .feed-inner.how-page { max-width: none; }
 :root:not(.th-clean) .how .pic.right .top-row { display: none; }
 :root:not(.th-clean) .how .top-row { height: 44px; align-items: center; }
 :root:not(.th-clean) .how .top-row > .teach-head.small { --first-face: 24px; top: 0; }
-:root:not(.th-clean) .how .did { margin: 0 20px 0 6px; }
+:root:not(.th-clean) .how .did { margin: 0 var(--space-500) 0 var(--space-150); }
 @container how (max-width: 700px) {
   :root:not(.th-clean) .how .pic:is(.beside, .over) { padding: 12px; margin-top: 0; }
   :root:not(.th-clean) .how .pic.over:not(.right) { padding-top: 0; }
