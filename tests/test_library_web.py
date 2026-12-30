@@ -13,6 +13,7 @@ from unittest import mock
 import platforms
 from core import library
 from core.daemon import Hub
+from modules.files import shows
 from modules.web import library as weblib
 from tests.test_snapshot import NullHost
 
@@ -373,7 +374,7 @@ class Gate(unittest.TestCase):
         src, copy = self.sent("proj", "docs", "plan.md")
         self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True})
         letter = "\u03bb".encode()                                       # cut in two at the end of what is read
-        src, copy = self.sent("proj", "docs", "long.md", text=b"x" + letter * weblib.HEAD)
+        src, copy = self.sent("proj", "docs", "long.md", text=b"x" + letter * shows.HEAD)
         self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True})
 
     def test_a_sent_file_files_cannot_show_is_downloaded(self):
@@ -410,6 +411,27 @@ class Gate(unittest.TestCase):
         os.remove(src)
         os.makedirs(src)                                                 # a folder in its place
         self.assertEqual(self.gate(shown={copy}).ways(copy, copy, src), {"api": copy})
+
+    def test_a_report_opens_as_far_as_files_draws_it_not_as_far_as_it_reads_a_text(self):
+        """An html file is shown as a page (/render), whatever its size as a text or its encoding: the tile of a report over
+        2 MB was a download, while the chat's link opened it."""
+        big = b"<h1>Report</h1>" + b"<p>row</p>" * 300_000
+        for name, body in (("report.html", big), ("REPORT.HTM", big), ("latin.html", b"<p>caf\xe9</p>")):
+            with self.subTest(name=name):
+                src, copy = self.sent("proj", name, text=body)
+                self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True})
+                os.remove(src)
+                self.assertEqual(self.gate(shown={copy}).ways(copy, copy, src), {"api": copy, "files": True})
+                self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})       # not sent: nothing new opens
+        src, copy = self.sent("proj", "notes.md", text=big)                             # a text of that size is not read
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})
+
+    def test_a_vector_picture_opens_and_an_office_document_is_downloaded(self):
+        src, copy = self.sent("proj", "map.svg", text=b"<svg>" + b"<g/>" * 600_000 + b"</svg>")
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True})
+        for name in ("plan.docx", "costs.xlsx", "talk.pptx"):
+            src, copy = self.sent("proj", name, text=b"PK\3\4\0\0\xff\xfe")
+            self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy}, name)
 
     def test_a_path_no_disk_takes_is_not_listed(self):
         odd = os.path.join(self.dir, "a\0b.md")

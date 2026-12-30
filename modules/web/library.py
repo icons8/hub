@@ -8,7 +8,6 @@ web.own_file/web.shown_file) or "Files" opens it for this client (Files.locate: 
 the whole disk from the machine itself). A file neither serves for this client is not listed for it. A written file
 inside a git repository is code of a branch, not listed (its folder is in "Files"); off with files.library: false.
 """
-import codecs
 import json
 import os
 import random
@@ -37,7 +36,6 @@ DISK_TTL = 300         # seconds (to twice that, spread) what the disk said of a
 MADE_TTL = 60          # seconds a list of tiles is answered again while its library has not changed
 NONE_TTL = 10          # seconds "not listed" of a missing file holds; made by other than a Write (no new row), it shows
                        # once the list itself is made again (MADE_TTL)
-HEAD = 64 << 10        # bytes of a sent file's source read to tell a text from an archive
 _DISK = {}             # (library, key, path, copy, written, local) -> (until when, (ways, size) or None)
 _MADE = {}             # (library, session, local) -> (its generation, its people, when, tiles): _tiles of an unchanged library
 
@@ -142,30 +140,15 @@ class Gate:
         fresh, self.read = not self.read, True
         return self.web.shown_file(p, fresh=fresh)
 
-    def _reads(self, path):
-        """Whether "Files" shows this file rather than says it cannot: a picture, a video, a sound, a pdf, or text of a size
-        it reads (Files.read). Its start is enough to tell a text from an archive."""
-        from modules.files import server
-        if server.kind_of(path) == "pdf" or library.kind_of(path) in ("image", "media"):   # not a .psd: no browser draws it
-            return True
-        try:
-            if os.path.getsize(path) > server.MAX_READ:
-                return False
-            with open(path, "rb") as f:
-                head = f.read(HEAD)
-            codecs.getincrementaldecoder("utf-8")().decode(head)   # a letter cut at the end of the head is no error
-        except (OSError, UnicodeDecodeError):
-            return False
-        return b"\0" not in head
-
     def _sent_opens(self, source, copy):
         """Whether the feed's link of a sent file (/open, sentfile.js) shows it to this client: its source wherever that
-        opens — also one that has outgrown what "Files" reads — else the kept copy (modules/files/sentcopy.py)."""
+        opens — also one that has outgrown what "Files" shows — else the kept copy (modules/files/sentcopy.py)."""
+        from modules.files.shows import shows
         if source and "\0" not in source and netpaths.reachable(source, lambda: self.files.roots(self.local)) \
                 and self.files.locate(source, self.local):
-            return self._isfile(source) and self._reads(source)
+            return self._isfile(source) and shows(source)
         kept = sentcopy.spelled(self.web.state_dir, copy) if self._isfile(copy) else None
-        return bool(kept and self._shown(kept)) and self._reads(kept)
+        return bool(kept and self._shown(kept)) and shows(kept)
 
     def ways(self, path, copy=None, source=None):
         """{"api": the path /api/file serves, "files": whether "Files" opens it} — empty when neither: not listed. source:
