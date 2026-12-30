@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, insertback, journal, layout,
                   keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, fyistep, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
@@ -2247,6 +2247,10 @@ def _pruned(st, data):
         del st["messages"][mid]
 
 
+APPLY.on("core.started")(insertback.started)   # the processes of busy sessions are not known yet
+APPLY.on("host.error")(insertback.failed)   # a message put into a turn that the host could not type
+
+
 @APPLY.on("core.pruned", "core.slept", "core.dark", "core.imported", "core.started")
 def _core_facts(st, ev, kind, data, actions, ctx):
     """The core's own facts: pruned, slept, dark, imported, started."""
@@ -3552,7 +3556,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
     if kind == "turn.started" and data.get("marker"):
         sess.pop("stdin_unread", None)   # Claude Code took what its stdin held (queuebatch)
     if kind == "turn.started" and sess.get("inserted_unread"):
-        read = {data.get("marker"), *(data.get("also") or [])}
+        read = insertback.read(data)
         sess["inserted_unread"] = [m for m in sess["inserted_unread"] if m not in read]
         if not sess["inserted_unread"]:
             del sess["inserted_unread"]
@@ -3712,16 +3716,7 @@ def _session_move(st, ev, data, actions, name, kind, ts, sess, current, to, todo
         if sess["restarts"] > MAX_RESTARTS and sess["kind"] != "hub":
             to, todo = "failed", [a for a in todo if a == "kill"]   # do not raise, but kill a hung process
     if kind in ("session.started", "session.exited") or (current in chain.BUSY and to not in chain.BUSY):
-        # a new process or none: what the old one had in its stdin is gone with it; the turn ended (idle, or the process
-        # let go: the owner took it into his terminal, it ended itself): Claude Code read the insertion inside it (an
-        # insertion does not always get a turn with its mark), starts the next turn on it, or it went with the process
-        unread = fyistep.over(st, sess, kind, data, to, ts, _msg_move)
-        if kind == "session.exited" or kind == "session.started" and data.get("source") not in ("clear", "compact"):
-            sess.pop("stdin_unread", None)   # a new process or none: no line of the old stdin is read any more
-        elif unread:
-            sess["stdin_unread"] = True   # the same process may start the next turn on it: queuebatch waits for that turn
-        if kind == "session.exited" or kind == "session.started" and data.get("source") != "compact":
-            _run_outcomes_back(st, sess, ts)   # and /clear: a new Codex thread, the old one's input is gone
+        insertback.left(st, sess, kind, data, to, ts)   # what was put into the turn and not read
     if to in LIVE:
         sess.pop("stopped", None)   # woken: the "stopped by you" mark is history now
     if sess["state"] != to:
@@ -9029,7 +9024,8 @@ def inject_refused(st, msg):
         return NOT_QUEUED
     if msg.get("held"):
         return HELD_BY_HUB
-    if (st["sessions"].get(msg["session"]) or {}).get("state") != "busy":
+    sess = st["sessions"].get(msg["session"]) or {}
+    if sess.get("state") != "busy" or insertback.HOLD in sess:
         return NOT_IN_TURN
     if not injectable(msg):
         return QUEUE_ONLY
@@ -9322,7 +9318,7 @@ def _into_turn(st, msg, ts, actions):
     _msg_move(msg, "_inject", ts)
     msg["injected"], msg["delivered_at"] = True, ts
     _ride(st, msg)
-    _unread(st, msg)
+    insertback.unread(st, msg)
     _typed(msg, ts, actions, note=MID_TURN)
 
 
@@ -9383,7 +9379,7 @@ def _run_into_turn(st, msg, run, ts, actions):
     dark wake, and nothing rides with it (an FYI waits for a carrier of its own). Otherwise the queue, as before. Until
     Codex reports reading it (and no longer than to the next turn's start) it is in the session's run_unread: reading
     it then keeps the turn's marker (turn.started), and if the process or its thread goes first it comes back to the
-    queue (_run_outcomes_back). Claude Code keeps the queue: its turns are short."""
+    queue (insertback.left). Claude Code keeps the queue: its turns are short."""
     sess = st["sessions"].get(msg["session"]) or {}
     ran = (sess.get("engine_switch") or {}).get("from") or _engine(st, sess)   # the process now, not a pending switch's
     if ran != engines.CODEX or sess.get("kind") == "hub" or liaison.is_liaison(st, sess.get("name")) \
@@ -9396,7 +9392,7 @@ def _run_into_turn(st, msg, run, ts, actions):
         return
     _msg_move(msg, "_inject", ts)
     msg["injected"], msg["delivered_at"] = True, ts
-    _unread(st, msg)
+    insertback.unread(st, msg)
     sess["run_unread"] = [*(sess.get("run_unread") or ()), msg["id"]]
     _typed(msg, ts, actions, note=MID_TURN)
 
@@ -9461,37 +9457,12 @@ def _runs_into_turn(st, sess, ts, actions):
             _run_into_turn(st, m, run, ts, actions)
 
 
-def _run_outcomes_back(st, sess, ts):
-    """The process of a Codex session went (it crashed, it was relaunched — at the end of the turn too) or /clear began
-    a new thread before Codex read the run outcomes the core put into its turn (run_unread): they go back to the queue,
-    as they would have waited without the insertion. An executor's stop withdraws them before this
-    (session.stop_requested): nobody will read them."""
-    for mid in sess.pop("run_unread", None) or ():
-        m = st["messages"].get(mid)
-        if m and m["session"] == sess["name"] and m["state"] == "delivered":
-            _msg_move(m, "_unread_back", ts)
-            m.pop("injected", None)
-            m.pop("delivered_at", None)
-
-
 def by_watch_or_owner(data):
     """message.inject and message.weighed are the watchdog's (channel cli, as the owner's terminal), the owner's (the page,
     a module handle on his request) or the core's. A module or a plugin process (channel plugin) is none of them: an
     insertion of its own would push its message mid-turn past the queue, where urgent is the hub's or the owner's word
     (`--now`, `hub route … now`)."""
     return tools.from_owner(data) or data.get("channel") in (None, "core")
-
-
-def _unread(st, msg):
-    """An insertion mid-turn is "delivered" as soon as it is typed, but Claude Code reads it only between steps: until a
-    turn with its mark starts it is unread (the session's inserted_unread). The snapshot says so on the message
-    ("inserted, not read yet", views); a stop of an executor withdraws such lines (the session.stop_requested branch);
-    the end of the turn and a new process (session.started, session.exited) clear the list, so it does not grow."""
-    sess = st["sessions"].get(msg["session"])
-    if sess is not None:
-        # and the "FYI" lines that rode in the same input (_ride): delivered with it, unread with it
-        sess.setdefault("inserted_unread", []).extend([msg["id"], *(m["id"] for m in st["messages"].values() if m.get("with") == msg["id"])])
-        spoken.on_turn(st, sess, [msg], False)   # the turn may read it with no turn.started of its own
 
 
 def _may_rush(st, data, module=False):
@@ -9513,12 +9484,12 @@ def _rush(st, msg, ts, actions):
         return False
     msg["urgent"] = True
     sess = st["sessions"].get(msg["session"]) or {}
-    if msg.get("held") or sess.get("state") != "busy" or not injectable(msg) or "dark" in st:
+    if msg.get("held") or sess.get("state") != "busy" or insertback.HOLD in sess or not injectable(msg) or "dark" in st:
         return False   # in a dark wake (_dark) the turn hangs on the network: first in the queue at the full wake
     _msg_move(msg, "_inject", ts)
     msg["injected"], msg["delivered_at"] = True, ts
     _ride(st, msg)
-    _unread(st, msg)
+    insertback.unread(st, msg)
     did = msg.get("delegation")
     if did:   # this turn's result is also its reply: Claude Code does not always report an insertion as a marked turn (journal 09.10)
         if not sess.get("delegation"):

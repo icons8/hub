@@ -16,6 +16,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   from the chat; before, it was downloaded and nothing changed on the screen. When the original is gone or lies outside your
   project folders, the kept copy opens, to read only, from "Files" and from the chat (there it said "did not open"). An archive
   is still downloaded. Works after `hub restart web files`
+- A message that came in the middle of a session's turn is no longer lost when that turn is cut. If the session's process
+  ended before it read the message (a full restart of the hub, a crash), or the message could not be handed to it at all,
+  the message goes back to the queue and the session gets it with its next turn. Before, it stood as "delivered" though
+  nobody had read it. A message the session did read is not sent again. Nothing to set; works after `hub restart`
+  — thanks: @Eugenius-S (PR #311)
 
 ## 2026-12-30
 

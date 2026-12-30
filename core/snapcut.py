@@ -31,7 +31,7 @@ def outrun(line, shown, edit, limit):
 
 
 def _unread(st):
-    """Inserted mid-turn and no turn with its mark has started yet (reducer._unread): Claude Code reads stdin only between
+    """Inserted mid-turn and no turn with its mark has started yet (insertback.unread): Claude Code reads stdin only between
     steps, so "delivered" would say more than the core knows."""
     return {i for s in st["sessions"].values() for i in s.get("inserted_unread") or ()
             if (st["messages"].get(i) or {}).get("state") == "delivered"}
