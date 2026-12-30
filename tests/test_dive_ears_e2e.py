@@ -191,6 +191,13 @@ class Ears(D.Dive):
                          {"eval": "[opened, X.device(), told.some((x) => x[0] === 'over'), tracks[0].readyState, pieces.slice(at).every((p, i, all) => !i || p[0] === all[i - 1][0] + 1)]"})
         self.assertEqual(got, [[["desk", "headset"], "the headset microphone", False, "ended", True]])   # ... with no word of the plate, and the old one let go
 
+    def test_a_microphone_taken_anew_while_the_page_is_not_seen_stays_deaf_till_it_is(self):
+        # another tab is in front and a headset is put on: the new microphone was open, and the room was heard and acted on
+        got = self.hears({"sleep": 700}, D.js("X.hear(false)"), {"sleep": 500}, self.SWAP, {"until": "opened.length === 2 && X.device().includes('headset')", "ms": 8000},
+                         D.js("(window.at = pieces.length, beep(1000))"), {"sleep": 1500}, {"eval": "[tracks[1].enabled, pieces.length - at]"},
+                         D.js("X.hear(true)"), {"until": "pieces.length > at + 3", "ms": 5000}, {"eval": "[tracks[1].enabled]"})
+        self.assertEqual(got, [[False, 0], [True]])
+
     def test_what_was_being_said_into_the_microphone_that_goes_has_its_end(self):
         # its text comes as it is: the sound of the new microphone is not put to it as one phrase
         got = self.hears(D.js("beep(4000)"), {"until": "told.includes('on')", "ms": 5000}, {"sleep": 400}, self.SWAP, self.TAKEN,

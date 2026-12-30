@@ -16,9 +16,9 @@ PATH_MAX = 1000
 CWDS = 60          # folders a name without its folder is looked for in
 # Files that are keys by their kind. "Files" shows them to the owner; the model is not given them: the mask knows a key by
 # its look, and a password in such a file has none
-KEYS = re.compile(r"(?i)^(.*\.env(\..*)?|\.envrc|.*\.(pem|key|p12|pfx|jks|keystore|kdbx|keytab|tfvars)|.*\.tfstate(\..*)?|"
-                  r"id_(rsa|dsa|ecdsa|ed25519)(\.(?!pub$).*)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.my\.cnf|\.htpasswd|\.git-credentials|\.vault_pass|"
-                  r"credentials(\..*)?|secrets?(\..*)?|client_secret.*\.json|service-account.*\.json|auth\.json)$")
+KEYS = re.compile(r"(?i)^(.*\.env([._-].*)?|\.envrc|.*\.(pem|key|p12|pfx|jks|keystore|kdbx|keytab|tfvars)|.*\.tfstate(\..*)?|"
+                  r"id_(rsa|dsa|ecdsa|ed25519)(\.(?!pub$).*)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.my\.cnf|\.htpasswd|\.git-credentials|\.?vault[_-]pass(word)?(\..*)?|"
+                  r"credentials(\..*)?|secrets?(\..*)?|.*(credential|secret)s?([._-].*)?\.(json|ya?ml|toml|ini|cfg|conf|config|properties|xml|txt|csv|env)|\..*credentials?|client_secret.*\.json|service-account.*\.json|auth\.json)$")
 KEY_FOLDERS = {".ssh", ".aws", ".gnupg", ".kube", ".docker"}
 
 
