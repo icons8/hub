@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-30
+- The section of Settings where a phone or a Mac is paired is called "Devices" now, not "Phone": Settings → General →
+  Devices. Its address and all it does are as before; the notices, `hub remote connect` and the list of the bot's
+  commands say it the same way. Nothing to set; reload the page
 - Voice control makes out the first short word of a talk in your language: "yes", "stop" or "file" said right after the
   microphone comes on used to come out as a word of another language, or not at all, for there was no speech before it to
   tell the language by. The hub now has a few seconds of synthesized speech of its own in each of its languages, which the

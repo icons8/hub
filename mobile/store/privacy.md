@@ -68,7 +68,7 @@ children.
 
 ## Your choices and rights
 
-You can unpair a phone on the hub's page (Settings → General → Phone → Unpair), remove a hub in the app, turn
+You can unpair a phone on the hub's page (Settings → General → Devices → Unpair), remove a hub in the app, turn
 notifications off, or delete the app. We hold no account or profile about you. Questions or requests about your data:
 the developer e-mail on the app's store page, or an issue at https://github.com/icons8/hub/issues.
 
