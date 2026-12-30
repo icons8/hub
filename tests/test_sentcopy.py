@@ -12,7 +12,7 @@ from urllib.parse import quote, unquote
 
 import platforms
 from core import journal, shown
-from modules.files import sentcopy
+from modules.files import sentcopy, server, shows
 from modules.files.server import Files
 from modules.tailnet import access
 
@@ -136,6 +136,29 @@ class SentCopy(unittest.TestCase):
         self.assertEqual(tile["api"], named)
         self.assertEqual(bool(tile.get("files")), self.ask(f"/open?path=/gone/plan.md&alt={quote(named)}")[0] == 302)
         self.assertTrue(os.path.isfile(copy))
+
+    def test_what_is_offered_as_shown_is_what_the_files_server_shows(self):
+        """shows() against the server itself: a page by /render, a text by /api/read, each to its own limit."""
+        for name, limit in (("report.html", "MAX_RENDER"), ("plan.md", "MAX_READ")):
+            for size in (10, 11):
+                with self.subTest(name=name, size=size), mock.patch.object(server, limit, 10):
+                    path = self.sent(f"{name[:4]}{size}", name, text="x" * size)
+                    at = f"{name[:4]}{size}/{name}"
+                    if name == "plan.md":
+                        seen = json.loads(self.ask(f"/api/read?root={ROOT}&path={at}")[2])["text"] is not None
+                    else:
+                        seen = self.ask(f"/render/{ROOT}/{at}")[0] == 200
+                    self.assertEqual((shows.shows(path), seen), (size == 10, size == 10))
+        self.assertFalse(shows.shows(os.path.join(self.dir, "gone.html")))
+
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name == "posix", "links of a POSIX disk")
+    def test_a_link_is_judged_by_the_file_files_opens(self):
+        with open(os.path.join(self.proj, "report-12"), "wb") as f:
+            f.write(b"\0<h1>Report</h1>")
+        link = os.path.join(self.proj, "latest.html")
+        os.symlink("report-12", link)
+        self.assertEqual(self.ask(f"/open?path={quote(link)}")[1]["location"], "/#/proj/report-12")
+        self.assertFalse(shows.shows(link))
 
     def test_a_copy_is_only_read(self):
         copy = self.sent("c1", "plan.md")

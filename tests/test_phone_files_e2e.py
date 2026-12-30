@@ -157,7 +157,8 @@ class SectionOnPhone(E.PageInChrome):
         self.ev("session.requested", "a", session_id="s-a", cwd=d)
         self.ev("session.started", "a", session_id="s-a")
         for i, (name, body) in enumerate((("plan.md", b"# The plan\n\nThree map layers.\n"), ("tiles.zip", b"PK\3\4\0\xff"),
-                                         ("gone.md", b"# Kept\n\nOnly the copy is left.\n"))):
+                                         ("gone.md", b"# Kept\n\nOnly the copy is left.\n"),
+                                         ("report.html", b"<h1>Report</h1>" + b"<p>row</p>" * 300_000))):   # over what is read as a text
             copy = os.path.join(self.state, "attachments", f"c{i}", name)
             os.makedirs(os.path.dirname(copy))
             for p in (os.path.join(d, name), copy)[name == "gone.md":]:
@@ -179,7 +180,7 @@ class SectionOnPhone(E.PageInChrome):
         press = """(() => { const pressed = []; addEventListener('click', (e) => { const a = e.target.closest('a[target=_blank]');
             if (a) { e.preventDefault(); pressed.push(a.href); } });
           const by = (n) => [...document.querySelectorAll('.flib-grid > *')].find((t) => t.querySelector('.flib-name').textContent === n);
-          by('plan.md').click(); by('tiles.zip').click(); by('gone.md').click(); return pressed; })()"""
+          by('plan.md').click(); by('tiles.zip').click(); by('gone.md').click(); by('report.html').click(); return pressed; })()"""
         with mock.patch.object(weblib, "_tiles", lambda web, session, local, reading: tiles(web, session, False, reading)), \
                 mock.patch.object(self.web, "config", lambda: cfg):
             for look in ("classic", "clean"):
@@ -188,15 +189,22 @@ class SectionOnPhone(E.PageInChrome):
                             f"localStorage.setItem('hub.theme', JSON.stringify({{id: 'core:{look}'}}))")
                     got = self.page({"size": [390, 740]}, {"go": "about:blank", "look": None},
                                     {"go": f"http://127.0.0.1:{self.port}/#/x/files", "look": None, "init": init},
-                                    {"until": "document.querySelectorAll('.flib-grid > *').length === 3", "ms": 15000},
+                                    {"until": "document.querySelectorAll('.flib-grid > *').length === 4", "ms": 15000},
                                     *shot("section", look), {"eval": press})
-                    doc, archive, gone = got[-1]["eval"]
+                    doc, archive, gone, report = got[-1]["eval"]
                     self.assertIn("/open?path=" + quote(os.path.join(d, "plan.md"), safe=""), doc)
                     self.assertIn("/api/file?path=", archive)
                     see = self.page({"size": [390, 740]}, {"go": "about:blank"}, {"go": doc},
                                     {"until": "!!document.querySelector('#view .md h1')", "ms": 8000}, *shot("opened", look),
                                     {"eval": "document.querySelector('#view .md').textContent"})
                     self.assertIn("Three map layers.", see[-1]["eval"])
+                    self.assertIn("/open?path=" + quote(os.path.join(d, "report.html"), safe=""), report)
+                    see = self.page({"size": [390, 740]}, {"go": "about:blank"},
+                                    {"go": report, "init": "localStorage.setItem('files.view.html', 'src')"},   # "Code" chosen on a small one
+                                    {"until": "!!document.querySelector('#view iframe.frame')", "ms": 8000}, *shot("report", look),
+                                    {"eval": "fetch(document.querySelector('#view iframe.frame').src).then((r) => { window.__page = r.status; }), 1"},
+                                    {"until": "window.__page === 200", "ms": 8000})
+                    self.assertTrue(see[-1]["until"], see)
                     # only the copy is left: from the section and from the chat it opens, to read and to close
                     feed = self.page({"size": [390, 740]}, {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": init},
                                      {"until": "!!document.querySelector('.sent-file a[href*=\"gone.md\"]')", "ms": 15000},

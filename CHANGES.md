@@ -14,8 +14,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   and a whole example of a plugin's screen built from them — thanks: @kalimullin (PR #318)
 - Files on a phone (or any device but the hub's own machine): a document a session sent you opens when you press it, as it does
   from the chat; before, it was downloaded and nothing changed on the screen. When the original is gone or lies outside your
-  project folders, the kept copy opens, to read only, from "Files" and from the chat (there it said "did not open"). An archive
-  is still downloaded. Works after `hub restart web files`
+  project folders, the kept copy opens, to read only, from "Files" and from the chat (there it said "did not open"). An html
+  report opens too, whatever its size as a text (up to 64 MB). An archive is still downloaded. Works after `hub restart web files`
 - A message that came in the middle of a session's turn is no longer lost when that turn is cut. If the session's process
   ended before it read the message (a full restart of the hub, a crash), or the message could not be handed to it at all,
   the message goes back to the queue and the session gets it with its next turn. Before, it stood as "delivered" though
