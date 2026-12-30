@@ -134,8 +134,11 @@ class PlanEnded(Pool):
         self.refused()
         self.ev("account.switched", None, to="two", restart=True, blocked={"one": self.ts + 3600}, **{"from": "one"}, **CORE)
         self.ev("account.switched", None, to="one", restart=True, manual=True, force=True, **OWNER)
-        self.assertIsNone(self.seen())
-        self.assertNotIn("one", self.st["account"]["blocked"])
+        self.assertNotEqual(self.seen()["status"], "rejected")
+        self.ev("session.started", "maps")
+        self.refused("Failed to authenticate. API Error: 401 OAuth token has expired")   # paid for, and a one-off refusal
+        self.assertEqual(self.seen()["windows"]["auth"]["resets"], self.ts - 1 + reducer.AUTH_HOLD)
+        self.assertNotIn("plan", self.seen())
 
     def test_an_account_past_its_hold_is_no_reserve_while_another_works(self):
         self.refused()
@@ -144,6 +147,8 @@ class PlanEnded(Pool):
         self.ev("account.limits", None, account="two", status="allowed", type="five_hour", windows=five)
         got = budget.decide(self.st, ["one", "two"], 0.95, now, economy_at=0.8)
         self.assertEqual((got["mode"], got["account"]), ("economy", "two"))
+        got = budget.decide(self.st, ["one", "two"], 0.95, now, economy_at=0.8, renewable=("one",))
+        self.assertEqual((got["mode"], got["account"]), ("economy", "two"), "a command's account too, until a fresh token")
         self.assertEqual(budget.decide(self.st, ["one"], 0.95, now, economy_at=0.8)["mode"], "normal", "tried by what waits")
 
     def test_the_failure_is_named_by_the_code_too(self):

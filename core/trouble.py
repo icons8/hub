@@ -90,11 +90,17 @@ def _token_held(was, ts):
     return {"until": max(ts + (reducer.AUTH_REVOKED if revoked else reducer.AUTH_HOLD), was.get("until") or 0), "revoked": revoked}
 
 
-def asked_anyway(acc, name):
-    """`hub accounts use <name> --force` on an account refused for its plan (paid for since; the computer's own sign-in has no
-    "Refresh"): its refusal is not held against it, the next one is."""
-    if ((acc.get("seen") or {}).get(name) or {}).get("plan"):
-        acc["seen"].pop(name)
+def asked_anyway(acc, name, now):
+    """`hub accounts use <name> --force`: the "busy" mark goes. On an account refused for its plan (paid for since; the computer's
+    own sign-in has no "Refresh") the refusal goes too, and the mark stays for the pool to lift: it then goes on with the turns
+    cut on this account (accounts.decide: free). Refused again for the plan - a day at once, the hold is over from now."""
+    seen = (acc.get("seen") or {}).get(name) or {}
+    if not seen.get("plan"):
+        (acc.get("blocked") or {}).pop(name, None)
+        return
+    acc["seen"][name] = {"status": None, "type": None, "windows": {}, "ts": seen["ts"]}
+    if name in (acc.get("refused") or {}):
+        acc["refused"][name]["until"] = min(acc["refused"][name]["until"], now)
 
 
 def plan_mark(held):

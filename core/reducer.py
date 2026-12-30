@@ -7852,7 +7852,7 @@ def _account(st, ev, data, ctx):
     elif not (data.get("refresh") and was == to):
         acc.pop("released", None)
     if data.get("force") and to:
-        blocked.pop(to, None), trouble.asked_anyway(acc, to)   # the earlier "busy" mark was by a threshold the owner cancelled
+        trouble.asked_anyway(acc, to, now)   # the earlier "busy" mark was by a threshold the owner cancelled
     acc.pop("waiting", None)
     # refreshed is the account token generation (processes and their limits are marked with it), refresh_at is when a
     # fresh one was taken on a limit (accounts.decide: no more often than REFRESH_EVERY, while all are busy than
