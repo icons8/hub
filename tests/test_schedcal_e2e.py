@@ -192,7 +192,9 @@ class Calendar(PageInChrome):
                         {"until": "document.querySelector('.sched-pick-in')?.value === 'maps' && !document.querySelector('main .cal-now')", "ms": 5000}, {"eval": day},
                         {"eval": "document.querySelector('[data-focus=today]').click(); 1"}, {"until": "!!document.querySelector('main .cal-now')", "ms": 5000}, {"eval": day})
         before, _, after, _, turned = self.all_ok(got)
-        self.assertEqual(before, after)
+        today = self.day - datetime.timedelta(days=2)
+        turned_year = (today + datetime.timedelta(days=1)).year != today.year   # 31 December: the day is of last year then, and says so
+        self.assertEqual(before + (f", {today.year}" if turned_year else ""), after)
         self.assertNotEqual(after, turned)
 
     def test_a_phone_opens_the_sessions_under_their_field(self):
