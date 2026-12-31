@@ -11,7 +11,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   a letter or a rework (`hub session wake <name> --about dN "…"`) to an executor that fell asleep after its task was closed, or
   was parked, raised it at once: three were allowed and four worked. Now the words wait in the queue, as for an executor that
   handed in, and arrive once when a place is free; the sender reads that they wait and how to cancel. You and the hub wake
-  anyone at once, as before. Restart the whole hub — thanks: @kalimullin (PR #NNN)
+  anyone at once, as before. Restart the whole hub — thanks: @kalimullin (PR #323)
 
 ## 2026-12-30
 
