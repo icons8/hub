@@ -162,14 +162,14 @@ def response(proc, name, method, params, msg):
 
 
 # --- the context after a compaction ---------------------------------------------------------------------------------
-def _context(host, name, token):
+def _context(host, name, token, when="--compacted"):
     """`hub direction resume` for a direction's session, as the core's hook gives it to claude; always posts back (an
-    empty context releases the hold)."""
+    empty context releases the hold). when - after a compaction or after /clear ("--cleared")."""
     text = ""
     try:
         env = {**platforms.current.owner_env(os.environ), **(getattr(host, "env", None) or {}), "HUB_SESSION": name,
                "HUB_STATE_DIR": host.state_dir, "PYTHONIOENCODING": "utf-8"}
-        r = platforms.current.run([*platforms.current.python(), HOOK, "--compacted"], CONTEXT_WAIT,
+        r = platforms.current.run([*platforms.current.python(), HOOK, when], CONTEXT_WAIT,
                                   capture_output=True, stdin=subprocess.DEVNULL, env=env, **platforms.current.apart())
         text = r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
     except Exception as e:  # noqa: BLE001 — no context this time; the hold must be released anyway
@@ -178,7 +178,7 @@ def _context(host, name, token):
         _post(host, name, {"context": text, "token": token})
 
 
-def _ask_context(proc, name, hold):
+def _ask_context(proc, name, hold, when="--compacted"):
     host = getattr(proc, "host", None)
     if host is None:
         return
@@ -186,12 +186,17 @@ def _ask_context(proc, name, hold):
     _life(proc)["hold"] = token
     if hold:
         proc.held.add(token)   # the next turn/start waits for the context (hosts/codex._flush)
-    threading.Thread(target=_context, args=(host, name, token), daemon=True, name=f"codex-context-{name}").start()
+    threading.Thread(target=_context, args=(host, name, token, when), daemon=True, name=f"codex-context-{name}").start()
 
 
 def compacted(proc, name):
     _ask_context(proc, name, hold=True)
     return []
+
+
+def cleared(proc, name):
+    """/clear's new thread (codex_cmds): a direction gets its backlog before the first input, as with claude."""
+    _ask_context(proc, name, hold=True, when="--cleared")
 
 
 def compacted_inside(proc, name):

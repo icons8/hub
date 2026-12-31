@@ -16,6 +16,7 @@ import { face, faceOf, updateWho, whoRow } from "./firstface.js";
 import { signBlock, signNeeded, troubleActs } from "./firstsign.js";
 import { firstPlug } from "./firstplug.js";
 import { landed, lift, guard } from "./firstmove.js";
+import { howLink } from "./how.js";
 
 export { renderSetup, setupBar };   // main.js takes both from here
 export { troubleCard } from "./trouble.js";   // fills firstPlug as it loads
@@ -117,7 +118,7 @@ export function askFirst(s) {
     const had = screen?.contains(document.activeElement);
     screen = el("section", "first-start");
     screen.dataset.key = "first-start";
-    screen.append(el("h1", null, t("web.first.head")), el("p", "first-sub", far() ? t("web.first.sub_remote", machine()) : t("web.first.sub")), firstTasks(names));
+    screen.append(el("h1", null, t("web.first.head")), el("p", "first-sub", far() ? t("web.first.sub_remote", machine()) : t("web.first.sub")), firstTasks(names), howLink());
     if (going) for (const b of screen.querySelectorAll(".first-task")) b.disabled = true;
     screenSig = sig;
     if (had) screen.tabIndex = -1;

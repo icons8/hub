@@ -25,6 +25,20 @@ attaches to each session's next message only what it has not seen yet; the page 
   command that ended. The refused message fails with the hook's reason, as before, a task given with it is told as stopped,
   and the session is free: the next message goes to it. For those who have a hook on what
   goes into a session (UserPromptSubmit). Nothing to set; works after `hub restart` — thanks: @Eugenius-S (PR #314)
+- The hub tells of directions and specialists when they are of use. When you come back to a project and its work is
+  answered, one line stands under the answer: "Keep going with shop-site? I'll remember what you decided and what is
+  left." "Make it a direction" keeps the same helper with its whole conversation, puts it under "Directions" by the name of
+  the folder, and it writes down at once what you decided and what is left to do. For the third job in one folder within a
+  week the line offers a specialist, which writes down your rules. Once a day at most for the whole hub, never while a
+  question waits for you or somebody works; "Not needed" is for good for that folder, with "Undo". The folder has to be a git
+  repository with a commit. A hub that has three directions or three specialists already is offered no more of them.
+  Works after `hub restart`
+- "How to work with Hub", a new page at the end of the ☰ menu and under the tasks of a new hub's first screen: five short
+  thoughts with pictures (hand over a job, answer what waits, a direction, a specialist, your voice), each with a button
+  that does it. Works after `hub restart web`
+- A direction remembers after `/clear` too. It was given its backlog (what is decided, what is left) after a compaction of
+  its conversation, but not after `/clear`: asked about the project, it often answered from other notes. Now it gets the
+  backlog both times, on Claude and on Codex. Works after `hub restart`
 
 ## 2026-12-30
 

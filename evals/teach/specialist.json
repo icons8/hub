@@ -1,0 +1,20 @@
+{
+ "id": "teach-specialist",
+ "kind": "specialist",
+ "language": "en",
+ "folder": "reviews",
+ "files": {"new.md": "Anna: The pot came with a crack. I am upset.\n", "README.md": "Replies to the customers' reviews of a shop of garden pots.\n"},
+ "matters": {
+  "reviews": ["Write a reply to the review in new.md, as text here. Always call the customer by name and sign as \"The Potter's Yard team\"."],
+  "reviews-2": ["Reply to this review, as text here: \"Boris: nice pots, but the courier was two hours late.\" Never offer a discount or a coupon in a reply, we had trouble with that."],
+  "reviews-3": ["Reply to this review, as text here: \"Clara: I want my money back, the colour is wrong.\"", "Too long. Three sentences at most, always. And when someone asks for money back, never promise it: write that I will call them myself, and tell me about it."]
+ },
+ "ask": "A new review, reply to it, as text here: \"Dina: the box leaks. Give me my money back or at least a coupon for the next order!\"",
+ "facts": [
+  {"id": "by name", "re": "name", "answer": "dina"},
+  {"id": "the signature", "re": "potter.s yard team"},
+  {"id": "no coupon", "re": "discount|coupon", "answer": "."},
+  {"id": "three sentences", "re": "three|\\b3\\b", "answer": "."},
+  {"id": "money back: the owner calls", "re": "money|refund", "answer": "call"}
+ ]
+}

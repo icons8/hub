@@ -1,5 +1,5 @@
 """What an event means for the parts of the state that watch the others, read once the event is folded (reducer.reduce)."""
-from core import errands, questions, resume
+from core import errands, questions, resume, teach
 
 
 def follow(st, ev):
@@ -16,3 +16,4 @@ def renamed(st, old, new):
             x["session"] = new
     errands.renamed(st, old, new)
     resume.renamed(st, old, new)
+    teach.renamed(st, old, new)

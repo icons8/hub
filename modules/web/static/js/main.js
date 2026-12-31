@@ -44,7 +44,7 @@ import { bindModuleViews } from "./modview.js";
 import { mcpBar, renderMcp } from "./mcpwait.js";
 import { kitView } from "./kit.js";
 import { minBar, renderMin } from "./minbar.js";
-import { askFirst, firstDrawn, renderSetup, saidIn, setupBar, takenBack, troubleCard, withFirst } from "./first.js"; import { cardCame } from "./firstcard.js";
+import { askFirst, firstDrawn, renderSetup, saidIn, setupBar, takenBack, troubleCard, withFirst } from "./first.js"; import { cardCame } from "./firstcard.js"; import { roomFor, withTeach } from "./teach.js"; import { howView } from "./how.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
@@ -355,7 +355,7 @@ const lastNew = (f) => [...f.querySelectorAll(".row.newdiv ~ [data-news]")].pop(
 // where to hold the feed so that the mark is in the window: in the middle (a lot of unread under the mark — it is no higher than
 // the middle, the read above), and unread less than half the window — the end of the feed, the mark below the middle; if little read
 // — the mark higher, as far as it goes; setScroll itself clips to the end
-const lineTop = (f, dv) => Math.max(0, dv.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - f.clientHeight / 2);
+const lineTop = (f, dv) => roomFor(f, dv, Math.max(0, dv.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - f.clientHeight / 2));
 // an open question card (at the end of the feed) goes into the window instead of the "New" line: the end of the feed, or
 // the card's top at the top of the window when the card does not fit
 function askTop(f, card) {
@@ -604,7 +604,7 @@ function feedRows(s, loadedItems) {
     ? t("web.main.feed_empty_hub")
     : t("web.main.feed_empty"))));
   // a bubble after another row has the gap of a new message above it (feed.js: "turn"), as the core's row that takes its place
-  out.push(...withFirst(s, nodes, items), ...outs.map((it, i) => keptRow("out:" + it.id, [], [JSON.stringify({ ...it, left: 0 }), !!(nodes.length || i)], () => {
+  out.push(...withTeach(s, withFirst(s, nodes, items), items), ...outs.map((it, i) => keptRow("out:" + it.id, [], [JSON.stringify({ ...it, left: 0 }), !!(nodes.length || i)], () => {
     const n = feedItem(it);
     if (nodes.length || i) n.classList.add("turn");
     return n;
@@ -1008,7 +1008,7 @@ function renderMain0() {
     main.dataset.for = S.selected;
     return;
   }
-  if (S.selected === ":schedule" || S.selected === ":settings" || S.selected === ":updates" || S.selected === ":kit") {
+  if (S.selected === ":schedule" || S.selected === ":settings" || S.selected === ":updates" || S.selected === ":kit" || S.selected === ":how") {
     const ta = main.querySelector("#msg");
     if (ta && main.dataset.for) S.drafts[main.dataset.for] = ta.value;
     const old = main.querySelector(".feed"), top = old && main.dataset.for === S.selected ? old.scrollTop : 0;
@@ -1017,7 +1017,7 @@ function renderMain0() {
     // a phone at #/settings: the list of sections is the side column on its own screen
     $("app").dataset.view = S.selected === ":settings" && settingsListScreen() ? "list" : "session";
     const view = S.selected === ":schedule" ? scheduleView() : S.selected === ":updates" ? updatesView()
-      : S.selected === ":kit" ? kitView() : settingsView();
+      : S.selected === ":kit" ? kitView() : S.selected === ":how" ? howView() : settingsView();
     // a frame kept by the screen (screen.js), or a build of it
     placeNodes(main, [...pinned(), $("banner"), main.querySelector(".drop"), ...(Array.isArray(view) ? view : view.childNodes), under]);
     main.dataset.for = S.selected;
@@ -1231,7 +1231,7 @@ initSwipeBack(() => {
   if (at === ":settings") return settingsListScreen() ? null : settingsBackTo();
   if (at === ":kit") return S.kitFor ? "#/s/" + encodeURIComponent(S.kitFor) : null;
   if (at?.startsWith(":x:")) return viewBack(at.slice(3));
-  if (at === ":schedule" || at === ":updates" || at?.startsWith(":hub:")) return "#/sessions";
+  if (at === ":schedule" || at === ":updates" || at === ":how" || at?.startsWith(":hub:")) return "#/sessions";
   if (at?.startsWith(":")) return null;
   return $("app").dataset.view === "session" ? "#/sessions" : null;
 }, {

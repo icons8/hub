@@ -7,7 +7,7 @@ task is the answer to the owner's message, and `REPLIED` for the hub; a turn wit
 """
 import re
 
-from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, queuebatch, specmode, spoken, taskabout
+from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, queuebatch, specmode, spoken, taskabout, teach
 from core.coretext import T
 from core.guards import checker
 from core.machines import DELEGATION, ENDED, decide
@@ -279,7 +279,7 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
             # it (_notify_hub): the "—" is how it learns the executor is done
             if d.get("for_session") and not told \
                     and (text.strip() != "—" or minihub.boss(st, me) == d["for_session"]):
-                if up.get("kind") == "hub" and minihub.runner(me) and not d.get("onboarded"):
+                if up.get("kind") == "hub" and minihub.runner(me) and teach.onboards(st, d):
                     from core.executors import ONBOARD   # hub executor: onboarding of the direction (2026-10-04), once
                     text += ONBOARD.format(name=name)
                     d["onboarded"] = True
