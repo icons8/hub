@@ -1659,6 +1659,7 @@
  "cli.send.no_letters": "لا شيء للإرسال — النص بلا حرف أو رقم أو رمز؛ إن لم يكن لديك ما تقوله فأنهِ دورك دون رسالة: {usage}",
  "cli.send.no_session": "لا توجد جلسة {name}؛ لمعرفة الموجودين — hub status",
  "cli.send.no_session_near": "لا توجد جلسة {name} — ربما {near}؟ لمعرفة الموجودين — hub status",
+ "cli.send.over_limit": "هذا يوقظ {name}: سيكون عدد المنفّذين العاملين {n} وحدّك {limit}؛ في المرة القادمة انتظر حتى ينتهي أحدهم (hub status)",
  "cli.send.own_sleeper_woken": "{name} سلّمت مهمتها وهي نائمة: الرسالة لا تصل إليها — تم إيقاظها لإعادة العمل على {task}، مهمتها الوحيدة منك (مثل hub session wake {name} --about {task} \"…\")",
  "cli.send.passed_minihub": "وصلت {ref} إلى {got} وليس إلى {name}: كلام المالك إلى منفّذ تابع لمركز مصغّر يذهب إلى المركز المصغّر، وهو ينقله إليه",
  "cli.send.restart_held": "المركز على وشك إعادة التشغيل: ستصل {ref} إلى {name} بعدها مباشرةً، في موعد أقصاه {time}؛ للعاجل — hub route {ref} now (المركز، المالك)",

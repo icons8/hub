@@ -1595,6 +1595,7 @@
  "cli.send.no_letters": "gönderilecek bir şey yok — metinde harf, rakam veya simge yok; söyleyecek bir şey yoksa turunu mesajsız bitir: {usage}",
  "cli.send.no_session": "{name} oturumu yok; var olanlar için — hub status",
  "cli.send.no_session_near": "{name} oturumu yok — belki {near}?; var olanlar için — hub status",
+ "cli.send.over_limit": "bu, {name} oturumunu uyandırır: çalışan yürütücü sayısı {n} olacak, sınırınız {limit}; bir dahaki sefere birinin bitirmesini bekleyin (hub status)",
  "cli.send.own_sleeper_woken": "{name} teslim etti ve uykuda: mesaj ona ulaşmaz — sizden aldığı tek görev olan {task} üzerinde yeniden çalışmak için uyandırıldı (hub session wake {name} --about {task} \"…\" ile aynı)",
  "cli.send.passed_minihub": "{ref} {name} yerine {got} oturumuna gitti: sahibin bir mini hub yürütücüsüne yazdıkları mini hub'a gider, o da iletir",
  "cli.send.restart_held": "hub yeniden başlatılmak üzere: {ref}, hemen ardından, en geç {time} itibarıyla {name} adlı alıcıya gider; acilse — hub route {ref} now (hub, sahip)",

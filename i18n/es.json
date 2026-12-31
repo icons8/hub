@@ -1606,6 +1606,7 @@
  "cli.send.no_letters": "nada que enviar: el texto no tiene letras, dígitos ni símbolos; si no hay nada que decir, termina tu turno sin mensaje: {usage}",
  "cli.send.no_session": "no existe la sesión {name}; para ver cuáles existen — hub status",
  "cli.send.no_session_near": "no existe la sesión {name} — ¿quizá {near}?; para ver cuáles existen — hub status",
+ "cli.send.over_limit": "esto despierta a {name}: habrá {n} ejecutores trabajando y su límite es {limit}; la próxima vez espere a que uno termine (hub status)",
  "cli.send.own_sleeper_woken": "{name} ya ha entregado y está dormida: el mensaje no le llega; se ha despertado para rehacer {task}, su única tarea de usted (igual que hub session wake {name} --about {task} \"…\")",
  "cli.send.passed_minihub": "{ref} llegó a {got}, no a {name}: lo que el titular dice a un ejecutor de un minihub va al minihub, que se lo transmite",
  "cli.send.restart_held": "el hub está a punto de reiniciarse: {ref} irá a {name} justo después, como muy tarde a las {time}; si es urgente — hub route {ref} now (el hub, el titular)",

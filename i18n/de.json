@@ -1595,6 +1595,7 @@
  "cli.send.no_letters": "nichts zu senden – der Text enthält keinen Buchstaben, keine Ziffer, kein Symbol; nichts zu sagen – einfach den Durchlauf ohne Nachricht beenden: {usage}",
  "cli.send.no_session": "keine Sitzung {name}; wer existiert — hub status",
  "cli.send.no_session_near": "keine Sitzung {name} — vielleicht {near}?; wer existiert — hub status",
+ "cli.send.over_limit": "das weckt {name}: {n} Executor werden arbeiten, Ihr Limit ist {limit}; warten Sie beim nächsten Mal, bis einer fertig ist (hub status)",
  "cli.send.own_sleeper_woken": "{name} hat abgegeben und schläft: eine Nachricht erreicht die Sitzung nicht – geweckt zur Nacharbeit an {task}, ihrer einzigen Aufgabe von Ihnen (wie hub session wake {name} --about {task} \"…\")",
  "cli.send.passed_minihub": "{ref} ging an {got}, nicht an {name}: Nachrichten des Inhabers an einen Executor eines Mini-Hubs gehen an den Mini-Hub, der sie weitergibt",
  "cli.send.restart_held": "Der Hub startet gleich neu: {ref} geht direkt danach an {name}, spätestens um {time}; dringend — hub route {ref} now (Hub, Inhaber)",

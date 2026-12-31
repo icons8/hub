@@ -16,6 +16,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   from the chat; before, it was downloaded and nothing changed on the screen. When the original is gone or lies outside your
   project folders, the kept copy opens, to read only, from "Files" and from the chat (there it said "did not open"). An html
   report opens too, whatever its size as a text (up to 64 MB). An archive is still downloaded. Works after `hub restart web files`
+- A letter or a rework that wakes a session's own sleeping or parked executor while all its places are taken still goes at
+  once, and the sender is told so: `hub send` and `hub session wake` print how many executors will be working and what the
+  limit is — thanks: @kalimullin (PR #NNN)
 
 ## 2026-12-30
 

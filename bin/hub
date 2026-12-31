@@ -395,12 +395,14 @@ def speaker(type, data):
     return clispeaker.speaker(type, data, ME, OUTSIDER)
 
 
-def put(type, entity=None, data=None, wait=None, quiet=False, say=True):
+def put(type, entity=None, data=None, wait=None, quiet=False, say=True, st=None):
     """Put a fact into the spool and wait until the core records it: prints the outcome, accepted or rejected with a
     reason. Without waiting the state right after the command would be stale (on 29.09 the hub saw "replied" after its
-    own done). quiet: a trace fact of someone else's command (a board card edit): do not wait and print nothing."""
-    from core import i18n
+    own done). quiet: a trace fact of someone else's command (a board card edit): do not wait and print nothing.
+    st: the state, when the command has just read it."""
+    from core import executors, i18n
     data = speaker(type, data)
+    over = executors.over_limit_note(data, lambda: st or current()) if ME and type == "message.received" else ""
     data["req"] = uuid.uuid4().hex[:12]
     path = os.path.join(STATE, "journal.jsonl")
     # the journal's end before the spool: hubd may record the fact at once, and the wait reads only what is appended after
@@ -423,9 +425,9 @@ def put(type, entity=None, data=None, wait=None, quiet=False, say=True):
         return seq
     if seq is not None:
         if say:
-            print(i18n.t("cli.put.accepted", what=what, seq=seq))
+            print(i18n.t("cli.put.accepted", what=what, seq=seq) + over)
         return seq
-    print(i18n.t("cli.put.spooled", what=what))
+    print(i18n.t("cli.put.spooled", what=what) + over)
     if ME and wait > 0:   # it waited and did not get an answer: if the core rejects later, it tells the session by message (06.10: a rejection used to get lost)
         spool.put(SPOOL, "cli.gave_up", None, {"req": data["req"], "what": what, "channel": "session", "owner": False,
                                               "sender": ME}, src="session")
@@ -2317,7 +2319,7 @@ def main(argv):
         # the sender): with one task of the sender's it handed in, it is that task's rework, as hub session wake --about
         own = None if fyi else own_rework(st, name)
         seq = put("message.received", None, {"to": rest[0], "text": text, **({"wake": True, "about": own} if own else {}),
-                                             **({"now": True} if now else {}), **({"fyi": True} if fyi else {})})
+                                             **({"now": True} if now else {}), **({"fyi": True} if fyi else {})}, st=st)
         if own and seq not in REJECTED:
             print(i18n.t("cli.send.own_sleeper_woken", name=name, task=own))
             queued_note(name, seq)

@@ -1598,6 +1598,7 @@
  "cli.send.no_letters": "rien à envoyer — le texte n'a ni lettre, ni chiffre, ni symbole ; rien à dire — terminez simplement votre tour, sans message : {usage}",
  "cli.send.no_session": "aucune session {name} ; pour voir ce qui existe — hub status",
  "cli.send.no_session_near": "aucune session {name} — peut-être {near} ? ; pour voir ce qui existe — hub status",
+ "cli.send.over_limit": "cela réveille {name} : {n} exécutants vont travailler, votre limite est de {limit} ; la prochaine fois, attendez que l'un d'eux termine (hub status)",
  "cli.send.own_sleeper_woken": "{name} a rendu sa tâche et est en veille : un message ne lui parvient pas — réveillé pour reprendre {task}, son unique tâche de votre part (comme hub session wake {name} --about {task} \"…\")",
  "cli.send.passed_minihub": "{ref} est allé à {got}, pas à {name} : les messages du propriétaire à l'exécutant d'un mini-hub vont au mini-hub, qui les transmet",
  "cli.send.restart_held": "le hub va redémarrer : {ref} part vers {name} juste après, au plus tard à {time} ; si c'est urgent — hub route {ref} now (le hub, le propriétaire)",

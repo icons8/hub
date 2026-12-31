@@ -1923,6 +1923,7 @@
  "cli.send.gone.removed": "удалена",
  "cli.send.needs_to": "{flags} — только с --to, в сообщении другому хабу: hub send liaison --to <контакт> [--thread T] [--attach PATH | --secret NAME] \"<текст>\". Без --to это слово текста: уберите его",
  "cli.send.no_letters": "нечего отправлять — в тексте ни буквы, ни цифры, ни значка; сказать нечего — просто закончи ход, без сообщения: {usage}",
+ "cli.send.over_limit": "это будит {name}: исполнителей будет работать {n} при вашем лимите {limit}; в следующий раз дождитесь, пока кто-то закончит (hub status)",
  "cli.send.own_sleeper_woken": "{name} сдал задачу и спит: сообщение до него не доходит — разбужен на доработку {task}, его единственной задачи от вас (то же, что hub session wake {name} --about {task} \"…\")",
  "cli.send.no_session": "нет сессии {name}; кто есть — hub status",
  "cli.send.no_session_near": "нет сессии {name} — может, {near}?; кто есть — hub status",

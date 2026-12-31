@@ -1579,6 +1579,7 @@
  "cli.send.no_letters": "送る内容がありません。テキストに文字・数字・記号が含まれていません。伝えることがなければ、メッセージを送らずにターンを終えてください: {usage}",
  "cli.send.no_session": "セッション {name} はありません。存在するセッションは hub status で確認できます",
  "cli.send.no_session_near": "セッション {name} はありません — {near} ではありませんか？存在するセッションは hub status で確認できます",
+ "cli.send.over_limit": "これで {name} が起きます: 稼働する実行役は {n} になり、あなたの上限は {limit} です。次回はどれかが終わるまで待ってください (hub status)",
  "cli.send.own_sleeper_woken": "{name} は提出済みでスリープ中のため、メッセージは届きません — あなたからの唯一のタスク {task} の手直しのために起こしました（hub session wake {name} --about {task} \"…\" と同じ）",
  "cli.send.passed_minihub": "{ref} は {name} ではなく {got} に届きました。ミニハブの実行役へのオーナーの言葉はミニハブに届き、ミニハブが伝えます",
  "cli.send.restart_held": "まもなくハブが再起動します。{ref} は再起動の直後、遅くとも {time} までに {name} へ送られます。急ぎの場合は hub route {ref} now(ハブ、オーナー)",

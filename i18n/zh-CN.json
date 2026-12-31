@@ -1579,6 +1579,7 @@
  "cli.send.no_letters": "没有可发送的内容——文本中没有字母、数字或符号；无话可说就直接结束轮次，不要发消息：{usage}",
  "cli.send.no_session": "没有会话 {name}；查看现有会话 — hub status",
  "cli.send.no_session_near": "没有会话 {name} — 或许是 {near}？查看现有会话 — hub status",
+ "cli.send.over_limit": "这会唤醒 {name}：将有 {n} 个执行者同时工作，你的上限是 {limit}；下次请等其中一个完成（hub status）",
  "cli.send.own_sleeper_woken": "{name} 已交付并处于休眠：消息送达不了它——已将其唤醒以返工 {task}，即你交给它的唯一任务（等同于 hub session wake {name} --about {task} \"…\"）",
  "cli.send.passed_minihub": "{ref} 已发给 {got}，而不是 {name}：所有者发给迷你 Hub 执行者的消息会先交给迷你 Hub，由它转达",
  "cli.send.restart_held": "Hub 即将重启：{ref} 将在重启后立即发给 {name}，最迟 {time}；紧急情况请用 hub route {ref} now（仅限 Hub 和所有者）",
