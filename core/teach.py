@@ -304,10 +304,11 @@ def _said(st, ev, data):
 
 
 def _case(st, ev, data):
+    from core import reducer
     if record(st):
         st["teach"].pop("case", None)
-    if data.get("is_error") or not learns(st):
-        return
+    if data.get("is_error") or reducer.hook_refused(data) or not learns(st):
+        return   # a prompt a session hook refused is no result: nobody was told anything
     at = _landed(st, ev, data)
     if at and kind_of(st, st["sessions"].get(at[1]), ev["ts"]):
         st.setdefault("teach", {})["case"] = {"at": at[0], "session": at[1], "seq": ev["seq"], "ts": ev["ts"]}
