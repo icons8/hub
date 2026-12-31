@@ -403,7 +403,7 @@ def put(type, entity=None, data=None, wait=None, quiet=False, say=True, read=Non
     read: gives the state, for a letter that may raise the sender's own executor (executors.over_limit_note)."""
     from core import executors, i18n
     data = speaker(type, data)
-    over = executors.over_limit_note(data, read) if ME and read else ""
+    over = executors.over_limit_note({"to": entity, **data}, read) if ME and read else ""
     data["req"] = uuid.uuid4().hex[:12]
     path = os.path.join(STATE, "journal.jsonl")
     # the journal's end before the spool: hubd may record the fact at once, and the wait reads only what is appended after
@@ -2244,7 +2244,7 @@ def main(argv):
                 print(note)
             queued_note(rest[1], seq)
         else:
-            seq = put("session.wake_requested", rest[1])
+            seq = put("session.wake_requested", rest[1], read=before)
         brokenoff.tell(current, before, ME, rest[1], seq, REJECTED, about)
     elif cmd == "session" and rest[:1] == ["reload"] and len(rest) == 2:
         put("session.reload_requested", rest[1])

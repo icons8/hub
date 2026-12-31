@@ -75,6 +75,7 @@ class ReadCommandsParseTheStateOnce(unittest.TestCase):
         (brokenoff.tell) take the state the command has read; a word that can wake no executor of the sender reads none."""
         for n, args in ((1, ("send", "s-1", "look again")), (1, ("send", "s-1", "--about", "d1", "look again")),
                         (1, ("session", "wake", "s-1", "look again")), (1, ("session", "wake", "s-1", "--about", "d1", "look")),
+                        (1, ("session", "wake", "s-1")),
                         (0, ("slash", "/compact"))):
             with self.subTest(args=args):
                 self.assertEqual(self.opens(*args, me="s-0"), n)

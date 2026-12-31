@@ -108,6 +108,12 @@ class Full(Case):
         self.assertIsNone(self.ev(got[0]["type"], got[0]["entity"], **got[0]["data"]))
         self.assertEqual(self.st["messages"][f"m{self.seq}"]["session"], "maps")
 
+    def test_a_wake_with_no_words_says_it_too(self):
+        _, got = self.says("session", "wake", "maps")
+        self.assertEqual((got[0]["type"], got[0]["entity"]), ("session.wake_requested", "maps"))
+        self.assertIsNone(self.ev(got[0]["type"], got[0]["entity"], **got[0]["data"]))
+        self.assertEqual(self.st["sessions"]["maps"]["state"], "starting")   # at once, past the queue
+
     def test_an_addition_with_the_number_of_the_task_says_it_too(self):
         self.says("send", "maps", "--about", self.task_of_maps, "also the docs")
 
@@ -152,6 +158,7 @@ class Silent(Case):
             self.silent("send", "maps", "look again", me=me)
             self.silent("send", "maps", "--about", self.task_of_maps, "look again", me=me)
             self.silent("session", "wake", "maps", "--about", self.task_of_maps, "look again", me=me)
+            self.silent("session", "wake", "maps", me=me)
 
     def test_for_information(self):
         self.parked()
