@@ -571,6 +571,86 @@ class Kept(Base):
         self.assertEqual(self.look("third")[1], {**MAP, "by": "owner"})
 
 
+class LastDecision(Base):
+    """What a person decided on last stays with the direction when it had several leads, lost them, or one came back."""
+
+    def pick(self, name, pic):
+        self.assertIsNone(self.ev("session.iconed", name, icon=None, picture=pic, **OWNER))
+
+    def lead(self, slug, name):
+        self.assertIsNone(self.ev("task.backlog", None, slug=slug, session=name, **HUB))
+
+    def drop(self, slug, name):
+        self.assertIsNone(self.ev("task.backlog_dropped", None, slug=slug, session=name, **HUB))
+
+    def shown(self, name):
+        return (self.look(name)[1] or {}).get("name")
+
+    def test_of_two_leads_taken_off_the_later_pick_is_kept_whichever_left_last(self):
+        self.pick("maps", MAP)
+        self.lead("maps", "infra")
+        self.pick("infra", PLUG)
+        self.drop("maps", "infra")
+        self.drop("maps", "maps")
+        self.session("third")
+        self.lead("maps", "third")
+        self.assertEqual(self.shown("third"), "plug")
+
+    def test_a_direction_started_again_does_not_go_back_to_the_icon_given_up(self):
+        self.pick("maps", MAP)
+        self.pick("maps", None)   # "Pick automatically"
+        self.remove("maps")
+        self.lead("maps", "maps")
+        self.session("maps")
+        self.assertIsNone(self.ev("session.iconed", "maps", picture=ROCKET, **MAPS))
+        self.remove("maps")
+        self.session("third")
+        self.lead("maps", "third")
+        self.assertEqual((self.shown("third"), self.st["sessions"]["third"].get("icon_ask")), ("rocket", None))
+
+    def test_a_lead_brought_back_shows_what_was_picked_after_it_left(self):
+        self.pick("maps", MAP)
+        self.remove("maps")
+        self.lead("maps", "infra")
+        self.pick("infra", PLUG)
+        self.drop("maps", "infra")
+        self.back()
+        self.assertEqual((self.st["sessions"]["maps"]["backlog"], self.shown("maps")), ("maps", "plug"))
+        self.assertFalse(self.st.get("dir_looks"))
+
+    def test_a_session_brought_back_for_another_direction_leaves_the_icon_to_the_one_it_led(self):
+        self.pick("maps", MAP)
+        self.remove("maps")
+        self.lead("search", "maps")
+        self.back()
+        self.assertEqual((self.st["sessions"]["maps"]["backlog"], self.shown("maps")), ("search", None))
+        self.session("third")
+        self.lead("maps", "third")
+        self.assertEqual(self.shown("third"), "map")
+
+    def test_a_pick_for_the_direction_goes_over_an_older_one_of_a_direction_the_session_was_taken_off(self):
+        self.pick("maps", MAP)
+        self.lead("search", "later")
+        self.assertIsNone(self.ev("session.iconed", "later", picture=PLUG, **OWNER))   # it is not there yet
+        self.drop("maps", "maps")
+        self.lead("search", "maps")
+        self.assertEqual(self.shown("maps"), "plug")
+        self.session("third")
+        self.lead("maps", "third")
+        self.assertEqual(self.shown("third"), "map")
+
+    def test_a_pick_made_while_the_setting_was_off_counts_as_the_last_one(self):
+        self.pick("maps", MAP)
+        self.lead("maps", "infra")
+        self.pick("infra", PLUG)
+        self.ev("owner.settings", None, dir_auto_icon=False)
+        self.pick("maps", ROCKET)
+        self.ev("owner.settings", None, dir_auto_icon=True)
+        self.session("third")
+        self.lead("maps", "third")
+        self.assertEqual(self.shown("third"), "rocket")
+
+
 class BeforeTheSession(Base):
     def test_the_icon_waits_with_the_direction_for_its_session(self):
         self.ev("task.backlog", None, slug="payments", **HUB)
@@ -854,6 +934,15 @@ class Terminal(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         fact = [e["data"] for e in self.events() if e["type"] == "task.backlog"][-1]
         self.assertEqual((fact["slug"], fact["slugs"]), ("atlas", ["atlas", "maps"]))
+
+    def test_a_former_name_another_direction_took_is_not_sent(self):
+        self.assertEqual(self.hub("direction", "new", "maps").returncode, 0)
+        self.assertEqual(self.hub("direction", "rename", "maps", "atlas", session="").returncode, 0)
+        self.assertEqual(self.hub("direction", "new", "maps").returncode, 0)
+        r = self.hub("direction", "lead", "atlas", "infra", session="")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        fact = [e["data"] for e in self.events() if e["type"] == "task.backlog"][-1]
+        self.assertEqual((fact["slug"], fact.get("slugs")), ("atlas", None))
 
     def test_without_a_word_the_command_says_how_to_name_one(self):
         r = self.hub("direction", "new", "maps")

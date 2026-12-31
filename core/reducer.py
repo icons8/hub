@@ -3303,7 +3303,7 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
                     n != name and s.get("backlog") == lead and s["state"] != "removed" for n, s in st["sessions"].items()):
                 # and its direction (task.backlog), unless the hub gave it to another session meanwhile: a lead that lost
                 # it was "nobody leads", its --board tasks refused, and it counted as a plain executor (minihub.runner)
-                sess["backlog"] = lead
+                diricon.returned(st, sess, old, lead)
             top = executors.copy_of({**sess, "worktree": data.get("worktree") or old.get("worktree")})
             who = executors.holder(st, top, name) if top else None
             if who:   # its copy (its own or a ready one, --here) was given to another, who works in it

@@ -148,6 +148,8 @@ def iconed(st, name, data, seq):
         why = layout.who_may(st, data) or layout.set_icon(sess, data)
         if not why:
             sess.pop("icon_ask", None)   # asked for while the setting was on: answered now
+            if sess.get("icon_at") and from_owner(st, data) is None:
+                sess["icon_at"] = seq   # decided on while the setting was on and again now: the last one counts
         return why
     return _named(st, name, data, sess, seq) if "picture" in data and from_owner(st, data) else _look(st, sess, data, seq)
 
@@ -241,11 +243,20 @@ def closed(st, names):
 
 
 def left(st, was):
-    """A session (or an entry that waited) leads its direction no more: the look is kept for the next lead."""
+    """A session (or an entry that waited) leads its direction no more: the look is kept for the next lead, unless a person
+    decided later on the one kept already (it had two leads)."""
     slug = isinstance(was, dict) and (was.pop("backlog", None) or was.get("slug"))
     look = _look_of(was) if slug and on(st) else {}
-    if look:
+    if look and _at(look) >= _at((st.get("dir_looks") or {}).get(slug) or {}):
         st.setdefault("dir_looks", {})[slug] = look
+
+
+def returned(st, sess, old, slug):
+    """A session brought back leads its direction again (session.requested): with what a person decided on meanwhile."""
+    sess["backlog"] = slug
+    for look in closed(st, [slug]):
+        if on(st) and _at(look) > _at(old):
+            _put(sess, _fit(sess, look))
 
 
 def _look_of(src):
@@ -274,12 +285,12 @@ def _take(st, sess, names, look):
 
 
 def _yields(sess, look):
-    """A person decided on this direction later than on the session, and nothing is lost: an emoji stays under a picture, and the
-    picture of the direction it led before is kept for that one. "Pick automatically" covers only an emoji nobody is known to
-    have picked by hand (an executor is born with its raiser's)."""
+    """A person decided on this direction later than on the session: an emoji stays under a picture, and the picture of the
+    direction it led before is kept for that one (left). "Pick automatically" covers only an emoji nobody is known to have
+    picked by hand (an executor is born with its raiser's)."""
     if _wanted(look):
         return not sess.get("own_picture") and not _at(sess)
-    return _by_hand(look) and _at(look) > _at(sess) and bool(sess.get("backlog") or not sess.get("own_picture"))
+    return _by_hand(look) and _at(look) > _at(sess)
 
 
 def _fit(sess, look):
@@ -297,20 +308,30 @@ def _put(sess, look):
 def born(st, sess, old, back):
     """session.requested, a new record over `old` (back: its conversation is brought back, and what `old` had is copied onto
     the record after this): the direction that waited for the session is its, with the icon named meanwhile."""
-    if not back:
-        left(st, old)
     waiting = st.get("pending_backlogs") or {}
-    if sess["name"] not in waiting:
+    waited = waiting.pop(sess["name"], None)
+    if waited is None:
+        if not back:
+            left(st, old)
         return
-    waited = waiting.pop(sess["name"])
     if not isinstance(waited, dict):   # old journals: the name is the direction
         sess["backlog"] = sess["name"]
         return
     sess["backlog"] = waited["slug"]
+    if old.get("backlog") != waited["slug"]:   # else what it had is in the entry already (handed)
+        _left_for_another(st, old)
     if not back:
         _put(sess, _fit(sess, _look_of(waited)))
     elif not _by_hand(old) or _by_hand(waited) and _at(waited) >= _at(old):
         _put(old, _fit(old, _look_of(waited)))
+
+
+def _left_for_another(st, old):
+    """The record of a removed session that comes back to lead another direction: its icon is of the one it led."""
+    if on(st) and old.get("backlog"):
+        left(st, old)
+        for k in ("own_picture", "icon_ask", *(["icon_at"] if old.get("own_picture") else [])):
+            old.pop(k, None)
 
 
 def note(st, sess, msg):

@@ -1321,7 +1321,7 @@ class Bot:
                              if n != name and (v.get("slug") if isinstance(v, dict) else n) in slugs), None)
         if lead:
             return None, i18n.t("telegram.group.here_direction_taken", slug=slugs[0], name=lead)
-        return {"slug": os.path.basename(path), "slugs": slugs}, None   # renamed: the folder's name now, as the CLI sends
+        return {"slug": os.path.basename(path), "slugs": direction.own_names(name)}, None   # renamed: the folder's name now, as the CLI sends
 
     def here_done(self, ev, why):
         """The core took (or refused) the fact of a /here press: the topic is bound — one line in it — or the reason."""

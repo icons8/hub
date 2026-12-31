@@ -3336,7 +3336,7 @@ def main(argv):
             who = rest[2] if lead and len(rest) == 3 else \
                 rest[rest.index("--session") + 1] if "--session" in rest[2:-1] else None
             boss = not ME or (current()["sessions"].get(ME) or {}).get("kind") == "hub"
-            names = direction.names_of(slug)   # the former ones too: a lead keeps the name it took the direction under
+            names = direction.own_names(slug)   # the former ones too: a lead keeps the name it took the direction under
             if ME or who:
                 put("task.backlog", None, {"slug": slug, **({"session": who} if who else {}), **({"slugs": names} if names[1:] else {})})
             target = who or (slug if boss else ME)

@@ -85,6 +85,12 @@ def names_of(slug):
     return [n for i, n in enumerate(names) if n not in names[:i]]
 
 
+def own_names(slug):
+    """names_of without a former name that is another direction's by now (hub direction new takes a name that is free)."""
+    path = home(slug)
+    return [n for n in names_of(slug) if home(n) == path]
+
+
 def path_of(slug, base=None):
     """A direction's folder by name, and by its former name too (hub direction rename writes it to was): a direction session's
     backlog keeps the name under which it created it. No name check; if there is no such one, the folder under this name."""
