@@ -1073,7 +1073,7 @@ def _backlogs(st, ev, kind, data, actions, ctx):
             sess.pop("backlog", None)
         target = st["sessions"].get(name)
         target = target if target and target["state"] != "removed" else None
-        look = diricon.handed(st, slug, target)
+        look = diricon.handed(st, slug, data.get("slugs"), target)
         if target:
             before = _modes(st)
             target["backlog"] = slug
@@ -1099,10 +1099,10 @@ def _backlogs(st, ev, kind, data, actions, ctx):
         waiting = pending.get(name)
         if target and target["state"] != "removed" and target.get("backlog") in slugs:
             before = _modes(st)
-            target.pop("backlog")
+            diricon.left(st, target)   # its icon waits for the next lead
             _modes_follow(st, ev, before)
         elif waiting is not None and (waiting.get("slug") if isinstance(waiting, dict) else name) in slugs:
-            del pending[name]   # the direction was waiting for a session that is not there yet
+            diricon.left(st, pending.pop(name))   # the direction was waiting for a session that is not there yet
         else:
             raise Rejected(i18n.tr(lang, "core.direction.drop_not_lead", name=name, slug=slug))
         return
@@ -1118,6 +1118,7 @@ def _backlogs(st, ev, kind, data, actions, ctx):
         also = data.get("slugs") if isinstance(data.get("slugs"), list) else []
         names = {data.get("slug"), *(x for x in also if isinstance(x, str))} - {None, ""}
         before = _modes(st)
+        diricon.closed(st, names)
         for s in st["sessions"].values():
             if s.get("backlog") in names:
                 s.pop("backlog", None)
@@ -3194,8 +3195,8 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
             # folders it reads; under the session that asked (raised_by) in the list
             sess.update(critic=True, raised_by=data.get("raised_by"), tools=[], icon=critic.ICON,
                         **{k: data[k] for k in ("model", "effort", "engine", "critic_dirs") if data.get(k)})
-        if name in (st.get("pending_backlogs") or {}):   # the hub already started a backlog for this direction (task.backlog)
-            diricon.born(sess, st["pending_backlogs"].pop(name), old)
+        # the hub already started a backlog for this direction (task.backlog)
+        diricon.born(st, sess, old, bool(data.get("revive") and old.get("session_id") == data.get("session_id")))
         takes = st["messages"].get(data.get("takes") or "") if data.get("executor") else None
         if takes and takes.get("handover") == name:
             # raised by the core for a busy specialist: its message (and the task, if it is a task) goes to this executor
@@ -3235,8 +3236,10 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
                 sess.update(mode=raiser.get("mode"), project=raiser.get("project") or "all",
                             tools=[t for t in raiser.get("tools") or [] if t not in drop or t in named],
                             icon=raiser.get("icon"))
-                if firstrun.face(st, raiser, name):   # its raiser's own icon, by value at birth: a later change on the raiser does
-                    sess["own_icon"] = firstrun.face(st, raiser, name)   # not affect it; the hub's one on a new hub - a face of its own
+                # its direction's, else its raiser's own icon, by value at birth: a later change on the raiser does not affect
+                face = sess.get("own_icon") or firstrun.face(st, raiser, name)   # it; the hub's one on a new hub - a face of its own
+                if face:
+                    sess["own_icon"] = face
                 if raiser.get("role") == "agent":
                     sess["profile"] = raiser.get("profile") or raiser["session_id"]
             run = (st.get("runs") or {}).pop(name, None) or {}
@@ -3284,7 +3287,7 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
             sess.pop("new_tools", None)
         if data.get("revive") and old.get("session_id") == data.get("session_id"):
             # bring back a deleted session with its conversation (02.10): the same set and --resume, not a new session
-            for k in ("has_history", "tools", "role", "about", "icon", "own_icon", "own_picture", "icon_ask", "profile", "mode", "project",
+            for k in ("has_history", "tools", "role", "about", "icon", "own_icon", "own_picture", "icon_ask", "icon_at", "profile", "mode", "project",
                       "context", "solo", "parallel", "bus", "here", "owner_talks", "raised_by", "board",
                       "handed_in", "spec", "refused",
                       "engines_seen", "engine_log", "engine_log_from"):   # its conversations on each engine come back with it
@@ -4498,6 +4501,7 @@ def _rename(st, ev, data, actions):
         sess["rename_to"] = new
         return
     del st["sessions"][old]
+    diricon.left(st, st["sessions"].get(new))   # a removed session's record goes
     sess["name"], sess["was"] = new, (sess.get("was") or []) + [old]
     st["sessions"][new] = sess
     for m in st["messages"].values():
@@ -4777,7 +4781,7 @@ def _unretire(sess):
 def _iconed(st, ev, data):
     """An own icon for any session, the hub too (the owner or the hub); empty removes it and the previous one returns
     (the agent's, the direction's)."""
-    why = diricon.iconed(st, ev.get("entity"), data)   # a direction's lead names its picture too (core/diricon.py)
+    why = diricon.iconed(st, ev.get("entity"), data, ev["seq"])   # a direction's lead names its picture too (core/diricon.py)
     if why:
         raise Rejected(why)
 

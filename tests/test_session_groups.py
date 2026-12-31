@@ -165,7 +165,7 @@ class Core(unittest.TestCase):
         self.assertIsNone(self.ev("session.requested", "maps", cwd="/w", session_id="s-m", revive=True, **CLI))
         self.assertEqual(self.st["layout"]["place"], {"maps": "g-a1"})
         self.assertEqual(self.st["sessions"]["maps"].get("own_icon"), "🗺")
-        self.assertEqual(self.st["sessions"]["maps"].get("own_picture"), {"id": "aaaaaaaaaaaa", "name": "rocket", "by": "owner"})
+        self.assertEqual(self.st["sessions"]["maps"].get("own_picture"), {"id": "aaaaaaaaaaaa", "name": "rocket"})
         # a new session under the same name starts from a clean slate
         self.ev("session.ended", "maps", reason="prompt_input_exit")
         self.assertIsNone(self.ev("session.remove_requested", "maps", **CLI))
@@ -199,10 +199,10 @@ class Core(unittest.TestCase):
         self.assertIsNotNone(self.ev("session.iconed", "nobody", icon="🚀", **OWNER))
 
     def test_a_picture_stands_over_the_emoji_and_the_emoji_picked_later_wins(self):
-        pic, by = {"id": "aaaaaaaaaaaa", "name": "rocket"}, {"by": "owner"}
+        pic = {"id": "aaaaaaaaaaaa", "name": "rocket"}
         own = lambda: tuple(self.st["sessions"]["maps"].get(k) for k in ("own_icon", "own_picture"))
         self.assertIsNone(self.ev("session.iconed", "maps", icon="🗺", picture=pic, **OWNER))
-        self.assertEqual(own(), ("🗺", {**pic, **by}))   # Classic, Telegram and an earlier core read the emoji
+        self.assertEqual(own(), ("🗺", pic))   # Classic, Telegram and an earlier core read the emoji
         self.assertIsNone(self.ev("session.iconed", "maps", icon="🗺", picture=None, **OWNER))
         self.assertEqual(own(), ("🗺", None))
         self.assertIsNone(self.ev("session.iconed", "maps", picture=pic, **OWNER))
@@ -213,8 +213,8 @@ class Core(unittest.TestCase):
             self.assertIn("not a picture", why, repr(bad))
             self.assertEqual(own(), ("🚀", None), "a refusal changes nothing")
         self.assertIsNone(self.ev("session.iconed", "maps", picture={"id": "aaaaaaaaaaaa", "name": "x" * 90, "more": 1}, **OWNER))
-        self.assertEqual(own()[1], {"id": "aaaaaaaaaaaa", "name": "x" * 48, **by})
-        self.assertIn("it leads", self.ev("session.iconed", "maps", picture=pic, **FROM_WORKER))   # core/diricon.py
+        self.assertEqual(own()[1], {"id": "aaaaaaaaaaaa", "name": "x" * 48})
+        self.assertIn("the hub or the owner", self.ev("session.iconed", "maps", picture=pic, **FROM_WORKER))
 
     def test_icon_refuses_lone_surrogates_and_replacement_mark(self):
         # a lone surrogate cannot be written to the journal as UTF-8; the replacement mark is what the spool turns it into
@@ -345,7 +345,7 @@ class View(unittest.TestCase):
         snap = self.feed([("session.requested", "maps", {"cwd": "/w", "session_id": "s", **CLI}),
                           ("session.iconed", "maps", {"icon": "🗺", "picture": pic, **OWNER})])
         s = snap["sessions"][0]
-        self.assertEqual((s["icon"], s["own_icon"], s["own_picture"]), ("🗺", "🗺", {**pic, "by": "owner"}))
+        self.assertEqual((s["icon"], s["own_icon"], s["own_picture"]), ("🗺", "🗺", pic))
 
     def test_snapshot_shows_own_icon_or_icon(self):
         """Snapshot: icon is the own or the previous one; for an executor it is its starter's icon at birth, not the current one."""
