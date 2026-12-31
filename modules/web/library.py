@@ -142,27 +142,35 @@ class Gate:
         return self.web.shown_file(p, fresh=fresh)
 
     def _sent_opens(self, source, copy):
-        """Whether the feed's link of a sent file (/open, sentfile.js) shows it to this client: its source wherever that
-        opens — also one that has outgrown what "Files" shows — else the kept copy (modules/files/sentcopy.py)."""
+        """What the feed's link of a sent file (/open, sentfile.js) shows this client: "source" wherever that opens — a
+        source "Files" cannot show (outgrown, a folder in its place) is None — else "copy", the kept one
+        (modules/files/sentcopy.py), else None."""
         if source and "\0" not in source and netpaths.reachable(source, lambda: self.files.roots(self.local)) \
                 and self.files.locate(source, self.local):
-            return self._isfile(source) and shows(source)
+            return "source" if self._isfile(source) and shows(source) else None
         kept = sentcopy.spelled(self.web.state_dir, copy) if self._isfile(copy) else None
-        return bool(kept and self._shown(kept)) and shows(kept)
+        return "copy" if kept and self._shown(kept) and shows(kept) else None
 
     def ways(self, path, copy=None, source=None):
-        """{"api": the path /api/file serves, "files": whether "Files" opens it} — empty when neither: not listed. source:
-        what a sent file (path is its copy) was made of; "Files" opens that one, or the copy, as from the feed."""
+        """{"api": the path /api/file serves, "files": whether "Files" opens it, "source": the source, when that is what it
+        opens} — empty when neither: not listed. source: what a sent file (path is its copy) was made of; a source "Files"
+        cannot show is not named, on the hub's machine the copy opens then."""
         path = os.path.expanduser(str(path))
         out = {}
         for p in (path, copy):
             if p and self._isfile(p) and (self.web.own_file(p) or self._shown(p)):
                 out["api"] = p
                 break
+        return {**out, **self._in_files(path, copy, source)}
+
+    def _in_files(self, path, copy, source):
+        """The part of ways() about "Files": {"files", "source"}, or {} when it opens nothing of the file."""
         here = path if self._isfile(path) else copy if copy and self._isfile(copy) else None
-        if here and self.files.locate(here, self.local) or self._sent_opens(source, copy or path):
-            out["files"] = True
-        return out
+        served = here and self.files.locate(here, self.local)
+        by = self._sent_opens(source, copy or path) if source or not served else None
+        if by == "source":
+            return {"files": True, "source": source}
+        return {"files": True} if served or by else {}
 
 
 # --- tiles -------------------------------------------------------------------------------------------------------------
@@ -247,7 +255,7 @@ def tile(f, gate, state):
     ways, size, wh = disk
     author = last.get("by") if last.get("by") in (state.get("sessions") or {}) else last["session"]
     agent, gone = agent_of(state, author)
-    out = {"key": f["key"], "name": name, "path": _source(f) or os.path.expanduser(last["path"]), "copy": copy,
+    out = {"key": f["key"], "name": name, "path": os.path.expanduser(last["path"]), "copy": copy,
            "kind": kind, "how": f["how"], "caption": f["caption"],
            "folder": _short(os.path.dirname(os.path.expanduser(f["key"]))), "ts": f["ts"], "session": last["session"],
            "seq": last.get("seq"), "by": last.get("by"), "agent": agent, "gone": gone, "size": size, **ways}
