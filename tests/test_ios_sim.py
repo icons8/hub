@@ -128,5 +128,13 @@ class TheMacsDisk(unittest.TestCase):
         self.assertEqual(sum("still in use" in s for s in self.said), 2)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class Requests(unittest.TestCase):
+    """What the stand's log of requests says of a step."""
+
+    def test_the_apps_own_registration_for_pushes_is_no_request_of_the_page(self):
+        # the stand's hub has pushes off: 409, when iOS gave the simulator a token at all
+        off = "409 POST /api/push/register HTTP/1.1"
+        self.assertEqual(ios_sim.refused(["200 GET / HTTP/1.1", off, off + " e1", "304 GET /i18n.json HTTP/1.1"]), [])
+        bad = ["409 POST /api/send HTTP/1.1", "403 POST /api/push/register HTTP/1.1", "- GET /api/stream HTTP/1.1",
+               "502 GET /static/v/ab/js/main.js HTTP/1.1 lost"]
+        self.assertEqual(ios_sim.refused([off, *bad]), bad)

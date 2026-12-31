@@ -49,6 +49,13 @@ def what_reached(stolen):
     return "".join(f"\n  {line.split('got a connection', 1)[-1]}" for line in stolen[:8])
 
 
+def refused(lines):
+    """The requests (requests.log) the hub did not serve. Not among them: the app's own registration for pushes, which this
+    hub has off (409). It is no request of the page, and comes only when iOS gives the simulator a token: the same app got
+    none on the Mac until 28.12, and one at every start since 30.12."""
+    return [l for l in lines if not l.split(" ", 1)[0].startswith(("2", "3")) and not l.startswith("409 POST /api/push/register ")]
+
+
 class Run:
     def __init__(self, out, log=print, keep=False, only=None, ui_timeout=300):
         self.out, self.log, self.keep = out, log, keep
@@ -263,6 +270,19 @@ class Run:
             for f in ("hub.key", "hub.crt"):
                 os.replace(os.path.join(self.tmp, f), os.path.join(aside, f))
         self.fakehub()
+
+    def window_page(self):
+        open(os.path.join(self.tmp, "requests.log"), "w").close()
+        self.ui("test3WindowPage")
+        lines = [l for l in self.read("requests.log").splitlines() if l]
+        bad = refused(lines)
+        css = [l for l in lines if ".css" in l]
+        self.check("page: over mutual TLS, every resource answered", lines and not bad, "; ".join(bad[:10]))
+        # its style sheets over the channel — or, the window opened before on the same origin (the app opens its only
+        # hub by itself at the start), from the WebView's cache: then the drawn page says it (the UI test found its
+        # "All sessions"; the window turns ready only with the page's style sheets)
+        drawn = any(n == "ui test3WindowPage" and ok for n, ok, _ in self.results)
+        self.check("page: its style sheets came", len(css) >= 5 or drawn, f"{len(css)} css of {len(lines)}, drawn {drawn}")
 
     def loading_screen(self):
         """The window's loading screen, each state on the screen (both themes): fakehub moves behind a relay on the
@@ -577,17 +597,7 @@ class Run:
 
         self.window_probe()   # and the secret card in the same window (its end)
 
-        open(os.path.join(self.tmp, "requests.log"), "w").close()
-        self.ui("test3WindowPage")
-        lines = [l for l in self.read("requests.log").splitlines() if l]
-        bad = [l for l in lines if not l.split(" ", 1)[0].startswith(("2", "3"))]
-        css = [l for l in lines if ".css" in l]
-        self.check("page: over mutual TLS, every resource answered", lines and not bad, "; ".join(bad[:10]))
-        # its style sheets over the channel — or, the window opened before on the same origin (the app opens its only
-        # hub by itself at the start), from the WebView's cache: then the drawn page says it (the UI test found its
-        # "All sessions"; the window turns ready only with the page's style sheets)
-        drawn = any(n == "ui test3WindowPage" and ok for n, ok, _ in self.results)
-        self.check("page: its style sheets came", len(css) >= 5 or drawn, f"{len(css)} css of {len(lines)}, drawn {drawn}")
+        self.window_page()
 
         # back into the hub (11.12): the window lived on hidden — no hello of its own on the way back in (the test counts them)
         self.ui("test3bBackIntoTheHubAgain")
@@ -637,7 +647,7 @@ class Run:
         self.ui("test4cPushAfterTheBackground")
         th.join(1)
         after = [l for l in self.read("requests.log").splitlines()[before[0] if before else 0:] if l]
-        bad = [l for l in after if not l.split(" ", 1)[0].startswith(("2", "3"))]
+        bad = refused(after)
         self.check("background: the page reached the hub again after the tap", after and not bad,
                    f"{len(after)} after the push; " + "; ".join(bad[:5]))
         self.ports_in_background()
@@ -689,7 +699,7 @@ class Run:
         # when iOS took the listeners with no suspend() on the way out (a notice missed): back in front, the proxy
         # listens on its ports again by itself
         after = self.after_front("test4dListenersTakenInTheBackground")
-        bad = [l for l in after if not l.split(" ", 1)[0].startswith(("2", "3"))]
+        bad = refused(after)
         self.check("listeners taken: the page reached the hub again", after and not bad,
                    f"{len(after)} after the front; " + "; ".join(bad[:5]))
         # the page's port held by another listener on the way back (the audit, 08.12): the window stops, the hub opens
