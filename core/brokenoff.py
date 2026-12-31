@@ -152,19 +152,20 @@ def _word(st, sess, msg, d):
                 or msg.get("for_delegation") == d["id"] and not msg.get("hub_run"))
 
 
-def _waited(st, sess):
+def _waited(st, sess, held=()):
     """Its broken tasks whose result somebody waits for: whoever set one is gone - it would reach nobody, and the answer
-    to the letter goes as before."""
-    return [d for d in _broken(st, sess) if not d.get("for_session")
+    to the letter goes as before. held: more of its tasks to look at."""
+    return [d for d in (*_broken(st, sess), *held) if not d.get("for_session")
             or (st["sessions"].get(d["for_session"]) or {}).get("state") not in GONE]
 
 
 def _named(st, sess, read):
-    """The broken tasks (ids) of an executor that the letters of the turn name. The raiser's letter with no number is
-    delegations._followup's."""
+    """The broken tasks (ids) of an executor that the letters of the turn name, those taken back that wait for a background
+    too: whoever took one back may name it again. The raiser's letter with no number is delegations._followup's."""
     if sess.get("role") != "executor" or taskabout._direct(st, sess):
         return []
-    return list(dict.fromkeys(d["id"] for m in read for d in _waited(st, sess) if _names(st, sess, m, d)))
+    back = [d for d in st["delegations"].values() if d["session"] == sess["name"] and d["state"] == "working" and d.get("broke")]
+    return list(dict.fromkeys(d["id"] for m in read for d in _waited(st, sess, back) if _names(st, sess, m, d)))
 
 
 def _goes_on(sess, d, me):

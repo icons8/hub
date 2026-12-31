@@ -201,6 +201,21 @@ class ComesBack(BrokeOff):
         self.breaks()
         self.assertEqual((self.state(), self.told_broke()), ("stopped", 1))
 
+    def test_the_hub_names_the_task_again_while_it_waits_for_its_background(self):
+        """The hub took it back, it started a build and waits; the hub's next letter that names it is its turn too."""
+        for ended in (True, False):
+            with self.subTest(ended=ended):
+                self.setUp()
+                self.begins(self.says("hub", about=self.d))
+                self.ev("session.background", "maps-a", id="bw1", kind="bash", title="build")
+                self.hands(text="waiting for the build")
+                if ended:
+                    self.ev("session.background", "maps-a", tasks=[])
+                self.begins(self.says("hub", "do not wait for it", about=self.d))
+                self.ev("session.background", "maps-a", tasks=[])
+                self.hands()
+                self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+
     def test_a_break_of_the_work_by_an_accepted_spec_is_told(self):
         """The spec is accepted while the executor goes on: the work by it is new, so is its break."""
         self.st["delegations"][self.d]["spec"] = {"state": "open", "path": f"specs/{self.d}/spec.md"}
