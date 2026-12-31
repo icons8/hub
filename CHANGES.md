@@ -39,6 +39,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A direction remembers after `/clear` too. It was given its backlog (what is decided, what is left) after a compaction of
   its conversation, but not after `/clear`: asked about the project, it often answered from other notes. Now it gets the
   backlog both times, on Claude and on Codex. Works after `hub restart`
+- A direction's icon can be picked without you: Settings → General, "A direction's icon is picked by its session", or
+  hub.json `"directions": {"auto_icon": true}`. Off by default: with it on, a word goes to Icons8 that you did not type. The
+  session that leads a direction with no icon names a thing with its next message, and the hub finds its icon. No session is
+  woken for it. An icon you picked is never replaced; "Pick automatically" asks the session for another one, and the old one
+  stays until it comes. With the setting off you pick the icons yourself, as before.
+  Needs `hub restart` — thanks: @kalimullin (PR #321)
 
 ## 2026-12-30
 

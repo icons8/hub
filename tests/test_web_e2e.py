@@ -8614,6 +8614,38 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.started", "maps", session_id="s-m")
         self.ev("session.said", "maps", text="Noted: the map stays on the old server.")
 
+    def test_where_sessions_name_the_icons_the_button_asks_the_lead_and_the_old_picture_waits(self):
+        # hub.json directions.auto_icon: "Pick automatically" is there with no icon picked too; pressed, it leaves the tile as it is until
+        # the lead names another icon, which the page then draws by itself
+        from core import journal, reducer
+        cfg = os.path.join(self.state, "hub-icons.json")
+        with open(cfg, "w") as f:
+            json.dump({"directions": {"auto_icon": True}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.direction_stand()
+        self.ev("owner.settings", None, dir_auto_icon=True)
+        self.ev("task.backlog", None, slug="maps", session="maps", channel="cli", owner=True)
+        ic = "(document.querySelector('#list li[data-s=\"maps\"] > .srow')?.style.getPropertyValue('--clean-ic') || '')"
+        tile = '#list li[data-s="maps"] > .srow .nm > .avatar'
+        reset = "document.querySelector('.palette .pal-reset')"
+        opened = ({"mclick": tile}, {"until": "document.querySelectorAll('.palette .dir-e').length >= 60", "ms": 8000})
+        go = {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None}
+        self.core_decides()
+        sess = lambda: reducer.fold(reducer.empty(), journal.read(self.j.path))["sessions"]["maps"]
+        got = self.named({"go": "about:blank", "look": None}, go, {"until": f"!!document.querySelector('{tile}')", "ms": 15000}, *opened,
+                         ("none", {"eval": f"[{reset}.disabled, {reset}.getClientRects().length > 0, {reset}.title.length > 0]"}),
+                         {"mclick": ".palette .dir-e"}, ("picked", {"until": f"{ic}.includes('/dir-icons/briefcase.png')", "ms": 8000}), *opened,
+                         {"mclick": ".palette .pal-reset"}, {"until": "document.querySelector('.palette') === null", "ms": 5000}, {"sleep": 400}, ("waits", {"eval": ic}))
+        self.assertEqual(got["none"]["eval"], [False, True, True], got)
+        self.assertTrue(got["picked"]["until"], got)
+        self.assertIn("briefcase.png", got["waits"]["eval"])
+        self.assertEqual((sess()["own_picture"]["by"], sess()["icon_ask"]), ("auto", {"n": 0, "want": True}))
+        self.ev("session.iconed", "maps", picture={"id": "1eDiOLd4QW0y", "name": "rocket"}, channel="session", owner=False, sender="maps")
+        got = self.named(("named", {"until": f"{ic}.includes('/dir-icons/rocket.png')", "ms": 8000}))
+        self.assertTrue(got["named"]["until"], got)
+
     def test_the_to_chip_has_a_cross_only_while_the_message_is_addressed_away_from_the_session(self):
         # owner decision (Clean's designer): one press takes the addressee off — the cross on the "To" chip does what "Cancel" of the
         # reply bar does; with nothing to take off (a plain message to this session) there is no cross
