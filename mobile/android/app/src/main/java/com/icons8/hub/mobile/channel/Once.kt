@@ -1,6 +1,7 @@
 package com.icons8.hub.mobile.channel
 
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.Socket
 import java.net.SocketTimeoutException
 import okhttp3.Interceptor
@@ -69,7 +70,16 @@ class Once(val repeat: Boolean, private val claim: () -> Boolean = { true }) {
             }
         }
 
-        private fun proceed(chain: Interceptor.Chain, r: Request): Response {
+        private fun proceed(chain: Interceptor.Chain, r: Request): Response = try {
+            passed(chain, r)
+        } catch (e: InterruptedException) {
+            // the window closed while OkHttp waited for a connection to open: it lets that out as it is, and a thread that
+            // waits only for an IOException would end the app
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("closed")
+        }
+
+        private fun passed(chain: Interceptor.Chain, r: Request): Response {
             repeat(KEPT) {
                 try { return chain.proceed(r) } catch (e: Closed) { /* the next one, a new one in the end */ }
             }

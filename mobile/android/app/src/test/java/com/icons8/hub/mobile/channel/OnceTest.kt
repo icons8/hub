@@ -2,6 +2,10 @@ package com.icons8.hub.mobile.channel
 
 import com.icons8.hub.mobile.channel.TwoServers.Mode
 import java.io.IOException
+import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -60,5 +64,33 @@ class OnceTest {
         assertTrue(sent("GET") > 1)
         hub.set(hub.s1, Mode.UP)
         assertTrue(sent("POST", "abcdefgh12") > 1)
+    }
+
+    @Test
+    fun `the window closed while a connection opens - an end every caller knows`() {
+        val opening = CountDownLatch(1)
+        val never = CountDownLatch(1)
+        val stuck = object : SocketFactory() {
+            override fun createSocket(): Socket { opening.countDown(); never.await(); throw IOException("over") }
+            override fun createSocket(h: String?, p: Int) = createSocket()
+            override fun createSocket(h: String?, p: Int, l: java.net.InetAddress?, lp: Int) = createSocket()
+            override fun createSocket(h: java.net.InetAddress?, p: Int) = createSocket()
+            override fun createSocket(h: java.net.InetAddress?, p: Int, l: java.net.InetAddress?, lp: Int) = createSocket()
+        }
+        val c = hub.client().newBuilder().socketFactory(stuck).build()
+        var end: Throwable? = null
+        var told = false
+        val t = Thread {
+            try { c.ask("GET") } catch (e: Throwable) { end = e; told = Thread.currentThread().isInterrupted }
+        }.apply { isDaemon = true; start() }
+        try {
+            assertTrue(opening.await(5, TimeUnit.SECONDS))
+            t.interrupt()
+            t.join(5000)
+            assertTrue("$end", end is IOException)
+            assertTrue("the thread still knows it is to end", told)
+        } finally {
+            never.countDown()
+        }
     }
 }

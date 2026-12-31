@@ -12,6 +12,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   every variant). The page looks the same — thanks: @kalimullin (PR #313)
 - EXTENDING.md has a section "The page's design system": which ready controls, classes and tokens the page has, where they are,
   and a whole example of a plugin's screen built from them — thanks: @kalimullin (PR #318)
+- Phone app (Android): the app no longer closes by itself when a hub's window is closed at the very moment a connection to
+  that hub opens. Comes with the app's next build
 
 ## 2026-12-30
 

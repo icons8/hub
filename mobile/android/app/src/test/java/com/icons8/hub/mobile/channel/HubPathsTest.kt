@@ -53,8 +53,11 @@ class HubPathsTest {
 
     private fun paths() = HubPaths(
         Channel("abcdefghijklmnopqrstuvwxyz", "s1.connect.example.test", "A".repeat(43)),
-        OkHttpClient(), null, CookieJar.NO_COOKIES, { SocketFactory.getDefault() }, plain = OkHttpClient(),
+        client(), null, CookieJar.NO_COOKIES, { SocketFactory.getDefault() }, plain = client(),
     )
+
+    /** with what the app's own clients have around a call (HubClient) */
+    private fun client() = OkHttpClient.Builder().addInterceptor(Once.call).addNetworkInterceptor(Once.connection).build()
 
     @Test
     fun `the service out of reach at home - the page's request reaches the hub once whatever the addresses`() {
