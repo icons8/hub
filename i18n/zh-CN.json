@@ -3567,7 +3567,7 @@
  "core.msg.lessons_pin": "；所有者的纠正或决定、禁令、关卡 — 在其行首加 📌：超过大小上限时核心绝不会移出这些",
  "core.msg.lessons_size": "；你的 CLAUDE.md 为 {kb} KB，上限 {cap} KB",
  "core.msg.lessons_size_free": "；你的 CLAUDE.md 为 {kb} KB",
- "core.msg.lessons_take": "其结果中的经验 — 只将会改变未来会话下一个决定的内容记录到 {where}：先找到该主题的那一行 — 它一定在：修改它，不要新增；一个事实一行，不写 PR 或提交编号，除非日期是重点否则不写日期（{form}{agent}；完整结果 — hub show {name}）：",
+ "core.msg.lessons_take": "其结果中的经验——只把会改变未来会话下一个决定的内容记录到{where}（若无可记录，本轮也无其他要做或要说的——只回复一个“—”结束本轮）：先找到该主题的那一行——它已经在那里：修改它，不要新增；一个事实一行，不写 PR 或提交编号，也不写日期，除非日期本身就是重点（{form}{agent}；完整结果见 hub show {name}）：",
  "core.msg.lessons_unclear": "它提到了经验，但结果中没有“经验”块——请自己查看（hub show {name}、任务记录），并记录到{where}（{form}）。",
  "core.msg.lessons_unseen": "核心未看到含经验的结果",
  "core.msg.lessons_where_agent": "你的 CLAUDE.md 中",

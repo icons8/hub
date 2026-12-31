@@ -3567,7 +3567,7 @@
  "core.msg.lessons_pin": "; 소유자의 수정이나 결정, 금지 사항, 게이트는 줄 맨 앞에 📌를 붙여 둬: 크기 한도를 넘어도 코어는 이것들을 절대 옮기지 않아",
  "core.msg.lessons_size": "; 네 CLAUDE.md는 {cap} KB 한도 중 {kb} KB야",
  "core.msg.lessons_size_free": "; 네 CLAUDE.md는 {kb} KB야",
- "core.msg.lessons_take": "그 결과의 교훈 — {where}에는 앞으로 세션의 다음 결정을 바꿀 것만 기록해: 먼저 그 주제의 줄을 찾아 — 이미 있어: 새로 추가하지 말고 고쳐; 사실 하나에 한 줄, PR이나 커밋 번호는 빼고 날짜가 핵심이 아니면 날짜도 빼 ({form}{agent}; 전체 결과 — hub show {name}):",
+ "core.msg.lessons_take": "결과에서 얻은 교훈 — 앞으로 세션의 다음 결정을 바꿀 내용만 {where} 기록해 (기록할 것이 없고 이번 턴에 더 할 일이나 할 말도 없으면 \"—\" 하나로 턴을 끝내): 먼저 그 주제의 줄을 찾아 — 이미 있으니 새로 추가하지 말고 그 줄을 고쳐; 사실 하나에 한 줄, PR이나 커밋 번호는 넣지 말고 날짜도 날짜 자체가 핵심일 때만 써 ({form}{agent}; 결과 전체 — hub show {name}):",
  "core.msg.lessons_unclear": "교훈을 언급했지만 결과에 \"Lessons\" 블록으로 남기지 않았습니다. 직접 확인하고(hub show {name}, 작업 기록) {where} 기록하세요({form}).",
  "core.msg.lessons_unseen": "코어가 교훈이 담긴 결과를 보지 못함",
  "core.msg.lessons_where_agent": "내 CLAUDE.md에",
