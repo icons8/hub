@@ -134,7 +134,9 @@ class Silent(Case):
     def test_an_executor_that_takes_its_place_already(self):
         self.silent("send", "maps", "look again")   # idle: the one place is its own
         self.ev("turn.started", "maps", marker=None)
+        self.busy_place()   # over the limit already, and this letter adds nobody
         self.silent("send", "maps", "look again")
+        self.silent("session", "wake", "maps", "--about", self.task_of_maps, "fix the review")
 
     def test_one_that_handed_in_goes_through_the_queue_of_the_core(self):
         self.ev("session.stop_requested", "maps", **OWNER)
@@ -148,6 +150,8 @@ class Silent(Case):
         self.busy_place()
         for me in (None, "hub", "api-x"):
             self.silent("send", "maps", "look again", me=me)
+            self.silent("send", "maps", "--about", self.task_of_maps, "look again", me=me)
+            self.silent("session", "wake", "maps", "--about", self.task_of_maps, "look again", me=me)
 
     def test_for_information(self):
         self.parked()

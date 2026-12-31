@@ -429,9 +429,10 @@ def over_limit(st, letter):
 
 def over_limit_note(letter, read):
     """What a session's letter adds under its outcome (hub put), or "". Asked before the spool: the letter itself raises
-    the executor. read() gives the state; whatever fails here, the letter still leaves."""
+    the executor. read() gives the state, not asked for a letter that wakes nobody (a big hub's takes a second); whatever
+    fails here, the letter still leaves."""
     try:
-        over = over_limit(read(), letter)
+        over = None if letter.get("fyi") else over_limit(read(), letter)
     except Exception:  # noqa: BLE001 — a word to the sender is not worth a lost letter
         return ""
     return f"\n{over}" if over else ""
