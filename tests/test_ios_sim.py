@@ -16,6 +16,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import ios_sim  # noqa: E402
 import macroom  # noqa: E402
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mobile", "test"))
+import fakehub  # noqa: E402
+
 
 class Leftovers(unittest.TestCase):
     """A run the Mac bridge's time limit ended leaves its simulator booted (the limit kills only the runner): the next
@@ -138,3 +141,52 @@ class Requests(unittest.TestCase):
         bad = ["409 POST /api/send HTTP/1.1", "403 POST /api/push/register HTTP/1.1", "- GET /api/stream HTTP/1.1",
                "502 GET /static/v/ab/js/main.js HTTP/1.1 lost"]
         self.assertEqual(ios_sim.refused([off, *bad]), bad)
+
+    def test_a_failed_step_says_what_it_asked_of_the_stand(self):
+        said = []
+        with tempfile.TemporaryDirectory() as out:
+            r = ios_sim.Run(out=out, log=lambda *a: said.append(" ".join(map(str, a))))
+            self.addCleanup(platforms.current.rmtree, r.tmp)
+            r.xctestrun, r.udid, r.links = "x", "AAAA", dict
+            log = os.path.join(r.tmp, "requests.log")
+            with open(log, "w") as f:
+                f.write("200 GET /of-before HTTP/1.1\n")
+
+            def sh(cmd, **k):
+                if cmd[0] == "xcodebuild":
+                    with open(log, "a") as f:
+                        f.write("200 GET / HTTP/1.1\n200 GET /static/v/ab/js/main.js HTTP/1.1\n")
+                return subprocess.CompletedProcess(cmd, 1, "", "")
+            r.sh = sh
+            self.assertFalse(r.ui("test1"))
+        said = "\n".join(said)
+        self.assertIn("2 asked, the page's document 1, its scripts 1", said)
+        self.assertNotIn("/of-before", said)
+
+
+class LostScript(unittest.TestCase):
+    """The stand's cut-script (mobile/test/fakehub.py): the page's entry is the script that is lost, never another one."""
+
+    def test_the_entry_is_lost_until_the_document_is_asked_again(self):
+        with tempfile.TemporaryDirectory() as d:
+            mark = os.path.join(d, "cut-script")
+            entry, other = b"GET /static/v/ab12/js/main.js HTTP/1.1", b"GET /static/v/ab12/js/first-paint.js HTTP/1.1"
+            page = b"GET / HTTP/1.1"
+            self.assertFalse(fakehub.cut_script(d, entry))   # no mark
+            open(mark, "w").close()
+            for line in (page, other, b"GET /static/v/ab12/js/dom.js HTTP/1.1", b"GET /ext/files/main.js HTTP/1.1"):
+                self.assertFalse(fakehub.cut_script(d, line), line)
+            with open(mark) as f:
+                self.assertEqual(f.read(), "")   # nothing was lost yet, and the mark says so
+            self.assertTrue(fakehub.cut_script(d, entry))
+            self.assertTrue(fakehub.cut_script(d, b"GET /static/js/main.js HTTP/1.1"))   # the import beside the preload
+            self.assertFalse(fakehub.cut_script(d, other))
+            with open(mark) as f:
+                self.assertEqual(f.read(), "/static/v/ab12/js/main.js")
+            self.assertFalse(fakehub.cut_script(d, page))
+            self.assertFalse(os.path.exists(mark))
+            self.assertFalse(fakehub.cut_script(d, entry))
+
+
+if __name__ == "__main__":
+    unittest.main()

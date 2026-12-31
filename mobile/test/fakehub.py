@@ -570,9 +570,10 @@ def held_file(conn, d, line):
 
 
 def cut_script(d, line):
-    """<dir>/cut-script: the next script is lost on the way for this load of the page, answered 502 as a relay answers when
-    the way broke (one cut with no answer the phone's proxy asks for again by itself): every ask of it, the page's preload
-    and its import alike. The document asked again ends it, and the mark goes."""
+    """<dir>/cut-script: the page's entry script is lost on the way for this load of the page, answered 502 as a relay answers
+    when the way broke (one cut with no answer the phone's proxy asks for again by itself): every ask of it, the page's
+    preload and its import alike. The mark then names it; the document asked again ends it, and the mark goes. The entry and
+    no other: a page without its look before the first paint, or a script it takes later, is a page that came."""
     cut = os.path.join(d, "cut-script")
     if not os.path.exists(cut):
         return False
@@ -581,13 +582,12 @@ def cut_script(d, line):
     if which and re.match(rb"^GET /(\?\S*)? HTTP", line):
         os.remove(cut)
         return False
-    if not re.match(rb"^GET /static/\S+\.js ", line):
+    if not re.match(rb"^GET /static/(v/[^/ ]+/)?js/main\.js ", line):
         return False
-    path = line.split()[1].decode()
     if not which:
         with open(cut, "w") as f:
-            f.write(path)
-    return which in ("", path)
+            f.write(line.split()[1].decode())
+    return True
 
 
 def whole(conn, up, line, d, way, keepable=True):

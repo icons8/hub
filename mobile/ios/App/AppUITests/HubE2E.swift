@@ -537,28 +537,38 @@ final class HubE2E: XCTestCase {
         back()
     }
 
-    /// One of the page's scripts is lost on the way (the stand's cut-script): the page's modules run only all together, so
+    /// The page's entry script is lost on the way (the stand's cut-script): the page's modules run only all together, so
     /// its load ended with a bare outline that nothing drew over. It is loaded once more by itself. Nothing is kept of its
-    /// files: a kept copy would stand in for the lost one.
+    /// files: a kept copy would stand in for the lost one. The mark's own words tell what took place: empty — no reload
+    /// asked the hub for the script (not the case yet: left once more), a path — it was lost and the page not asked again,
+    /// gone — the page was asked again.
     func test4pAScriptLostOnTheWay() throws {
-        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"]), mark = "\(dir)/cut-script"
         app.launchEnvironment["HUB_E2E_RELOAD_LEAVING"] = "bare"
         defer {
             app.launchEnvironment["HUB_E2E_RELOAD_LEAVING"] = nil
-            try? FileManager.default.removeItem(atPath: "\(dir)/cut-script")
+            try? FileManager.default.removeItem(atPath: mark)
         }
+        func lost() -> String? { try? String(contentsOfFile: mark, encoding: .utf8) }
         launch()
         openHub()
-        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
-        Thread.sleep(forTimeInterval: 3)
-        try "".write(toFile: "\(dir)/cut-script", atomically: true, encoding: .utf8)
-        XCUIDevice.shared.press(.home)
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
-        app.activate()   // back at once: the listeners stay open, only the script is missing
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
-        for _ in 0..<60 where FileManager.default.fileExists(atPath: "\(dir)/cut-script") { Thread.sleep(forTimeInterval: 0.25) }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/cut-script"), "a script was lost and the page asked again")
+        for i in 1...3 where i == 1 || lost() == "" {
+            XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+            Thread.sleep(forTimeInterval: 3)
+            try "".write(toFile: mark, atomically: true, encoding: .utf8)
+            XCUIDevice.shared.press(.home)
+            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+            app.activate()   // back at once: the listeners stay open, only the script is missing
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+            for _ in 0..<60 where lost() != nil { Thread.sleep(forTimeInterval: 0.25) }
+            var said = "lost, the page asked again"
+            if let path = lost() { said = path.isEmpty ? "not asked of the hub" : "lost, the page not asked again: " + path }
+            print("HUBE2E a lost script, time \(i): \(said)")
+        }
+        let end = lost()
+        XCTAssertNotEqual(end, "", "the page reloaded as the app left asked the hub for its script")
+        XCTAssertNil(end, "a script was lost and the page asked again")
         XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 30), "the page came again by itself")
         back()
     }

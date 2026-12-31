@@ -57,6 +57,8 @@ def refused(lines):
 
 
 class Run:
+    asked = 0   # the stand's requests before the step under way
+
     def __init__(self, out, log=print, keep=False, only=None, ui_timeout=300):
         self.out, self.log, self.keep = out, log, keep
         self.only, self.ui_timeout = only, ui_timeout   # a run of the first steps only (the rest stop it)
@@ -214,6 +216,7 @@ class Run:
     def ui(self, test):
         if self.only and test not in self.only:
             raise StopIteration(test)
+        self.asked = len(self.read("requests.log").splitlines())
         t0, ran = time.time(), os.path.join(self.tmp, "ran")   # its logs and results: tens of megabytes a step, kept by nobody
         try:
             # one device for all the steps (a parallel run would clone it: the pairing, the pushes elsewhere)
@@ -252,6 +255,9 @@ class Run:
                      timeout=120)
         open(os.path.join(self.out, f"{test}.log"), "w").write(lg.stdout[-200000:])
         self.log("\n".join([l for l in lg.stdout.splitlines() if "Hub" in l][-15:]))
+        asked = [l for l in self.read("requests.log").splitlines()[self.asked:] if l]
+        self.log(f"the stand since the step began: {len(asked)} asked, the page's document {sum(' GET / ' in l for l in asked)}, "
+                 f"its scripts {sum(' GET /static/' in l and '.js ' in l for l in asked)}; the last:\n  " + "\n  ".join(asked[-15:]))
         self.sh(["xcrun", "simctl", "io", self.udid, "screenshot", os.path.join(self.out, f"{test}.png")])
 
     def read(self, name):
@@ -721,6 +727,15 @@ class Run:
             asked = [l for l in self.after_front(test) if l.startswith("200 ") and "often=1" in l]
             self.check(what, len(asked) > 10, f"{len(asked)} asked in 5 s")
 
+    def picked(self, names):
+        """Some steps alone (conf "tests": UI tests or this class's own steps, by name), after the pairing."""
+        for step in (self.stand, self.build, self.simulator):
+            step()
+        self.ui("test1PairingAsksFirstThenPairs")
+        for n in names:
+            step = getattr(self, n, None)
+            step() if step else self.ui(n)
+
     def signin_steps(self):
         """The sign-in alone (conf "signin"): paired, then a hub whose page has a password — what an earlier step's
         cascade (the system's questions on a cold simulator) cannot hide."""
@@ -945,6 +960,8 @@ def main(app=None, out=None, log=print, run=None, conf=None):
             r.live(conf["live_link"], conf.get("live_name", "Hub"), conf.get("live_session", "maps-01"))
         elif conf.get("signin"):
             r.signin_steps()
+        elif conf.get("tests"):
+            r.picked(conf["tests"])
         elif conf.get("servers"):
             ios_servers.alone(r)
         else:
