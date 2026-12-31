@@ -650,6 +650,62 @@ class LastDecision(Base):
         self.lead("maps", "third")
         self.assertEqual(self.shown("third"), "rocket")
 
+    def setting(self, on):
+        self.assertIsNone(self.ev("owner.settings", None, dir_auto_icon=on))
+
+    def test_a_first_pick_made_while_the_setting_was_off_goes_before_the_one_kept(self):
+        self.pick("maps", MAP)
+        self.drop("maps", "maps")
+        self.setting(False)
+        self.lead("maps", "infra")
+        self.pick("infra", PLUG)
+        self.setting(True)
+        self.drop("maps", "infra")
+        self.session("third")
+        self.lead("maps", "third")
+        self.assertEqual(self.shown("third"), "plug")
+
+    def test_a_pick_for_a_session_that_led_nothing_is_not_lost(self):
+        self.pick("infra", PLUG)
+        self.pick("maps", MAP)
+        self.lead("maps", "infra")
+        self.assertEqual(self.shown("infra"), "plug")
+
+    def test_a_lead_brought_back_while_the_setting_is_off_takes_nothing_of_what_is_kept(self):
+        self.pick("maps", MAP)
+        self.remove("maps")
+        self.lead("maps", "infra")
+        self.pick("infra", PLUG)
+        self.drop("maps", "infra")
+        self.setting(False)
+        self.back()
+        self.assertEqual((self.shown("maps"), self.st["dir_looks"]["maps"]["own_picture"]["name"]), ("map", "plug"))
+
+    def test_a_lead_with_no_icon_brought_back_gets_the_automatic_one_named_meanwhile(self):
+        self.remove("maps")
+        self.lead("maps", "infra")
+        self.assertIsNone(self.ev("session.iconed", "infra", picture=ROCKET, **OTHER))
+        self.drop("maps", "infra")
+        self.back()
+        self.assertEqual(self.look(), (None, AUTO))
+
+    def test_a_renamed_direction_leaves_no_icon_under_its_former_name(self):
+        self.pick("maps", MAP)
+        self.remove("maps")
+        self.assertIsNone(self.ev("task.backlog", None, slug="atlas", slugs=["atlas", "maps"], session="maps", **HUB))
+        self.back()
+        self.assertEqual((self.st["sessions"]["maps"]["backlog"], self.shown("maps")), ("atlas", "map"))
+        self.assertFalse(self.st.get("dir_looks"))
+
+    def test_a_direction_given_again_while_the_setting_was_off_keeps_its_icon(self):
+        self.pick("maps", MAP)
+        self.remove("maps")
+        self.setting(False)
+        self.lead("maps", "maps")
+        self.setting(True)
+        self.session("maps")
+        self.assertEqual(self.shown("maps"), "map")
+
 
 class BeforeTheSession(Base):
     def test_the_icon_waits_with_the_direction_for_its_session(self):
@@ -943,6 +999,10 @@ class Terminal(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         fact = [e["data"] for e in self.events() if e["type"] == "task.backlog"][-1]
         self.assertEqual((fact["slug"], fact.get("slugs")), ("atlas", None))
+        self.assertEqual(self.hub("direction", "rename", "maps", "zoo", session="").returncode, 0)
+        self.assertEqual(self.hub("direction", "lead", "zoo", "infra", session="").returncode, 0)
+        fact = [e["data"] for e in self.events() if e["type"] == "task.backlog"][-1]
+        self.assertEqual((fact["slug"], fact.get("slugs")), ("zoo", ["zoo", "maps"]))   # nobody's own name by now
 
     def test_without_a_word_the_command_says_how_to_name_one(self):
         r = self.hub("direction", "new", "maps")

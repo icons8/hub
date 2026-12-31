@@ -148,8 +148,8 @@ def iconed(st, name, data, seq):
         why = layout.who_may(st, data) or layout.set_icon(sess, data)
         if not why:
             sess.pop("icon_ask", None)   # asked for while the setting was on: answered now
-            if sess.get("icon_at") and from_owner(st, data) is None:
-                sess["icon_at"] = seq   # decided on while the setting was on and again now: the last one counts
+            if (sess.get("icon_at") or st.get("dir_looks")) and from_owner(st, data) is None:
+                sess["icon_at"] = seq   # the setting was on before: of what was decided on then and now the last one counts
         return why
     return _named(st, name, data, sess, seq) if "picture" in data and from_owner(st, data) else _look(st, sess, data, seq)
 
@@ -254,8 +254,8 @@ def left(st, was):
 def returned(st, sess, old, slug):
     """A session brought back leads its direction again (session.requested): with what a person decided on meanwhile."""
     sess["backlog"] = slug
-    for look in closed(st, [slug]):
-        if on(st) and _at(look) > _at(old):
+    for look in closed(st, [slug]) if on(st) else ():
+        if _at(look) > _at(old) or _at(look) == _at(old) and not _by_hand(old):
             _put(sess, _fit(sess, look))
 
 
@@ -276,7 +276,7 @@ def _take(st, sess, names, look):
     moved = led not in names
     if moved:
         left(st, dict(sess))
-    if _by_hand(sess) and not (moved and _yields(sess, look)):
+    if _by_hand(sess) and not (moved and _yields(st, sess, look)):
         return
     if moved:
         for k in ("own_picture", "icon_ask", "icon_at"):
@@ -284,13 +284,15 @@ def _take(st, sess, names, look):
     _put(sess, look)
 
 
-def _yields(sess, look):
-    """A person decided on this direction later than on the session: an emoji stays under a picture, and the picture of the
-    direction it led before is kept for that one (left). "Pick automatically" covers only an emoji nobody is known to have
-    picked by hand (an executor is born with its raiser's)."""
+def _yields(st, sess, look):
+    """A person decided on this direction later than on the session, and nothing is lost: an emoji stays under a picture, and the
+    picture of a direction it led before is kept for that one (left). "Pick automatically" covers only an emoji nobody is
+    known to have picked by hand (an executor is born with its raiser's)."""
+    pic = sess.get("own_picture")
     if _wanted(look):
-        return not sess.get("own_picture") and not _at(sess)
-    return _by_hand(look) and _at(look) > _at(sess)
+        return not pic and not _at(sess)
+    return _by_hand(look) and _at(look) > _at(sess) and (
+        not pic or bool(sess.get("backlog")) or any(x.get("own_picture") == pic for x in (st.get("dir_looks") or {}).values()))
 
 
 def _fit(sess, look):
@@ -318,17 +320,20 @@ def born(st, sess, old, back):
         sess["backlog"] = sess["name"]
         return
     sess["backlog"] = waited["slug"]
-    if old.get("backlog") != waited["slug"]:   # else what it had is in the entry already (handed)
-        _left_for_another(st, old)
+    if old.get("backlog") != waited["slug"]:
+        _left_for_another(st, old, waited)
+    elif on(st) and not _look_of(waited):   # given while the setting was off: the entry took nothing along (handed)
+        waited = {**waited, **_look_of(old)}
     if not back:
         _put(sess, _fit(sess, _look_of(waited)))
     elif not _by_hand(old) or _by_hand(waited) and _at(waited) >= _at(old):
         _put(old, _fit(old, _look_of(waited)))
 
 
-def _left_for_another(st, old):
-    """The record of a removed session that comes back to lead another direction: its icon is of the one it led."""
-    if on(st) and old.get("backlog"):
+def _left_for_another(st, old, waited):
+    """The record of a removed session whose name leads another direction now: its icon is of the one it led. The same look in
+    the entry: it is that direction, renamed."""
+    if on(st) and old.get("backlog") and _look_of(waited) != _look_of(old):
         left(st, old)
         for k in ("own_picture", "icon_ask", *(["icon_at"] if old.get("own_picture") else [])):
             old.pop(k, None)

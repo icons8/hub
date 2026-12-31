@@ -87,8 +87,8 @@ def names_of(slug):
 
 def own_names(slug):
     """names_of without a former name that is another direction's by now (hub direction new takes a name that is free)."""
-    path = home(slug)
-    return [n for n in names_of(slug) if home(n) == path]
+    own = os.path.basename(home(slug))
+    return [n for n in names_of(slug) if n == own or os.path.basename(home(n)) != n]
 
 
 def path_of(slug, base=None):
