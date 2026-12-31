@@ -1,5 +1,5 @@
 """The list, the header and the line under the field of a new hub in Chrome (static/js/calmlist.js, trouble.js): nothing that
-arranges rows while there is one, everything there with the second; an executor that handed in stays in its group; a question
+arranges rows while the owner made one at most, everything there with the second; an executor that handed in stays in its group; a question
 of an executor in the hub's chat; an account that was not let in, in plain words. And an earlier hub, where none of it shows."""
 import tests  # noqa: F401 — hide the machine's settings
 import json
@@ -13,10 +13,11 @@ OWNER = {"channel": "web", "owner": True}
 CORE = {"channel": "core", "owner": False}
 CLEAN = {"hub.theme": '{"id":"core:clean"}'}
 CLASSIC = {"hub.theme": '{"id":"core:classic"}'}
+ABOUT = {"hub-dev": "Looks after the hub's code", "agent-dev": "Makes new agents"}
 # what a person sees: the names of the rows, the buttons of the list and of the header, the line under the field
 SEEN = """(() => { const on = (n) => !!n && n.checkVisibility(); const all = (q) => [...document.querySelectorAll(q)].filter(on);
   return { rows: all('#list .srow').map((r) => r.querySelector('.nm').textContent.replace(/[^a-zA-Z0-9 -]/g, '').trim().toLowerCase()), tools: all('#list .g-tools button').length,
-    chips: all('#active-bar button').length, seg: all('.head .seg.fold-seg button').length, status: all('.dock .status > *').length,
+    menus: all('#list .gmore').length, chips: all('#active-bar button').length, seg: all('.head .seg.fold-seg button').length, status: all('.dock .status > *').length,
     find: document.querySelector('#filter').placeholder, wide: document.documentElement.scrollWidth > innerWidth }; })()"""
 
 
@@ -39,7 +40,7 @@ class Hub(E.PageInChrome):
 
     def crew(self, *mine):
         for name in ("hub-dev", "agent-dev"):
-            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/s", role="agent", **CORE)
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/s", role="agent", about=ABOUT[name], **CORE)
             self.ev("session.started", name, session_id=f"s-{name}")
         self.ev("agents.system", None, names=["hub-dev", "agent-dev"], trainer="agent-dev", **CORE)
         for name in mine:
@@ -57,15 +58,16 @@ class Hub(E.PageInChrome):
 
 
 class ANewHub(Hub):
-    def test_one_row_and_no_buttons(self):
+    def test_the_hub_its_two_agents_and_no_buttons(self):
         self.crew()
         for local in (CLEAN, CLASSIC):
             for size in ((1300, 900), (390, 844), (320, 700)):
                 with self.subTest(theme=local, size=size):
                     got = self.seen("hub", local=local, size=size)
                     if size[0] > 760:   # a phone shows the chat alone, its list is another screen
-                        self.assertEqual(got["rows"], ["hub"])
-                    self.assertEqual((got["tools"], got["chips"], got["seg"], got["status"], got["wide"]), (0, 0, 0, 0, False))
+                        self.assertEqual(got["rows"], ["hub", "hub-dev", "agent-dev"])
+                        self.assertEqual(self.counts(local), "3 idle")
+                    self.assertEqual((got["tools"], got["menus"], got["chips"], got["seg"], got["status"], got["wide"]), (0, 0, 0, 0, 0, False))
                     self.assertEqual(got["find"], "Find…")
 
     def test_the_second_row_brings_them_back(self):
@@ -73,18 +75,19 @@ class ANewHub(Hub):
         self.assertEqual(self.seen("hub")["tools"], 0)
         self.ev("session.requested", "downloads", session_id="s-downloads", cwd="/w", **OWNER)
         got = self.seen("hub")
-        self.assertEqual(sorted(got["rows"]), ["disk", "downloads", "hub"])
+        self.assertEqual(sorted(got["rows"]), ["agent-dev", "disk", "downloads", "hub", "hub-dev"])
         self.assertGreater(got["tools"], 0)
+        self.assertGreater(got["menus"], 0)
         self.assertEqual((got["chips"], got["seg"]), (2, 2))
 
-    def test_a_system_agent_is_found_by_the_search_and_stays_once_opened(self):
+    def counts(self, local):
+        return self.page(*self.at("hub", local=local), {"eval": "document.querySelector('#aside-foot .counts').textContent"})[-1]["eval"]
+
+    def test_the_row_of_an_agent_says_what_it_is_for(self):
         self.crew()
-        got = self.page(*self.at("hub"), {"eval": "(() => { const f = document.querySelector('#filter'); f.value = 'hub-d'; f.dispatchEvent(new Event('input', { bubbles: true })); })(), 1"},
-                        {"until": "[...document.querySelectorAll('#list .srow')].some((r) => r.textContent.includes('Hub Developer') || r.textContent.includes('hub-dev'))", "ms": 5000})
-        self.assertTrue(got[-1]["until"])
-        self.assertEqual(len(self.seen("hub")["rows"]), 1)
-        self.assertEqual(len(self.seen("hub-dev")["rows"]), 2)
-        self.assertEqual(len(self.seen("hub")["rows"]), 2, "opened by a link: it has a row from then on")
+        for local in (CLEAN, CLASSIC):
+            got = self.page(*self.at("hub", local=local), {"eval": "[...document.querySelectorAll('#list .srow')].map((r) => r.querySelector('.lb').textContent)"})
+            self.assertIn("idle, Looks after the hub's code", got[-1]["eval"])
 
     def test_brief_and_detailed_are_in_more(self):
         self.crew()

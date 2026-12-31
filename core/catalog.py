@@ -52,6 +52,8 @@ DEFAULTS = {
     # free, after the turn when it is busy; one asleep is not woken; the core's own aside notes go with it, not alone
     # (core/fyifree.py). Off by default: an "FYI" waits for the session's next message
     "fyi_when_free": False,
+    # directions.auto_icon — a direction's tile gets a Forma Regular icon without a person: its lead names a thing, the
+    # `hub` command finds the icon (core/diricon.py). Off by default: the word goes to Icons8 with nobody typing it
     # journal.rotate_mb — the rotation threshold; journal.compact_on_rotate — rotation rewrites the archive before the
     # newest without what it repeats (its intermediate state snapshots go too); off: archives stay whole, as they were;
     # journal.compress — archives older than compress_after_days kept as gzip, the same bytes (core/archivepass.py)

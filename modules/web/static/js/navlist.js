@@ -1,7 +1,8 @@
 // What stands in the ☰ menu besides "Settings" (sidebar.js navMenu puts it there): voice control, "Away", "Schedule", the
-// plugins' views and their slot. The items are the same nodes between snapshots, each made by its own module.
+// plugins' views and their slot, "How to work with Hub". The items are the same nodes between snapshots, each made by its own module.
 import { awayNav } from "./away.js";
 import { extNavs, slotNodes } from "./ext.js";
+import { howNav } from "./how.js";
 import { liveNav } from "./livekey.js";
 import { scheduleNav } from "./schedule.js";
 
@@ -12,4 +13,4 @@ function navOrder(away, schedule, views) {
   const of = (id) => views.filter((b) => b.dataset.view === id);
   return [...of("flow"), schedule, away, ...of("usage"), ...views.filter((b) => b.dataset.view !== "flow" && b.dataset.view !== "usage")];
 }
-export const navList = () => [...liveNav(), ...navOrder(awayNav(), scheduleNav(), extNavs()), ...slotNodes("sidebar.nav")];
+export const navList = () => [...liveNav(), ...navOrder(awayNav(), scheduleNav(), extNavs()), ...slotNodes("sidebar.nav"), howNav()];

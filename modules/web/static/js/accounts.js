@@ -153,6 +153,11 @@ async function use(name) {
   redraw();
   setTimeout(() => { going.delete(name); redraw(); }, 8000);   // the switch comes with the snapshot; refused — it can be pressed again
 }
+// a question asked and not answered goes with the screen it stood on: a press after a return asks anew
+addEventListener("hashchange", () => {
+  if (gw?.kind === "sure") gw = null;
+  for (const [name, st] of going) if (!st.sent) going.delete(name);
+});
 // an account is a row: number, name (with "now" or "busy until"), the 5-hour line, the weekly bar, "Switch"; the chevron opens
 // the rest — the email, when it was measured, "Refresh" and its failure
 // the latest reading of an account and what it was refused by: its plan, its sign-in (reducer._refuse_login) or a limit
@@ -217,6 +222,7 @@ function gatewayRow(g) {
   sw.type = "checkbox";
   sw.checked = !!g.enabled;
   sw.disabled = !!gw?.sent;
+  if (gw?.kind === "sure") sw.dataset.sure = "1";
   const note = el("small", "ac-gw-note", gw?.text || "");
   if (gw?.kind) note.dataset.kind = gw.kind;   // a hook for themes: what the note says
   const state = el("p", "sp-h ac-gw-state", g.text || "");

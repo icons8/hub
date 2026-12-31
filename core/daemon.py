@@ -19,10 +19,10 @@ import time
 import uuid
 
 import platforms
-from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexshared, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, i18n, journal, limitresume, lock, mcplogin, \
+from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexshared, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, hookorder, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, resumejob, specmode, spool, \
     statemark, system, taskrec, workspace, zones
-from core import archivepass, copywait, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs, sessionrows, startsnap
+from core import archivepass, brokenoff, copywait, diricon, fyifree, keptcopies, keptfiles, machines, netcut, ownclaude, questions, routes, runjobs, sessionrows, startsnap, teachjob
 from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
@@ -201,7 +201,7 @@ class Hub:
         self.recorded_reqs = {req_key(e) for e in journal.read_tail(path, 1 << 20)[-200:]} - {None}
         # (session, mark) of the turns whose start the host put for a cut core hook (collect): that hook, if it outlived
         # its timeout, writes the same start late — it is not written again (spooled)
-        self.taken_by_host = {}
+        self.taken_by_host, self.host_facts = {}, hookorder.HostFacts(self)
         # inbox files whose facts are recorded but the files themselves were not deleted (Windows: the file is held) —
         # from the start: those of a previous hubd, found by name in this journal and the one before it (a rotation)
         self.taken = spool.recorded([path, *journal.archives(state_dir)[-1:]], self.spool_dir)
@@ -1538,7 +1538,8 @@ class Hub:
         words = self.config.get("no_card_after_words") is True
         if words or own.get("no_card_after_words"):
             want["no_card_after_words"] = words
-        fyi = fyifree.setting(self.config, own, want)   # hub.json fyi_when_free (off by default): core/fyifree.py
+        # hub.json fyi_when_free (core/fyifree.py) and directions.auto_icon (core/diricon.py), both off by default
+        fyi, icons = fyifree.setting(self.config, own, want), diricon.setting(self.config, own, want)
         # how long a closed card's number stays a link (core/questions.py): only when changed, the journal stays as it was
         days = questions.days_of(self.config.get("question_links_days"))
         if days or "question_days" in own:
@@ -1547,10 +1548,10 @@ class Hub:
                 own.get("executors") or {}, own.get("parallel"), budget.gate(self.state), own.get("mcp_confirm") or [],
                 own.get("drop_tools") or {}, owner.review_of(own.get("review")), bool(own.get("mcp_reconnect_hold")),
                 own.get("compact_min_for") or {}, bool(own.get("until_limit")), own.get("keep_work") is not False,
-                bool(own.get("no_card_after_words")), own.get("compact_main_min"), fyifree.on(self.state)) != \
+                bool(own.get("no_card_after_words")), own.get("compact_main_min"), fyifree.on(self.state), diricon.on(self.state)) != \
                 (days, tz, want["compact_wake"], want["compact_min"], caps, want["parallel"], want["budget_gate"],
                  want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for, until, keep,
-                 words, want.get("compact_main_min"), fyi):
+                 words, want.get("compact_main_min"), fyi, icons):
             self.record("owner.settings", data=want)
         env = getattr(self.host, "env", None)
         if isinstance(env, dict):   # applies from the next session start
@@ -2073,7 +2074,7 @@ class Hub:
                      self.watch_config,   # after the settings re-read: the check sees the fresh hub.json
                      self.watch_app,
                      lambda: codexshared.tick(self), self.run_delayed, self.rotate_if_big, self.retry_state, self.compact_idle, self.park_idle, self.switch_accounts,
-                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, self.codex_tick, self.ensure_jobs, lambda: resumejob.tick(self), self.check_folders,
+                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, self.codex_tick, self.ensure_jobs, lambda: resumejob.tick(self), lambda: teachjob.tick(self), self.check_folders,
                      self.count_checked, self.bus_tick,
                      self.profile_pending,   # an eviction that waited for the agent and its executors to be free
                      self.publish_folders,   # several hubs on one machine: the folders of the live sessions
@@ -2300,12 +2301,12 @@ class Hub:
         advice on tools (core/toolsuggest.py; hub.json "tool_suggest": false turns it off) and tools_self: a safe tool on a
         session's own request is granted by the core (core/tools._self_grant), spec d3716993; ran_told: a command job's
         failure is told once (core/schedran.py); spoken: words sent by voice, voice_word: they are the owner's (core/spoken.py); errands_on: errands of the voice
-        control (core/errands.py); resume_on: "Continue" of the first run (core/resume.py); bus_files_once: a letter of
+        control (core/errands.py); resume_on: "Continue" of the first run (core/resume.py); teach_on: the offers of a direction and a specialist (core/teach.py); bus_files_once: a letter of
         another hub held for its files goes to its reader once (core/busfilesfold.file_fact); hub_batch: the hub's queue
         goes in batches (core/queuebatch.py); fyi_flow: the note that carries an "FYI" relaunches no session with
-        background work, a turn on a long command takes what waits (core/fyifree.py, core/fyistep.py); first_run: a hub with nothing in it is new (core/firstrun.py)."""
+        background work, a turn on a long command takes what waits (core/fyifree.py, core/fyistep.py); net_kept: the task of a turn the network cut stays in work (core/netcut.py); broke_back: a broken task is back in work with its executor's turn (core/brokenoff.py); first_run: a hub with nothing in it is new (core/firstrun.py); insert_back: an unread insertion returns to the queue (core/insertback.py)."""
         rel = self.app_release()
-        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "voice_word": 1, firstrun.MARK: 1, "errands_on": 1, "resume_on": 1, "bus_files_once": 1, "hub_batch": 1, fyifree.MARK: 1,
+        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "voice_word": 1, firstrun.MARK: 1, "errands_on": 1, "resume_on": 1, "teach_on": 1, "bus_files_once": 1, "hub_batch": 1, fyifree.MARK: 1, netcut.MARK: 1, brokenoff.MARK: 1, "insert_back": 1,
                 "host": getattr(self.host, "kind", "stream"), "tool_suggest": int((getattr(self, "config", None) or {}).get("tool_suggest") is not False), **busgate.started(getattr(self, "config", None)),   # bus_gate: hub.json bus.gate
                 **({"release": rel[0]} if rel else {}), **({"release_base": rel[1]} if rel and rel[1] != rel[0] else {})}
 
@@ -3301,25 +3302,20 @@ class Hub:
             if until < at <= now:
                 break
             hooks.append((min(at, until), path, item))
-        lines = [(min(at, until), *f) for at, *f in lines]
-        i = j = 0
-        while i < len(hooks) or j < len(lines):
-            if j == len(lines) or i < len(hooks) and hooks[i][0] <= lines[j][0]:
-                self.spooled(*hooks[i][1:])
-                i += 1
-                continue
-            _, type, name, data = lines[j]
-            j += 1
-            if data.get("fallback") == "hook":   # the fact of a core hook Claude Code cut (hosts/streamjson HookWatch)
-                if not reducer.hook_lost(self.state, type, name, data):
-                    continue   # the hook wrote it all the same: it is folded above
-                if type == "turn.started":   # a message is taken once: its mark names this start alone
-                    self.taken_by_host[(name, data.get("marker"))] = True
-                    while len(self.taken_by_host) > 200:
-                        self.taken_by_host.pop(next(iter(self.taken_by_host)))
-            self.record(type, name, self.hold_input(name, data) if type == "permission.requested" else data, src="host")
-            if type == "account.limits":
-                self.switch_accounts()
+        self.host_facts.merge(hooks, [(min(at, until), *f) for at, *f in lines])
+
+    def host_fact(self, type, name, data):
+        """One fact of the host, in its turn (core/hookorder.py)."""
+        if data.get("fallback") == "hook":   # the fact of a core hook Claude Code cut (hosts/streamjson HookWatch)
+            if not reducer.hook_lost(self.state, type, name, data):
+                return   # the hook wrote it all the same: it is folded above
+            if type == "turn.started":   # a message is taken once: its mark names this start alone
+                self.taken_by_host[(name, data.get("marker"))] = True
+                while len(self.taken_by_host) > 200:
+                    self.taken_by_host.pop(next(iter(self.taken_by_host)))
+        self.record(type, name, self.hold_input(name, data) if type == "permission.requested" else data, src="host")
+        if type == "account.limits":
+            self.switch_accounts()
 
     def hold_input(self, name, data):
         """A permission request for the journal: known key shapes in the tool input are masked (this is how the page, Telegram and archives
@@ -3937,6 +3933,7 @@ def main():
         except Exception as e:  # noqa: BLE001 — it does not hold up the stop and the snapshot
             print(f"hubd: mailbox check count at stop — {e!r}", flush=True)
         boardfiles.finish(hub)
+        hub.host_facts.flush()
         hub.snapshot("stop")  # a restart (a new code version) will begin from this state
         stop_sessions(hub.host, state_dir)
         sys.exit(0)

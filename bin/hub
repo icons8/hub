@@ -20,7 +20,7 @@ platforms.current.nested_args()   # the Git Bash wrapper's switch is not for wha
 platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
 from core import perms  # noqa: E402
 perms.private()   # hub files are for its user only (core/perms.py)
-from core import cliexit, clispeaker, criticflow, journal, layout, minihub, pairword, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
+from core import brokenoff, cliexit, clispeaker, criticflow, journal, layout, minihub, pairword, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
 from core.daemon import claude_command, default_state_dir  # noqa: E402
 
 STATE = default_state_dir()
@@ -432,6 +432,14 @@ def put(type, entity=None, data=None, wait=None, quiet=False, say=True):
         # 08.10, 14.10: the core was busy, commands completed seconds later, but sessions thought them lost and repeated them
         print(i18n.t("cli.put.not_lost"))
     return None
+
+
+def session_icon(name, icon, *words):
+    """hub session icon <name> <emoji>|--clear, or --picture "<words>": the icon of a direction's tile, found by a word."""
+    if icon == "--picture":
+        from modules.directions import icon as tile
+        sys.exit(tile.name(name, words[0], put, REJECTED, current, STATE, speaker("session.iconed", None)))
+    put("session.iconed", name, {"icon": None if icon == "--clear" else icon})
 
 
 def busy_note(seq):
@@ -2119,8 +2127,8 @@ def main(argv):
         put("session.role_set", rest[1], {"role": args[0] if args else None, "about": opts.get("--about"),
                                           "icon": opts.get("--icon"),
                                           **({"for": opts["--for"]} if opts.get("--for") else {})})
-    elif cmd == "session" and rest[:1] == ["icon"] and len(rest) == 3:
-        put("session.iconed", rest[1], {"icon": None if rest[2] == "--clear" else rest[2]})
+    elif cmd == "session" and rest[:1] == ["icon"] and len(rest) == (4 if "--picture" in rest[2:3] else 3):
+        session_icon(*rest[1:])
     elif cmd == "layout":
         layout_cmd(rest)
     elif cmd == "session" and rest[:1] == ["kit"]:
@@ -2234,7 +2242,8 @@ def main(argv):
                 print(note)
             queued_note(rest[1], seq)
         else:
-            put("session.wake_requested", rest[1])
+            seq = put("session.wake_requested", rest[1])
+        brokenoff.tell(current, ME, rest[1], seq, REJECTED, about)
     elif cmd == "session" and rest[:1] == ["reload"] and len(rest) == 2:
         put("session.reload_requested", rest[1])
     elif cmd == "session" and rest[:1] == ["revive"] and len(rest) == 2:
@@ -2294,7 +2303,8 @@ def main(argv):
                         flags=", ".join(f for f in ("--thread", "--attach", "--secret") if f in rest)))
     elif cmd == "send" and any(f in rest for f in ("--about", "--for")):   # a task, the owner's words, or both
         from core import taskabout
-        busy_note(taskabout.send(rest, put, text_or_exit, value_of))
+        busy_note(seq := taskabout.send(rest, put, text_or_exit, value_of))
+        brokenoff.tell(current, ME, rest[0], seq, REJECTED, "--about" in rest)
     elif cmd == "send" and len(rest) >= 2:
         now = "--now" in rest   # urgent, without the queue: hub or owner (owner decision 2026-10-09)
         fyi = "--fyi" in rest   # for information: does not wake and does not start a turn; arrives with its next turn
@@ -2333,6 +2343,7 @@ def main(argv):
                 print(i18n.t("cli.send.fyi_later", name=got) + redirect)
         elif not own:
             busy_note(seq)
+            brokenoff.tell(current, ME, name, seq, REJECTED)
     elif cmd == "answer" and len(rest) >= 2:
         answer(rest[0], rest[1:])
     elif cmd == "allow" and len(rest) == 1:
@@ -3265,7 +3276,8 @@ def main(argv):
                                deputies=current().get("deputies")))
     elif cmd == "direction":  # the "Directions" module: the backlog of a large task of a long-lived session (modules/directions)
         from modules.directions.direction import main as direction_main
-        from modules.directions import minibacklog
+        from modules.directions import icon, minibacklog
+        words, rest = value_of(rest, "--icon") if rest[:1] == ["new"] else (None, rest)
         if rest[:1] == ["new"] and len(rest) > 1 and ME and (current()["sessions"].get(ME) or {}).get("kind") != "hub":
             # a session that leads a direction does not take a second one: its first would lose the lead (the core refuses
             # the same, but by then the folder of the second one would be made, with no lead)
@@ -3327,11 +3339,11 @@ def main(argv):
             who = rest[2] if lead and len(rest) == 3 else \
                 rest[rest.index("--session") + 1] if "--session" in rest[2:-1] else None
             boss = not ME or (current()["sessions"].get(ME) or {}).get("kind") == "hub"
+            names = direction.own_names(slug)   # the former ones too: a lead keeps the name it took the direction under
             if ME or who:
-                put("task.backlog", None, {"slug": slug, **({"session": who} if who else {})})
+                put("task.backlog", None, {"slug": slug, **({"session": who} if who else {}), **({"slugs": names} if names[1:] else {})})
             target = who or (slug if boss else ME)
-            if boss and (current()["sessions"].get(target) or {}).get("state", "removed") == "removed":
-                print(i18n.t("cli.direction.no_lead_yet", name=target, slug=slug))
+            icon.led(target, names, ME or who, lead, words, put, REJECTED, current, STATE, speaker("session.iconed", None))
         if not code and rest[:1] == ["archive"] and len(rest) > 1:
             put("task.backlog_closed", None, {"slug": rest[1], **({"slugs": gone} if gone else {})})
         if not code and rest[:1] == ["lead"] and len(rest) == 4 and rest[2] == "--drop":   # the hub or the owner takes a lead off

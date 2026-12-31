@@ -152,6 +152,18 @@ class PageInChrome(test_web.WebTest):
     def ev(self, type, entity=None, **data):
         self.j.append(type, entity, data)
 
+    def hub_speaks(self, lang):
+        """Waits until the hub speaks lang, already written in its settings. The reader looks at them every 2 s and reads the
+        journal anew in the new language: the page says "Loading" for a moment, and a test that measures right away meets
+        it. Call it after the test's events: an empty journal is never read anew (no such moment, and this would wait in
+        vain). The next test starts in English."""
+        self.addCleanup(i18n.use, "en")
+
+        def speaks():
+            with self.web.tail.reading:
+                return i18n.current() == lang and self.web.tail.ready
+        self.assertTrue(waiting.until(speaks), f"the hub does not speak {lang}: {i18n.current()}")
+
     def five_am(self):
         """The page from now on in a whole-hour zone where now is between 5 and 6 AM: a time the test knows, with a one-digit
         hour in a 12-hour locale, whatever the machine's clock and zone (call it right after the events)."""
@@ -5231,7 +5243,7 @@ class PageInChrome(test_web.WebTest):
                                  "document.querySelector('form.inputbox .pchip')?.textContent || '']"},
                         {"eval": "(window.__in.set({text: '', files: []}), JSON.stringify(window.__in.draft()))"},
                         {"eval": "JSON.stringify(Object.keys(window.__in).sort())"})
-        self.assertEqual(json.loads(got[3]["eval"]), [{"clock": 1, "composerTransport": 1, "composerLeading": 1, "views": 1, "viewToolbar": 1, "openSettings": 1, "receipt": 1, "banner": 1, "subgroups": 1, "dictate": 1, "sidebar": 1, "inputRecord": 1, "messageAt": 1, "viewBadge": 1, "themeOptions": 1, "viewSearch": 1, "cardAt": 1, "asidePanel": 1, "messageMenu": 1, "sessionActions": 1, "viewBack": 1}, True])
+        self.assertEqual(json.loads(got[3]["eval"]), [{"clock": 1, "composerTransport": 1, "composerLeading": 1, "views": 1, "viewToolbar": 1, "openSettings": 1, "receipt": 1, "banner": 1, "subgroups": 1, "dictate": 1, "sidebar": 1, "inputRecord": 1, "messageAt": 1, "viewBadge": 1, "themeOptions": 1, "viewSearch": 1, "cardAt": 1, "asidePanel": 1, "messageMenu": 1, "sessionActions": 1, "viewBack": 1, "ui": 1}, True])
         self.assertEqual(got[8]["eval"], "In queue: will go later.")   # the plugin transport's phrase, as is
         bodies = json.loads(got[13]["eval"])
         self.assertEqual(len(bodies), 2)
@@ -6904,7 +6916,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[document.querySelector('#voice-b-chatgpt').textContent]"},
                         *([{"shot": os.path.join(shots, "voice-cloud-code.png")}] if shots else []))
         self.assertTrue(got[4]["until"])
-        self.assertIn("Sound goes to OpenAI and may be kept there for 30 days", got[5]["eval"])   # the row says where the sound goes, before any press
+        self.assertIn("Sound goes to OpenAI, may be kept there for 30 days", got[5]["eval"])   # the row says where the sound goes, before any press
         self.assertEqual(got[-1 if not shots else -2]["eval"], ["Cancel"])   # the press that forgets the sign-in stands where «Sign in» stood
         self.assertEqual(len(logins), 1)
         # the tab is drawn while the person is entering the code (a new modules list): the row is the same node. Another tab
@@ -8601,6 +8613,38 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.requested", "maps", session_id="s-m", cwd="/m", channel="cli", owner=True)
         self.ev("session.started", "maps", session_id="s-m")
         self.ev("session.said", "maps", text="Noted: the map stays on the old server.")
+
+    def test_where_sessions_name_the_icons_the_button_asks_the_lead_and_the_old_picture_waits(self):
+        # hub.json directions.auto_icon: "Pick automatically" is there with no icon picked too; pressed, it leaves the tile as it is until
+        # the lead names another icon, which the page then draws by itself
+        from core import journal, reducer
+        cfg = os.path.join(self.state, "hub-icons.json")
+        with open(cfg, "w") as f:
+            json.dump({"directions": {"auto_icon": True}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.direction_stand()
+        self.ev("owner.settings", None, dir_auto_icon=True)
+        self.ev("task.backlog", None, slug="maps", session="maps", channel="cli", owner=True)
+        ic = "(document.querySelector('#list li[data-s=\"maps\"] > .srow')?.style.getPropertyValue('--clean-ic') || '')"
+        tile = '#list li[data-s="maps"] > .srow .nm > .avatar'
+        reset = "document.querySelector('.palette .pal-reset')"
+        opened = ({"mclick": tile}, {"until": "document.querySelectorAll('.palette .dir-e').length >= 60", "ms": 8000})
+        go = {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None}
+        self.core_decides()
+        sess = lambda: reducer.fold(reducer.empty(), journal.read(self.j.path))["sessions"]["maps"]
+        got = self.named({"go": "about:blank", "look": None}, go, {"until": f"!!document.querySelector('{tile}')", "ms": 15000}, *opened,
+                         ("none", {"eval": f"[{reset}.disabled, {reset}.getClientRects().length > 0, {reset}.title.length > 0]"}),
+                         {"mclick": ".palette .dir-e"}, ("picked", {"until": f"{ic}.includes('/dir-icons/briefcase.png')", "ms": 8000}), *opened,
+                         {"mclick": ".palette .pal-reset"}, {"until": "document.querySelector('.palette') === null", "ms": 5000}, {"sleep": 400}, ("waits", {"eval": ic}))
+        self.assertEqual(got["none"]["eval"], [False, True, True], got)
+        self.assertTrue(got["picked"]["until"], got)
+        self.assertIn("briefcase.png", got["waits"]["eval"])
+        self.assertEqual((sess()["own_picture"]["by"], sess()["icon_ask"]), ("auto", {"n": 0, "want": True}))
+        self.ev("session.iconed", "maps", picture={"id": "1eDiOLd4QW0y", "name": "rocket"}, channel="session", owner=False, sender="maps")
+        got = self.named(("named", {"until": f"{ic}.includes('/dir-icons/rocket.png')", "ms": 8000}))
+        self.assertTrue(got["named"]["until"], got)
 
     def test_the_to_chip_has_a_cross_only_while_the_message_is_addressed_away_from_the_session(self):
         # owner decision (Clean's designer): one press takes the addressee off — the cross on the "To" chip does what "Cancel" of the
@@ -24457,6 +24501,7 @@ class PageInChrome(test_web.WebTest):
         ru = json.loads((pathlib.Path(__file__).resolve().parent.parent / "i18n" / "ru.json").read_text(encoding="utf-8"))
         self.star_stand()
         self.star_answer()
+        self.hub_speaks("ru")
         whole =("(() => { const c = document.getElementById('star-card'); return [...c.querySelectorAll('.star-t, .star-s')]"
                  ".map((n) => [n.textContent, n.scrollWidth <= n.clientWidth + 0.5 && n.getBoundingClientRect().right"
                  " <= n.closest('a').getBoundingClientRect().right]); })()")
@@ -24991,7 +25036,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "(" + item + ")?.getAttribute('aria-current') === 'true'"})
         same, glyph, sched, hover, names = got[0]["eval"]
         self.assertEqual([same, glyph, sched, hover], [True, True, True, True], got)
-        self.assertEqual(names, ["Settings", "Away…", "Schedule", "Files", "Flow", "Usage", "Board"])   # same order
+        self.assertEqual(names, ["Settings", "Away…", "Schedule", "Files", "Flow", "Usage", "Board", "How to work with Hub"])   # same order
         self.assertTrue(got[-1]["until"], got)                   # the chosen kind is marked, on the same item
 
     def test_menu_items_follow_the_theme_icons(self):
@@ -25025,9 +25070,9 @@ class PageInChrome(test_web.WebTest):
         # how many items (schedule, kind) carry the theme's icon
         kits = "document.querySelectorAll('#nav-extra .srow.nav .glyph .kit-img').length"
         items = "[...document.querySelectorAll('#nav-extra .srow.nav')]"
-        same = "(() => { const n = " + items + "; return n.length === 7 && n.every((b, i) => b === window.__nav[i]); })()"
+        same = "(() => { const n = " + items + "; return n.length === 8 && n.every((b, i) => b === window.__nav[i]); })()"
         got = self.page({"local": {"hub.settingsTab": "theme"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"wait": "Bricks"}, {"until": f"{items}.length === 7"},   # the plugin view, "Files", "Flow" and "Usage" arrive later
+                        {"wait": "Bricks"}, {"until": f"{items}.length === 8"},   # the plugin view, "Files", "Flow" and "Usage" arrive later
                         {"eval": kits}, {"eval": "(window.__nav = " + items + ", 1)"},
                         {"click": "Bricks"}, {"until": kits + " === 2"}, {"eval": kits}, {"eval": same},
                         {"click": "Classic"}, {"until": kits + " === 0"}, {"eval": kits}, {"eval": same})
@@ -25074,6 +25119,29 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(json.loads(got[5]["eval"]), ["core/x.py", "bin/hub-up"])
         self.assertTrue(got[7]["until"], got)
         self.assertIn("only an app hub", got[8]["eval"])   # this hub is from git: the core refuses, the line says why
+
+    def test_the_refusal_of_the_return_button_is_shown_after_a_snapshot_came_before_it(self):
+        # a snapshot comes while the request goes ("Putting the released code back…", the button locked), and none after the answer:
+        # the refusal is said and the button opens by themselves
+        self.ev("app.code_modified", None, name="1.2.3-team", count=2, paths=["core/x.py", "bin/hub-up"])
+        hint = "document.querySelector('.app-code .upd-actions .hint')"
+        button = "document.querySelector('[data-act=app-restore]')"
+        hold = ("const f = window.fetch; window.fetch = (u, o) => String(u).endsWith('/api/app/restore')"
+                " ? new Promise((done) => { window.__answer = () => f(u, o).then(done); }) : f(u, o); 1")
+        for theme in ("core:clean", "core:classic"):
+            with self.subTest(theme=theme):
+                self.settle()
+                late = "late-" + theme[5:]
+                got = self.page({"local": {"hub.theme": json.dumps({"id": theme}), "hub.settingsTab": "about"}},
+                                {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                                {"until": f"!!{button}"}, {"eval": hold}, {"eval": f"{button}.click(), 1"},
+                                {"until": f"!!window.__answer && {button}.disabled && {hint}.textContent.includes('Putting')"})
+                self.assertTrue(got[-1]["until"], got)
+                self.ev("session.requested", late, session_id=f"s-{late}", cwd="/w", channel="cli", owner=True)
+                got = self.page({"until": f"document.querySelector('#app').textContent.includes('{late}')", "ms": 10000},
+                                {"eval": f"[{button}.disabled, {hint}.textContent.includes('Putting')]"}, {"eval": "window.__answer(), 1"},
+                                {"until": f"{hint}.textContent.includes('only an app hub') && !{button}.disabled", "ms": 5000})
+                self.assertEqual([got[0]["until"], got[1]["eval"], got[3]["until"]], [True, [True, True], True], got)
 
     def test_a_hub_moved_from_a_clone_names_it_and_returns_to_it_on_a_second_press(self):
         # app spec §8: the core recorded the move (core/appwatch.py app.moved) — the clone, the backup branch and
@@ -33539,6 +33607,7 @@ class RightToLeft(PageInChrome):
         self.ev("turn.started", "zz-alpha", marker=None, prompt_head="x")
         self.ev("session.said", "zz-alpha", text="The cache is fine.\n\n```\nls -la /tmp\n```")
         self.ev("turn.result", "zz-alpha", is_error=False, text="done")
+        self.hub_speaks("ar")
 
     GEOMETRY = ("(() => { const b = (s) => document.querySelector(s).getBoundingClientRect();"
                 " const ta = document.querySelector('.composer textarea'), p = document.querySelector('.feed pre');"
@@ -33628,7 +33697,8 @@ class Languages(PageInChrome):
             "x.style.display = 'none'; }); const t = document.body.innerText; s.forEach((x) => { x.style.display = x.dataset.d; }); "
             "return t; })()")
 
-    def walk(self):
+    def walk(self, lang):
+        self.hub_speaks(lang)
         base = f"http://127.0.0.1:{self.port}/"
         self.page({"go": base + "#/s/zz-alpha"}, {"sleep": 500})
         seen = {}
@@ -33639,7 +33709,7 @@ class Languages(PageInChrome):
         return seen
 
     def test_pseudo_language_leaves_no_text_outside_the_catalog(self):
-        seen = self.walk()
+        seen = self.walk("xx")
         self.assertIn("⟦", seen["list"])
         bad = {name: self.leftovers(text) for name, text in seen.items() if self.leftovers(text)}
         self.maxDiff = None
@@ -33647,7 +33717,7 @@ class Languages(PageInChrome):
 
     def test_english_page_has_no_russian(self):
         self.set_lang("en")
-        seen = self.walk()
+        seen = self.walk("en")
         self.assertIn("Find a session", self.page({"eval": "document.querySelector('#filter').placeholder"})[0]["eval"])
         bad = {name: sorted(set(re.findall(r"[\u0400-\u04ff]+", text))) for name, text in seen.items()
                if re.search(r"[\u0400-\u04ff]", text)}
@@ -33672,6 +33742,7 @@ class Languages(PageInChrome):
         self.ev("turn.result", "zz-hub", text="done")
         self.ev("turn.stopped", "zz-hub")
         rows = "(() => [...document.querySelectorAll('.row.me.from .byline b')].map((b) => b.textContent))()"
+        self.hub_speaks("en")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/zz-hub", "feed": "full"}, {"until": "!!document.querySelector('.row.me.from .byline b')"},
                         {"sleep": 300}, {"eval": rows})
         self.assertEqual(got[-1]["eval"], ["Core"], got)
@@ -33686,6 +33757,7 @@ class RussianOwner(Languages):
     def setUp(self):
         super().setUp()
         self.set_lang("ru")
+        self.hub_speaks("ru")
 
     @staticmethod
     def catalog(lang):
@@ -33774,7 +33846,7 @@ class RussianOwner(Languages):
         self.assertEqual(got, {k: [] for k in got}, got)
 
     def test_russian_page_has_no_english(self):
-        seen = self.walk()
+        seen = self.walk("ru")
         self.assertEqual(self.page({"eval": "document.querySelector('#filter').placeholder"})[0]["eval"],
                          i18n.tr("ru", "web.sidebar.find"))
         self.assertEqual(self.page({"eval": "document.documentElement.lang"})[0]["eval"], "ru")
@@ -36921,7 +36993,7 @@ class CleanTheme(PageInChrome):
         rest = {"row": True, "foot": False, "open": False, "sheet": False, "last": None, "order": None, "sign": None}
         # (under the line "Hubs" with the link sign, the owner's q778888, then "Settings")
         opened = {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn",
-                  "order": ["flow", "schedule", "away", "usage", "files", "app-hubs", "conn"], "sign": "link"}
+                  "order": ["flow", "schedule", "away", "usage", "files", "how", "app-hubs", "conn"], "sign": "link"}
         self.assertEqual([json.loads(s["eval"]) for s in got if "eval" in s],
                          [dict(rest, focus="other"), dict(opened, focus="sheet"), dict(rest, focus="menu"),
                           dict(opened, focus="item"), dict(rest, focus="other")])
@@ -37098,6 +37170,7 @@ class CleanTheme(PageInChrome):
         for theme, width, ua, lang in [(th, w, ua, lang) for lang in ("en", "ru") for th in ("classic", "clean")
                                        for w in (320, 390) for ua in (self.AS_APP, self.AS_APP_SWITCH)]:
             with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg} if lang == "ru" else {}):
+                self.hub_speaks(lang)
                 def look(at):
                     got = self.page({"size": [width, 741]}, {"touch": True}, {"safe": {"bottom": 34}}, {"go": "about:blank"},
                                     {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
@@ -37119,6 +37192,7 @@ class CleanTheme(PageInChrome):
         for look, scheme, width in ((("classic", "light", 320), ("classic", "dark", 320), ("classic", "light", 390),
                                      ("classic", "dark", 390), ("clean", "light", 390), ("classic", "light", 1300)) if shots else ()):
             with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}):
+                self.hub_speaks("ru")
                 self.page({"size": [width, 741]}, {"touch": width < 600}, {"safe": {"bottom": 34}}, {"go": "about:blank"},
                           {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
                           {"go": f"http://127.0.0.1:{self.port}/#/s/{name}", "look": None, "init": self.AS_APP_SWITCH},
@@ -37357,6 +37431,7 @@ class CleanTheme(PageInChrome):
             json.dump({"update": {"enabled": False}, "language": "ru"}, f)
         self.plug_row_stand()
         with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg, "VOICE_CMD": "true"}):
+            self.hub_speaks("ru")
             for theme in ("light", "dark"):
                 for width in (390, 1440):
                     pic = lambda name: {"shot": os.path.join(shots, f"row-{name}-{theme}-{width}.png"), "theme": theme,   # noqa: E731
@@ -38203,6 +38278,7 @@ class CleanTheme(PageInChrome):
                 self.ev("turn.started", name, marker=None, prompt_head="x")
             elif i >= 21:
                 self.ev("session.ended", name, reason="prompt_input_exit")   # asleep
+        self.hub_speaks("ru")
 
     def counts_open(self, theme, opt, *steps):
         return self.page({"size": [1300, 900]}, {"go": "about:blank"},
@@ -38523,6 +38599,7 @@ class CleanTheme(PageInChrome):
                     " return [document.documentElement.dir, %s, b('aside').left > b('main').left,"
                     " parseFloat(txt.paddingRight) > 0 && parseFloat(txt.paddingLeft) === 0,"
                     " document.documentElement.scrollWidth > innerWidth]; })()" % self.CLASSES)
+        self.hub_speaks("ar")
         got = self.page(self.go("#/s/maps"), {"until": "!!document.querySelector('#list .srow[data-clean-k]')"},
                         {"sleep": 300}, {"eval": geometry})
         self.assertEqual(got[-1]["eval"], ["rtl", "th-clean", True, True, False])   # the face of a row at the line start
@@ -39583,6 +39660,158 @@ class PluginsButtonsKeepUnderMouse(PageInChrome):
                     self.assertEqual(got[-1]["eval"], [True, True, True, True, 0], got)
 
 
+class AboutButtonsKeepUnderMouse(PageInChrome):
+    """Settings > About with what the walk of test_page_steady has not: a hub check with remarks, own edits of the core, a release
+    to return to. Its buttons and folds stay the same nodes through the hub's snapshots, and still say what the data says now."""
+
+    CHROME_FLAGS = PluginsButtonsKeepUnderMouse.CHROME_FLAGS
+
+    TARGETS = {
+        "check again": ".su-item[data-id=doctor] button",
+        "check for updates": ".about-updates .upd-actions button:last-child",
+        "return the release": ".about-released button",
+        "fix the edits": ".local-edits button[data-act=fix]",
+        "files of the edits": ".local-edits summary",
+        "what is new": ".about .sp-fold > summary",
+    }
+
+    def about_hub(self):
+        class Stub(test_web.ReadySetup):
+            def status(self, local=False, full=True, working=False):
+                items = [{"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None},
+                         {"id": "login", "state": "ok", "via": "own", "job": None},
+                         {"id": "chrome", "state": "ok", "path": "/x/chrome", "job": None},
+                         {"id": "doctor", "state": "warn", "rows": [["warn", "disk", "90% full"]], "ts": 1, "stale": False,
+                          "job": None}]
+                return {"ready": True, "blocking": [], "local": local, "auto": [], "items": items if full else items[:2]}
+        self.web._setup = Stub()
+        self.ev("session.requested", "a", session_id="s-a", cwd=self.state, channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("update.checked", None, result="current", app=True, previous="v9.0.0", version="v9.0.1", channel="cli",
+                owner=True, local_edits={"count": 1, "files": [{"path": "core.py", "st": "M"}]})
+
+    def about_url(self):
+        return f"http://127.0.0.1:{self.port}/#/settings/about"
+
+    def test_the_buttons_of_about_stay_the_same_nodes_across_snapshots(self):
+        # the mouse rests on "Check again" and the focus is on it; the other controls are watched along with it
+        self.about_hub()
+        mouse, every = self.TARGETS["check again"], json.dumps(self.TARGETS)
+        for theme in ("core:clean", "core:classic"):
+            with self.subTest(theme=theme):
+                self.settle()
+                got = self.page({"local": {"hub.theme": json.dumps({"id": theme})}}, {"go": "about:blank"}, {"go": self.about_url()},
+                                {"until": f"Object.values({every}).every((css) => document.querySelector(css))", "ms": 10000},
+                                {"hover": mouse}, {"sleep": 400},   # the hover itself starts one transition; one more is a node drawn anew
+                                {"eval": f"window.__was = Object.entries({every}).map(([name, css]) => [name, css, document.querySelector(css)]);"
+                                         f" document.querySelector({mouse!r}).focus({{ preventScroll: true }}); window.__runs = 0;"
+                                         " document.addEventListener('transitionrun', (e) => {"
+                                         f" if (e.target.closest?.({mouse!r})) window.__runs++; }}, true); 1"})
+                self.assertEqual((got[3]["until"], got[-1].get("eval")), (True, 1), got)
+                for k in range(3):   # each one is seen on the page before the next
+                    name = f"new-{theme[5:]}-{k}"
+                    self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", channel="cli", owner=True)
+                    seen = self.page({"until": f"document.querySelector('#app').textContent.includes('{name}')", "ms": 10000})
+                    self.assertTrue(seen[0]["until"], seen)
+                got = self.page({"sleep": 300}, {"eval": "[window.__was.filter(([, css, n]) => document.querySelector(css) !== n).map(([name]) => name),"
+                                                         f" window.__runs, document.querySelector({mouse!r}).matches(':hover'),"
+                                                         f" document.activeElement === document.querySelector({mouse!r})]"})
+                self.assertEqual(got[-1].get("eval"), [[], 0, True, True], got)   # replaced, transitions, hover, focus
+
+    def test_about_that_stays_on_the_page_shows_what_the_data_says_now(self):
+        doctor = {"id": "doctor", "state": "warn", "rows": [["warn", "disk", "90% full"]], "ts": 1, "stale": False, "job": None}
+        asked, refuse = [], []
+
+        class Stub(test_web.ReadySetup):
+            def status(self, local=False, full=True, working=False):
+                asked.append(full)
+                items = [{"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None},
+                         {"id": "login", "state": "ok", "via": "own", "job": None}]
+                return {"ready": True, "blocking": [], "local": local, "auto": [], "items": items + ([dict(doctor)] if full else [])}
+
+            def run(self, step, lang=None):
+                if refuse:
+                    return 409, {"error": "busy"}
+                doctor.update(state="running", rows=[])
+                return 202, {"ok": True, "step": step}
+
+        def checked(files, report):
+            self.ev("update.checked", None, result="current", app=True, previous="v9.0.0", version="v9.0.1", channel="cli",
+                    owner=True, layer=True, report={"on": report},
+                    local_edits={"count": len(files), "files": [{"path": p, "st": "M"} for p in files]})
+
+        def says(text, css=".about"):
+            return {"until": f"(document.querySelector({css!r})?.textContent || '').includes({text!r})", "ms": 10000}
+
+        def poll():   # the page asks /api/setup again now, not at its next slow round
+            return {"eval": "dispatchEvent(new CustomEvent('hub-update-pressed')), 1"}
+        card, box = ".su-item[data-id=doctor]", "document.querySelector('input[data-act=update-report]')"
+        same = {"eval": "[window.__about === document.querySelector('.about'), window.__new.open, window.__files.open]"}
+        self.about_hub()
+        self.web._setup = Stub()
+        checked(["core.py"], True)
+        self.settle()   # the first snapshot has this check, not the one about_hub stood
+        got = self.page({"local": {"hub.theme": json.dumps({"id": "core:clean"})}}, {"go": "about:blank"},
+                        {"go": self.about_url()}, says("90% full", card), says("core.py"),
+                        {"eval": "window.__about = document.querySelector('.about');"
+                                 " window.__new = [...document.querySelectorAll('.about .sp-fold')].find((d) => d.querySelector('.upd'))"
+                                 " || document.querySelector('.about .sp-fold');"
+                                 " window.__files = document.querySelector('.local-edits details');"
+                                 " window.__new.querySelector('summary').click(); window.__files.querySelector('summary').click(); 1"},
+                        {"eval": box + ".checked"})
+        self.assertEqual(got[-1]["eval"], True, got)
+        # new data: the check, the band about own edits, the switch of the report
+        checked(["core.py", "extra.py"], False)
+        doctor.update(rows=[["warn", "disk", "95% full"]])
+        got = self.page(says("extra.py", ".local-edits"), {"until": f"!{box}.checked", "ms": 10000}, poll(),
+                        says("95% full", card), same)
+        self.assertEqual([s.get("until", True) for s in got], [True] * len(got), got)
+        self.assertEqual(got[-1]["eval"], [True, True, True], got)   # the same section, what was open stays open
+        checked(["core.py", "extra.py"], True)
+        got = self.page({"until": f"{box}.checked", "ms": 10000})
+        self.assertTrue(got[0]["until"], got)
+        # a press locks its button on the page; a check that finds the same builds the same band, and it is open again
+        fix = "document.querySelector('.local-edits button[data-act=fix]')"
+        got = self.page({"eval": f"{fix}.click(), 1"}, {"until": f"{fix}.disabled", "ms": 10000})
+        self.assertTrue(got[-1]["until"], got)
+        self.ev("update.checked", None, ts=time.time() + 30, result="current", app=True, previous="v9.0.0", version="v9.0.1",
+                channel="cli", owner=True, layer=True, report={"on": True},
+                local_edits={"count": 2, "files": [{"path": p, "st": "M"} for p in ("core.py", "extra.py")]})
+        got = self.page({"until": f"!{fix}.disabled", "ms": 10000})
+        self.assertTrue(got[0]["until"], got)
+        # "Check again": the card stays through the run, gets the new result, goes when all is fine and comes back
+        press = {"eval": f"document.querySelector('{card} button').click(), 1"}
+        got = self.page(press, {"until": f"!!document.querySelector('{card} .su-wait')", "ms": 10000})
+        self.assertTrue(got[-1]["until"], got)
+        checked(["core.py", "extra.py", "more.py"], True)   # a snapshot while the check runs
+        got = self.page(says("more.py", ".local-edits"), {"eval": f"!!document.querySelector('{card} .su-wait')"})
+        self.assertEqual((got[0]["until"], got[1]["eval"]), (True, True), got)
+        doctor.update(state="fail", rows=[["fail", "disk", "no space left"]])
+        got = self.page(says("no space left", card), {"eval": f"document.querySelectorAll('{card}').length"})
+        self.assertEqual((got[0]["until"], got[1]["eval"]), (True, 1), got)
+        doctor.update(state="ok", rows=[["ok", "disk", "free"]])
+        got = self.page(poll(), {"until": f"!document.querySelector('{card}')", "ms": 10000})
+        self.assertTrue(got[-1]["until"], got)
+        doctor.update(state="warn", rows=[["warn", "disk", "91% full"]])
+        got = self.page(poll(), says("91% full", card))
+        self.assertTrue(got[-1]["until"], got)
+        refuse.append(True)   # a run that did not start is said under the card
+        got = self.page(press, {"until": "!!document.querySelector('.app-setup .su-err')", "ms": 10000})
+        self.assertTrue(got[-1]["until"], got)
+        # away in a chat: the short status; back: the section has its cards and what changed meanwhile
+        shorts = ("window.__short = 0; const f = window.fetch; window.fetch = (u, o) => f(u, o).then((r) => {"
+                  " if (String(u).endsWith('/api/setup?full=0')) window.__short++; return r; }); location.hash = '#/s/a', 1")
+        got = self.page({"eval": shorts}, {"until": "!document.querySelector('.about')", "ms": 10000}, poll(),
+                        {"until": "window.__short > 0", "ms": 10000})
+        self.assertTrue(got[-1]["until"], got)
+        self.assertFalse(asked[-1], asked)
+        checked(["core.py", "third.py"], True)
+        doctor.update(rows=[["warn", "disk", "99% full"]])
+        got = self.page({"eval": "location.hash = '#/settings/about', 1"}, says("third.py", ".local-edits"), says("99% full", card))
+        self.assertEqual([s.get("until", True) for s in got], [True] * 3, got)
+        self.assertTrue(asked[-1], asked)   # the full list again, now that About is open
+
+
 class InheritedWebTests(unittest.TestCase):
     """A class named whole (`tests.test_web_e2e.PageInChrome`, `...CleanTheme`) loads the tests it inherits from test_web
     too: five of WebTest read snap() of the core's state and were red (KeyError: 'features'), and the tests of PageInChrome
@@ -39624,6 +39853,7 @@ def load_tests(loader, standard, pattern):
     suite.addTests(BoardKeepsCards(n) for n in BoardKeepsCards.__dict__ if n.startswith("test"))
     suite.addTests(HeadNoteStays(n) for n in HeadNoteStays.__dict__ if n.startswith("test"))
     suite.addTests(PluginsButtonsKeepUnderMouse(n) for n in PluginsButtonsKeepUnderMouse.__dict__ if n.startswith("test"))
+    suite.addTests(AboutButtonsKeepUnderMouse(n) for n in AboutButtonsKeepUnderMouse.__dict__ if n.startswith("test"))
     suite.addTests(InheritedWebTests(n) for n in InheritedWebTests.__dict__ if n.startswith("test"))
     return suite
 

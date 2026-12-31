@@ -277,7 +277,7 @@ Short version; the full text, with what the hub does **not** protect, is in [SEC
 |---|---|
 | **What runs** | Claude Code (or Codex) sessions as your OS user, in `bypassPermissions` mode (on Codex: never ask, no sandbox): no prompt per action. |
 | **What the hub adds** | Risky tools (money, production, your data, outgoing messages) connect only after your yes; only your words count as the operator's; secrets are masked in the journal; the hub's folders are readable only by you. |
-| **Who reaches the page** | This machine (`127.0.0.1`). The devices of this machine's Tailscale login only once you turn Tailscale access on (Settings → Modules → Tailscale; `"tailnet": {"enabled": false}` in `hub.json` turns it back off). Your Cloudflare Tunnel only when you set it up. A phone you paired through hub-connect (Settings → General → Phone), end-to-end TLS to the hub. |
+| **Who reaches the page** | This machine (`127.0.0.1`). The devices of this machine's Tailscale login only once you turn Tailscale access on (Settings → Modules → Tailscale; `"tailnet": {"enabled": false}` in `hub.json` turns it back off). Your Cloudflare Tunnel only when you set it up. A phone or Mac you paired through hub-connect (Settings → General → Devices), end-to-end TLS to the hub. |
 | **What leaves the machine** | What Claude Code sends to Anthropic as usual (from Codex sessions: what Codex sends to OpenAI); the update check (a hub from the line: the project's GitHub Pages and release files; from git: `git fetch` from its source); the plugin catalogs the hub connects by itself, read from GitHub once a day: the project's own catalog, `anthropics/claude-plugins-official` and `openai/plugins`; the downloads of Claude Code and the agents' Chrome when the hub installs them, and of the browser's MCP server from npm when it runs through `npx`; the word you type into the icon search of a direction, to the icon catalog the field names; what you turn on yourself (Telegram, the hub bus, Cloudflare remote access, voice). No telemetry unless you switch it on. |
 | **What it does not do** | Isolate sessions from each other or from your files; stop a session that was talked into something by text it read. |
 | **Safer setup** | A virtual machine or container with only the repositories the work needs, a separate OS user, no administrator credentials. |
@@ -457,19 +457,19 @@ With the pull requests, bug reports and ideas of (most first; the whole list wit
 [CONTRIBUTORS.md](CONTRIBUTORS.md)):
 
 - [@visualpharm](https://github.com/visualpharm): 225 pull requests, 7 reports and ideas
-- [@kalimullin](https://github.com/kalimullin): 178 pull requests, 6 reports and ideas
-- [@Eugenius-S](https://github.com/Eugenius-S): 108 pull requests, 1 report or idea
-- [@ManyLattice](https://github.com/ManyLattice): 66 pull requests, 5 reports and ideas
-- [@eniwito](https://github.com/eniwito): 62 pull requests, 1 report or idea
-- [@Serjiios](https://github.com/Serjiios): 45 pull requests, 5 reports and ideas
-- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 31 reports and ideas
+- [@kalimullin](https://github.com/kalimullin): 182 pull requests, 7 reports and ideas
+- [@Eugenius-S](https://github.com/Eugenius-S): 110 pull requests, 1 report or idea
+- [@ManyLattice](https://github.com/ManyLattice): 67 pull requests, 5 reports and ideas
+- [@eniwito](https://github.com/eniwito): 64 pull requests, 2 reports and ideas
+- [@Serjiios](https://github.com/Serjiios): 45 pull requests, 8 reports and ideas
+- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 32 reports and ideas
 - [@tolaysha](https://github.com/tolaysha): 27 pull requests
 - [@Enwimo](https://github.com/Enwimo): 21 pull requests, 2 reports and ideas
 - [@DeValar](https://github.com/DeValar): 18 pull requests
 - [@Scremliss](https://github.com/Scremliss): 17 pull requests
 - [@elenalo91](https://github.com/elenalo91): 11 pull requests
+- [@summers-julia](https://github.com/summers-julia): 6 pull requests, 4 reports and ideas
 - [@sanchopanda](https://github.com/sanchopanda): 8 pull requests
-- [@summers-julia](https://github.com/summers-julia): 5 pull requests, 3 reports and ideas
 - [@libertyswift](https://github.com/libertyswift): 6 pull requests
 - [@Hunter3301](https://github.com/Hunter3301): 5 reports and ideas
 - [@skalingclouds](https://github.com/skalingclouds): 4 pull requests

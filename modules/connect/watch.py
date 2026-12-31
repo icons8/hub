@@ -10,7 +10,7 @@ it answers and says it cannot send (no way to Apple or Google, no key), a push t
 (servers.current), and `temp_at`, its time, until the chosen server has held for BACK_FOR seconds since.
 
 connect.json: `down` — {"shard", "to", "at"[, "no": true]}: the offer open now (or declined). The page shows it from there
-(Settings → Phone, the notice in the hub's feed), Telegram by the notice.
+(Settings → General → Devices, the notice in the hub's feed), Telegram by the notice.
 """
 import threading
 import time

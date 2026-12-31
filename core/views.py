@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, cardback, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, firstrun, flow, forms, hubrun, i18n, infeed, journal, minihub, modprompt, reducer, schedule, tools
-from core import asiderows, calmlist, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, resume, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest, trouble
+from core import asiderows, calmlist, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, readskip, refusals, restart, resume, secretfold, sessionrows, snapcut, specmode, spoken, system, teach, toolsuggest, trouble
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -311,7 +311,7 @@ class Reader:
     def feed(self, event, known=None):
         back = self._unshelve(event) if self.shelf and event["type"] != "core.snapshot" else ()
         try:
-            self._feed(event, known)
+            readskip.fed(self, event, known)
         finally:
             for name in back:   # still removed: aside again
                 sess = self.state["sessions"].get(name)
@@ -652,7 +652,7 @@ class Reader:
                              "specs_on": bool(s.get("spec")), "spec": _spec_row(specs.get(s["name"]), s),
                              # a mini-hub (hub parallelism) that has not switched over yet — what it waits for; "solo": the checkbox and
                              # automatic "solo" — the folder is not git or has no commits (core/minihub.py)
-                             "minihub": minihub.on(st, s), "minihub_pending": minihub.pending(st, s, taken),
+                             "minihub": minihub.on(st, s), "minihub_pending": teach.hush(st, s, minihub.pending(st, s, taken)),
                              "minihub_dirty": minihub.dirty(st, s),   # uncommitted changes in the mini-hub's folder
                              # solo_auto: the folder's reason (the core's phrase) in the reader's language, solo_exit:
                              # what takes it out of that "solo" (a card on a number, a project folder) — the page names it
@@ -744,7 +744,7 @@ class Reader:
                           # the key is present only when there is one
                           **({"links": dict(st["badge_links"])} if st.get("badge_links") else {})},
             # session list layout (docs/spec-session-groups.md): None — untouched, {rev} — "Reset" after edits
-            "layout": st.get("layout"), **firstrun.view(st), **calmlist.view(st), **errands.view(st), **resume.view(st),   # errands: the voice's (core/errands.py), only when there are any
+            "layout": st.get("layout"), **firstrun.view(st), **calmlist.view(st), **errands.view(st), **resume.view(st), **teach.view(st),   # errands: the voice's (core/errands.py), only when there are any
             "limits": st.get("limits") or {}, "account": st.get("account") or {}, "updates": [{k: v for k, v in u.items() if k != "notes"} for u in list(st.get("updates") or [])[-20:]], "update_check": st.get("update_check"), "min_claude": _min_claude(),
             "update_testing": st.get("update_testing"),
             "private_modules": st.get("private_modules"),   # private modules: installed or why not ("About the hub")

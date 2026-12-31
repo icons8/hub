@@ -77,8 +77,9 @@ def listed():
 
 
 def _flag(name, value):
-    # the whole value: profile .../vm must not find the Chrome of profile .../vm2 (it would be killed as ours)
-    return re.compile(re.escape(f"--{name}={value}") + r"(?=\s|$)")
+    # the whole value: profile .../vm must not find the Chrome of profile .../vm2 (it would be killed as ours); on
+    # Windows an argument with a space stands in quotes
+    return re.compile(re.escape(f"--{name}={value}") + r'(?=["\s]|$)')
 
 
 def _main_chrome(cmd):

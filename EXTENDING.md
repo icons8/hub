@@ -1150,7 +1150,8 @@ export default function register(hub) {
 }
 ```
 
-`render` is called on every core snapshot with the same `root`, so the element's state is not lost.
+`render` is called on every core snapshot with the same `root`, so the element's state is not lost. What a screen is built from,
+ready controls and tokens, is in [The page's design system](#the-pages-design-system).
 
 **View controls in the page toolbar (1.31).** When `hub.capabilities.viewToolbar === 1`, a view may provide
 `toolbar(root, snap)`. The host mounts this root in the shared topbar only while the view is open. The root
@@ -1349,9 +1350,9 @@ not stack in one column. An older core has no `addSessionAction`: check the capa
 **Every agent's files (API 1.48).** `GET /api/library[?session=&group=&type=&q=&sort=&snap=&page=]` answers the
 section "Files" and a chat's panel: `{snap, page, items, more, counts, groups, changed, expired, progress}`. An item is a
 file the feeds show — `{key, name, path, copy, kind, how, caption, folder, ts, session, seq, by, agent, gone, size, api?,
-files?, w?, h?}`, where `w` and `h` (API 1.49) are a picture's or video's pixels when they are known (the page keeps
+files?, source?, w?, h?}`, where `w` and `h` (API 1.49) are a picture's or video's pixels when they are known (the page keeps
 the tile's box by them before the preview arrives; a server that does not say them is drawn as before), `how` is `sent`, `attached`, `member`, `linked` or `written`, `api` is the path `/api/file` serves and
-`files: true` means "Files" opens it for this client; a file this client may open neither way is not listed. `group` is
+`files: true` means "Files" opens it for this client (of a sent file `path` is the kept copy, unless the session named or wrote the file again later; `source` (API 1.55) is there when "Files" opens the file it was made of: `/open?path=<source>&alt=<copy>`); a file this client may open neither way is not listed. `group` is
 `all`, `recent`, `sent`, `removed`, `agent:<name>` or `executors:<name>`; `type` is a tab of `counts` (`image`, `doc`,
 `code`, `table`, `media`, `other`); `sort` is `new`, `old` or `name`. Pages of 60 come from one sorted snapshot: pass the
 `snap` of the first page with `page`; `expired: true` says it is gone (ask again without `snap`), `changed` how many files
@@ -1709,6 +1710,94 @@ major version is not installed or loaded; a plugin that needs a newer minor vers
 hub"; one without the field is installed with a warning. Things deprecated in the API are flagged in advance: "will stop
 working in 2.0". All of this is visible in `hub marketplace search` and in Settings → Plugins.
 
+### The page's design system
+
+Build a new screen, in a plugin or in the core, from the parts below: they follow Clean, its dark variant and a theme's
+colors by themselves. The library of components for plugins, `hub.ui` ([Components](#components), API 1.55), has a button and an
+icon button; more are planned ([issue #222](https://github.com/icons8/hub/issues/222)).
+
+**Where it is.**
+
+| What | File |
+|---|---|
+| tokens: colors, spacing, radii, font sizes, motion ([Design tokens](#design-tokens)) | `modules/web/static/css/tokens.css` |
+| Clean's own colors, light and dark | `modules/web/static/clean/palette.css` |
+| the look of the controls; Clean's rules lie over it | `modules/web/static/css/`, `modules/web/static/clean/clean.css` |
+| the `hub` object a plugin gets | `modules/web/static/js/ext.js` |
+| the catalog "Components": Button, Badge, Switch, Dropdown, Empty and Alert in every variant, in Clean light and dark side by side. Turn on `components` in Settings → Plugins, then open it from ☰ | `modules/web/bundled/components/stories.js` |
+
+**What to take.** Files are in `modules/web/static/`.
+
+| You need | Take | File |
+|---|---|---|
+| **Functions of the Plugin API** | | |
+| an element; an icon of the hub | `hub.el(tag, cls, text)`; `hub.icon("board")`, the names are the ids of `icons.svg` without `i-` | `js/dom.js` |
+| a button; a button with an icon alone (API 1.55) | `hub.ui.button({ label, onClick })`; `hub.ui.iconButton({ icon, label, onClick })` ([Components](#components)) | `ui/common/` |
+| a search field | `hub.searchField({ placeholder, onInput })` | `js/ext.js` |
+| a field that writes to a session as the owner; dictation into your own field | `hub.input({ to })`; `hub.dictate(field)` | `js/inputbox.js`, `js/dictate.js` |
+| checkboxes in Settings → Look; your own settings tab | `hub.addOptions({…})`; `hub.addSettings({…})` | `js/ext.js` |
+| a line that answers an action | `hub.banner(text)` | `js/api.js` |
+| **Classes of the page.** Not a part of the Plugin API: a name or a look may change without a new version | | |
+| a button on a hub without `hub.ui`, or a bigger one | `btn`, a kind next to it (`primary`, `quiet`, `danger`), `small`; an icon alone: `btn round` with an `aria-label` | `css/base.css`, `css/dock.css` |
+| a choice of a few, one is on | `seg` around buttons, `aria-pressed="true"` on the chosen one | `css/feed.css` |
+| a one-line text field | `inst-input` | `css/sidebar.css` |
+| a switch | `<input type="checkbox" class="switch">` in a settings tab; elsewhere it is a plain checkbox | `css/settings.css` |
+| the state of a session | `pill` with `data-s`: `busy`, `dialog`, `idle`, `failed`, `stopped`; without it, a gray label | `css/base.css` |
+| a counter or a mark in a row | `tag`, on red; `tag soft` is a dashed outline without a fill | `css/sidebar.css` |
+| nothing to show; a line of what went wrong | `empty` around an `h2` and a `p`; `error-text` | `css/feed.css`, `css/dock.css` |
+| a band that asks for something | `sp-alert`, always red; its markup is `band()` in `js/setrows.js` | `css/settings.css` |
+| **Functions for the core's code only.** `hub` gives a plugin none of them, `confirmDlg()` included. A bundled plugin may import the page's files, it updates with the core; in yours such an import may break without a new version | | |
+| a small button, disabled while its handler runs | `btn(label, onClick, cls)` | `js/dom.js` |
+| a section of Settings | `group()`, `row()`, `rowButton()`, `linkRow()`, `foldRow()`, `menuButton()`, `band()` | `js/setrows.js` |
+| a question before what cannot be undone | `confirmDlg(title, text, okLabel, onOk)` | `js/dialogs.js` |
+| a menu at a point; a menu of a button | `menuAt()`; `moreMenu()` | `js/groups.js`, `js/menu.js` |
+
+**How to choose.**
+
+- A ready function first, then a class of the page, then your own layout.
+- One `primary` button on a screen, for its main action.
+- A plugin's own classes have a prefix of their own, for example its name, so they do not meet the page's.
+
+In your own CSS a color is read by its role, as [Design tokens](#design-tokens) says.
+
+**A plugin's screen.** Two files in `~/hub-ext/release-steps`, and a record in `hub.json` → `extensions`:
+`"release-steps": {"path": "~/hub-ext/release-steps", "web": "main.js", "css": ["look.css"]}`. It opens from ☰. The names of its
+tokens are of API 1.49.
+
+```js
+// main.js
+const steps = [{ name: "Build the release", done: true }, { name: "Check it on a phone", done: false }];
+export default function register(hub) {
+  const button = (label, cls, onClick) => {
+    const b = hub.el("button", `btn ${cls}`, label);
+    b.type = "button"; b.addEventListener("click", onClick);
+    return b;
+  };
+  const list = hub.el("div", "release-steps-list");
+  const draw = () => list.replaceChildren(...steps.map((s) => {
+    const row = hub.el("div", "release-steps-row");
+    row.append(hub.el("span", null, s.name), button(s.done ? "Undo" : "Done", "small", () => { s.done = !s.done; draw(); }));
+    return row;
+  }));
+  hub.addView({ id: "release-steps", title: "Release steps", icon: "board", render(root) {
+    if (root.firstChild) return;   // render is called on every snapshot: build once
+    root.append(hub.el("h2", null, "Release steps"), list, button("Show the total", "primary",
+      () => hub.banner(`Done: ${steps.filter((s) => s.done).length} of ${steps.length}`)));
+    draw();
+  } });
+}
+```
+
+```css
+/* look.css: layout only, its colors and spacing are tokens */
+.release-steps-list { max-width: 640px; margin-bottom: var(--space-400); }
+.release-steps-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-300);
+  padding: var(--space-300) 0; border-bottom: 1px solid var(--border-base-default); }
+```
+
+**A screen in the core** takes the same classes and tokens and imports the functions from `modules/web/static/js/`: `el()` and
+`icon()` from `dom.js` in place of `hub.el` and `hub.icon`, a section of Settings from `setrows.js`.
+
 ### Design tokens
 
 The page's styling is CSS variables in `modules/web/static/css/tokens.css`; plugins and themes read and override them. All
@@ -1744,6 +1833,51 @@ A plugin may use either set. The page's own rules read `--space-050`, `-150`, `-
 gap of 2, 6, 10 and 20px, and `--radius-50` and `-250` for every radius of 2 and 10px (the values are the same, so the look
 does not change): a plugin or theme that sets one of these names changes those places of the page, so leave them alone unless
 that is what you mean.
+
+### Components
+
+`hub.ui` (API 1.55) gives a plugin the page's own controls. A component is a function that takes an object of props and
+returns a plain DOM node with the classes the page styles: it looks like the core's control in Clean, light and dark, and the
+plugin carries no CSS for it.
+
+```js
+const save = hub.ui.button({ label: "Save", tone: "primary", onClick: () => hub.postFeed(field.value) });
+const find = hub.ui.iconButton({ icon: "search", label: "Search", onClick: open });
+root.replaceChildren(save, find);
+```
+
+`hub.capabilities.ui === 1` tells whether the page has `hub.ui`; a component added later is checked by its name
+(`typeof hub.ui?.button === "function"`). A plugin that must also work on an older hub keeps a fallback, for example
+`hub.el("button", "btn small", "Save")`.
+
+The names of the props are the same on every component and come from the Icons8 design system: `variant` is the shape, `tone`
+the meaning, `size` the size. A component has only the values listed here. Another value does not break the plugin: the
+default is drawn, and the browser's console says which values there are.
+
+**`hub.ui.button({ label, … })`** is a button with words on it:
+
+| Prop | Values | |
+|---|---|---|
+| `label` | a string | the words on the button; a long one wraps, and in Clean a word wider than the button's place breaks |
+| `variant` | `"filled"` (default), `"text"` | with a plate, or without one until it is pointed at |
+| `tone` | `"neutral"` (default), `"primary"`, `"danger"` | `primary` is the one main action of a screen, `filled` only; `danger` is for what cannot be undone |
+| `size` | `"small"` | the one size there is, 24px high in Clean |
+| `iconLeft`, `iconRight` | an icon's name, or a node | an icon of the hub (`"plus"`) or your own |
+| `loading` | `true`, `false` | a spinner; the button takes no press and keeps its name, and in Clean its width |
+| `disabled` | `true`, `false` | the button takes no press |
+| `onClick` | `(event) => …` | the press. While a promise it returned is pending, the button takes no other press, looks unavailable (in Clean) and keeps the focus; `disabled` stays as you set it, `aria-disabled` and `aria-busy` are the button's for that time. When the promise fails, telling the owner is up to your plugin: the button only becomes available again |
+
+**`hub.ui.iconButton({ icon, label, … })`** is a square button with an icon alone. `label` is its name for a screen reader
+and the hint under the pointer, so it is always needed. `variant` is `"text"` (default) or `"filled"`, `tone` is `"neutral"`,
+and `size`, `loading`, `disabled` and `onClick` are as above.
+
+The node is yours: set `id`, `dataset` or `disabled` on it, add listeners. To change a prop later, build a new one and put it
+in place of the old. `render` is called on every snapshot, so keep the node between calls instead of building it each time:
+a button that is replaced loses the focus.
+
+Every value is drawn in the catalog, light and dark side by side: turn on "Components" in Settings → Plugins. Classic is no
+longer developed: components work there on the rules its buttons have and get none of their own, so an icon button is wider than it is
+high there, and the spinner of `loading` stands before the label.
 
 ### Optional control in the shared composer (1.31)
 
@@ -2736,7 +2870,35 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   Icons8); `GET /api/icons/search?q=<word>` (API 1.53) sends the word to Icons8 and answers `{icons: [{id, name}]}`, 502 when
   Icons8 does not, 503 when too many are waiting for it. Their pictures all at once are
   `GET /api/icons/pictures?ids=<id>,<id>…` (API 1.53, up to 48): a line `{id, png}` for each as it comes, `png` in base64 or
-  `null`. A request for each picture instead would hold the browser's connections to the hub.
+  `null`. A request for each picture instead would hold the browser's connections to the hub. `own_picture.by`
+  (API 1.55) is `auto` for one named by a session; `owner`, or no `by`, for one a person picked (with
+  `directions.auto_icon` off, below, there is never a new `by`).
+
+## A direction's icon without a person: `hub.json` → `directions`
+
+`"directions": {"auto_icon": true}` — off unless it is exactly `true`, read with the settings (no `hub restart`); on the
+page — Settings → General, "A direction's icon is picked by its session". Off by default, because a word then goes to
+Icons8 with nobody typing it (`core/diricon.py`, `modules/directions/icon.py`):
+
+- The session that leads a direction with no icon on its tile gets a line with its next message: name a thing the direction
+  is about. Nobody is woken and no message is made for it; the line comes with three messages at most.
+- It runs `hub session icon <name> --picture "<words>"` (or whoever starts a direction, `hub direction new … --icon
+  "<words>"`). The command asks Icons8 for the words (three at most, together), waits 10 seconds at most, keeps the PNG
+  in the hub and writes `session.iconed` with `picture` alone. No network or nothing found: the tile stays, the
+  direction is created all the same.
+- A picture a person picked, or an emoji the tile draws, is replaced by a person only; a lead names the icon of its own
+  direction only and does not touch the emoji. An emoji is drawn as in the theme (`isEmoji` of `faces.js`): one with no
+  Forma icon is a compass, a sign like ⌘ is itself.
+- What the tile shows goes with the direction to a lead it is given to, after `hub direction lead … --drop`, a removed
+  session or `hub direction rename` too, and so does "Pick automatically" with no answer yet. Of several leads the one a
+  person decided on last counts. A picture or an emoji a person picked for the new lead stays; an emoji is not put over
+  one the lead has, nor on a specialist.
+- An icon named before the direction has a session waits for it: `--session <name>`, or the hub's own `hub direction new`.
+  In the owner's terminal without `--session` the direction has no lead, so no icon is set, and the command says so.
+- Off, icons are as in a hub without the setting: an emoji set later takes the picture off, a new lead gets no icon,
+  `session.iconed` for a direction with no session is refused. Icons already set stay.
+- `auto_icon` in `features` of the snapshot (API 1.55): `picture: null` then keeps the picture and asks the lead for another
+  one.
 
 ## Session processes after claude exits: `hub.json` → `tree`
 
@@ -2782,6 +2944,8 @@ and works it out.
 **For everyone.** Hub Developer makes a branch from the shared `main` with a single change, without anything personal
 (names, projects, keys), with a test, and opens a PR to the shared repository. The shared hub's maintainer reviews and
 accepts it; the change reaches everyone with an update.
+
+A change to the page's look starts from [The page's design system](#the-pages-design-system).
 
 ## Updates
 

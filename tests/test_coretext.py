@@ -150,7 +150,7 @@ class Fold(unittest.TestCase):
             self.assertEqual(views.core_row(msg, 9, 109, self.st)["label"], english)   # an English hub has the label too
         # a line a session acts on keeps its numbers and commands: no shown variant
         text = delegations.STOPPED_SESSION.format(id="d7", name="a", cut=delegations.CUT_ERROR,
-                                                  how=delegations.HOW_SEND.format(name="a"))
+                                                  how=delegations.HOW_SEND.format(name="a", id="d7"))
         msg = {"text": str(text), "l10n": coretext.marks(text)}
         self.assertIsNone(coretext.shown(msg, "en"))
         self.assertTrue(coretext.shown(msg, "ru").startswith("STOPPED d7: "), coretext.shown(msg, "ru"))

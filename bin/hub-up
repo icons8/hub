@@ -51,7 +51,7 @@ PARTS = {
 }
 # the parts that answer the owner and the sessions at once keep the service's level; every other part, module and plugin
 # starts below them with all it launches — scheduled commands, the agents' Chrome, the self-check's tests (platforms
-# below_hub: macOS under the Interactive service; elsewhere unchanged)
+# below_hub: a higher nice; Windows: background())
 ABOVE_HUB = ("hubd", "web", "telegram", "files", "gateway")
 def _package_format():
     """format of the PACKAGED next to the code (core/packaged.py), "" for an unreadable one, None for a hub from git."""

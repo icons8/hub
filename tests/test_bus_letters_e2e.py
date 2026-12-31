@@ -70,6 +70,7 @@ class LettersInTheFeed(E.PageInChrome):
         one, two = t("hub_count", n=1) + ", ", t("hub_count", n=2)
         self.bus()
         self.letter("Are the tiles ready?")
+        self.hub_speaks(lang)
         self.page({"size": [390, 800]}, {"go": f"http://127.0.0.1:{self.port}/#/s/maps"}, {"until": f"{THREADS}.length === 1", "ms": 30000},
                   {"eval": "(window.__same = true, 1)"})
         first = [one + t("hub_unsent"), ["Are the tiles ready?"], False]

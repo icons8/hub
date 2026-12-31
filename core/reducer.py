@@ -10,9 +10,9 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, calmlist, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, askshow, backbone, board, brokenoff, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, diricon, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, insertback, journal, layout,
                   keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, fyistep, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
-                  taskabout, tools, toolsuggest)
+                  taskabout, teach, tools, toolsuggest)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
 from core.dispatch import NEXT, Chain
@@ -20,7 +20,8 @@ from core.guards import checker
 from core.machines import (CLOSING, COMMAND_CONFIRM_SECONDS, CONFIRM_SECONDS, DELEGATION, ENDED, FACTS, GAVE_UP,
                            HUB_MAX_DELAY, LIVE, MAX_ATTEMPTS, MAX_RESTARTS, MESSAGE, OWNER, SESSION, SLEEP, decide,
                            refusal, step, takes_recap)
-from core import cutturn, startwaits, taskcarry, trouble
+from core import cutturn, netcut, startwaits, taskcarry, trouble
+from core.netcut import NET_TEXT, NET_TIMER, NET_TRIES, NO_ROUTE_TEXT, RACE_TRIES, login_race, net_cut  # noqa: F401 — the names other code and tests read here
 from core.tools import Rejected
 
 ABS_PATH = re.compile(r"^(?:[/\\]|[A-Za-z]:[/\\])")
@@ -529,13 +530,15 @@ def _apply(st, ev, actions):
     out = APPLY.run(kind, st, ev, kind, data, actions, ctx)
     if out is NEXT:
         raise Rejected("unknown event type")
-    return toolsuggest.follow(st, ev, actions, out)   # the hub's advice on tools it starts or ends (core/toolsuggest.py)
+    out = toolsuggest.follow(st, ev, actions, out)   # the hub's advice on tools it starts or ends (core/toolsuggest.py)
+    return teach.follow(st, ev, out)   # the offers of a direction and a specialist: here, for a session they wake to be raised
 
 
 APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's commands and its check (core/errands.py)
 APPLY.on(prefix="resume.")(resume.apply)   # "Continue where you left off" of the first run (core/resume.py)
+APPLY.on(prefix="teach.")(teach.apply)   # the offers of a direction and of a specialist under a result (core/teach.py)
 APPLY.on("turn.tool", "turn.tool_result", "session.said")(fyistep.apply)   # the steps a session's turn stands on (core/fyistep.py)
-APPLY.on("turn.started")(fyistep.reads)   # and what it read of what was put into it
+APPLY.on("host.error")(insertback.failed)   # a message put into a turn that the host could not type
 
 
 @APPLY.on("in_feed.dropped")
@@ -613,8 +616,8 @@ def _owner_settings(st, ev, kind, data, actions, ctx):
         if "mcp_confirm" in data:   # MCP servers a sign-in to which waits for the owner's confirmation (core/mcpwatch)
             st["owner"]["mcp_confirm"] = mcpwatch.confirm_list(data["mcp_confirm"])
         # switches off by default, in the state only while true: hub.json mcp_reconnect_hold (see reconnecting()),
-        # budget.until_limit (core/budget.until_limit), fyi_when_free (core/fyifree.py)
-        for k in ("mcp_reconnect_hold", "until_limit", fyifree.KEY):
+        # budget.until_limit (core/budget.until_limit), fyi_when_free (core/fyifree.py), directions.auto_icon (core/diricon.py)
+        for k in ("mcp_reconnect_hold", "until_limit", fyifree.KEY, diricon.KEY):
             if data.get(k) is True:
                 st["owner"][k] = True
             elif k in data:
@@ -1070,17 +1073,16 @@ def _backlogs(st, ev, kind, data, actions, ctx):
                              "— ask it to run: hub direction new {slug} --session <name>").format(lead=sess["backlog"], slug=slug))
         if sess and sess.get("kind") == "hub":
             sess.pop("backlog", None)
-        pending = st.get("pending_backlogs") or {}
-        for key in [k for k, v in pending.items() if (v.get("slug") if isinstance(v, dict) else k) == slug]:
-            del pending[key]   # the direction was waiting for another name; now it is clear whose it is
         target = st["sessions"].get(name)
-        if target and target["state"] != "removed":
+        target = target if target and target["state"] != "removed" else None
+        look = diricon.handed(st, slug, data.get("slugs"), target)
+        if target:
             before = _modes(st)
             target["backlog"] = slug
             _unretire(target)
             _modes_follow(st, ev, before)   # became a direction: a mini-hub after the current task (at 0 and "auto", by itself)
         else:   # the session does not exist yet; the backlog waits for it (session.requested)
-            st.setdefault("pending_backlogs", {})[name] = {"slug": slug, "ts": ev["ts"]}
+            st.setdefault("pending_backlogs", {})[name] = {"slug": slug, "ts": ev["ts"], **look}
         return
     if kind == "task.backlog_dropped":
         # the hub or the owner takes a lead off a direction (hub direction lead <slug> --drop <session>): the session keeps
@@ -1099,10 +1101,10 @@ def _backlogs(st, ev, kind, data, actions, ctx):
         waiting = pending.get(name)
         if target and target["state"] != "removed" and target.get("backlog") in slugs:
             before = _modes(st)
-            target.pop("backlog")
+            diricon.left(st, target)   # its icon waits for the next lead
             _modes_follow(st, ev, before)
         elif waiting is not None and (waiting.get("slug") if isinstance(waiting, dict) else name) in slugs:
-            del pending[name]   # the direction was waiting for a session that is not there yet
+            diricon.left(st, pending.pop(name))   # the direction was waiting for a session that is not there yet
         else:
             raise Rejected(i18n.tr(lang, "core.direction.drop_not_lead", name=name, slug=slug))
         return
@@ -1118,6 +1120,7 @@ def _backlogs(st, ev, kind, data, actions, ctx):
         also = data.get("slugs") if isinstance(data.get("slugs"), list) else []
         names = {data.get("slug"), *(x for x in also if isinstance(x, str))} - {None, ""}
         before = _modes(st)
+        diricon.closed(st, names)
         for s in st["sessions"].values():
             if s.get("backlog") in names:
                 s.pop("backlog", None)
@@ -1285,6 +1288,13 @@ def _account_refused(st, ev, kind, data, actions, ctx):
     return NEXT
 
 
+def _net_follow(st, sess, data, ts, task, blocked):
+    """A turn the network cut goes on by itself (core/netcut.py): marked before its task and whoever waits get the result."""
+    if sess:
+        netcut.follow(sess, data, ts, _continues(st, _head(sess), task),
+                      bool(blocked or sess.get("limit_cut") or _account_cut(sess, data)))
+
+
 @APPLY.on("turn.result")
 def _turn_result(st, ev, kind, data, actions, ctx):
     """A turn's result: the reply to the owner and the raiser, the task, the session's marks."""
@@ -1292,8 +1302,8 @@ def _turn_result(st, ev, kind, data, actions, ctx):
         _engine_log(st, ev, data)   # a hub with two engines: what the turn did, for the note after an engine switch
         if ev.get("entity") in st["sessions"]:
             # before anything reads the turn's task; a hook's refusal is a failed turn (is_error below)
-            delegations.asked_back(st, st["sessions"][ev["entity"]],
-                                   {**data, "is_error": True} if hook_refused(data) else data)
+            brokenoff.asked_back(st, st["sessions"][ev["entity"]],
+                                 {**data, "is_error": True} if hook_refused(data) else data)
         _handoff_result(st, ev, data, actions, ctx)
         if isinstance(data.get("context"), int) and ev.get("entity") in st["sessions"]:
             # conversation length is the context of the last model call: the core compacts a long conversation by it (compact_idle)
@@ -1361,7 +1371,8 @@ def _turn_result(st, ev, kind, data, actions, ctx):
         # who else tells the owner this result: before the reply, it moves the task and the askers
         merged = (_merged_into(st, st["sessions"].get(ev.get("entity")), cut_task, data, ev["ts"])
                   if tools.answered(data) else None)
-        delegations.on_result(st, ev, data, ctx)
+        _net_follow(st, st["sessions"].get(ev.get("entity")), data, ev["ts"], cut_task, blocked)
+        brokenoff.on_result(st, ev, data, ctx)
         criticflow.on_result(st, ev, data, actions)   # a critic's answer goes to the command that asked (core/criticflow.py)
         sess = st["sessions"].get(ev.get("entity"))
         if minihub.runner(sess) and not data.get("is_error") and (data.get("text") or "").strip():
@@ -1389,27 +1400,6 @@ def _turn_result(st, ev, kind, data, actions, ctx):
             if _moved_during_turn(st, sess, ev["ts"]):
                 # accounts gateway: the account changed already during this turn, the refusal came from the old one; continue at once
                 _continue_cut(st, ev, sess)
-        race = sess and login_race(sess, data)
-        if sess and not blocked and (net_cut(data) or race) and not sess.get("limit_cut") and not sess.get("net_cut") \
-                and not sess.get("critic"):
-            # the network cut the turn (Claude Code retried for minutes and gave up; the owner on the road, sessions stood
-            # until the owner wrote again): hubd fires the n: timer when the term is up and the API answers (core/netprobe.py),
-            # the core says continue in the same matter (_net_resume). A second result of the same turn is not a new cut.
-            # A login refresh lost to a parallel process (login_race) waits the same way, with its own count and pauses
-            # (network cuts before it do not use up its RACE_TRIES)
-            count, waits = ("race_tries", RACE_WAIT) if race else ("net_tries", NET_WAIT)
-            tries = sess.get(count, 0)
-            if tries < (RACE_TRIES if race else NET_TRIES):
-                sess[count] = tries + 1
-                sess["net_cut"] = {"ts": ev["ts"], "due": ev["ts"] + waits[min(tries, len(waits) - 1)],
-                                   **_continues(st, _head(sess), cut_task), **({"login": True} if race else {}),
-                                   # the API refused the network: hubd asks a request it would refuse (netprobe.allowed)
-                                   **({"route": True} if NO_ROUTE_TEXT.search(data.get("text") or "") else {})}
-        elif sess and sess.get("net_cut") and net_cut(data) and NO_ROUTE_TEXT.search(data.get("text") or ""):
-            sess["net_cut"]["route"] = True   # a later result of the same turn names the refused network: its probe, not the generic
-        elif sess and not data.get("is_error") and data.get("turns") != 0:   # (a built-in command is not a turn that went through)
-            sess.pop("net_tries", None)   # a turn went through: the next network cut starts from the short pause again
-            sess.pop("race_tries", None)
         codex_acct = data.get("account", (sess or {}).get("account")) if data.get("engine") == "codex" else None
         if data.get("auth_lost") and codex_acct and _codex_pool_on(st):
             # the Codex account pool: the sign-in of this process's account is lost, not necessarily the hub's
@@ -2281,11 +2271,14 @@ def _core_facts(st, ev, kind, data, actions, ctx):
                           "made": str(data.get("made") or "")[:40]}
         return
     if kind == "core.started":
+        brokenoff.started(st, data, ev["seq"])   # a broken task is back in work with its executor's turn
         st["started"], st["started_seq"] = ev["ts"], ev["seq"]   # uptime in "About" and core/restart.behind
         taskabout.started(st, data.get("task_about"))
-        queuebatch.started(st, data)   # the hub's queue in batches
-        fyifree.started(st, data)      # the note that carries an "FYI" relaunches no session with background work
-        firstrun.started(st, data)     # a hub with nothing in it is new (before ui_lang_default below: nothing reads it here)
+        # the hub's queue in batches; the task of a turn the network cut stays in work; the note that carries an "FYI"
+        # relaunches no session with background work; what a turn did not read goes back to the queue; the offers of a
+        # direction and a specialist; a hub with nothing in it is new (before ui_lang_default below: nothing reads it here)
+        for rule in (queuebatch, netcut, fyifree, insertback, teach, firstrun):
+            rule.started(st, data)
         if "ui_lang_default" not in st:
             # the interface language with no setting (core/i18n.py human): a hub whose history began before languages
             # stays Russian; a start without the i18n mark is a previous core, with the mark and no history a new hub
@@ -3021,7 +3014,7 @@ def _stop_requested(st, ev, data, actions, name, kind, ts, sess, current):
         # sign of reading an insertion inside the turn, so "not read" is "the turn that got it is still running". A line
         # typed into stdin of a free one goes back to its queue, as before (it comes when the executor is woken)
         # and a run outcome put into its Codex turn that no turn took yet, also when that turn already ended (run_unread)
-        unread = set(fyistep.withdraw(st, sess, ts, _msg_move)) | set(sess.pop("run_unread", None) or [])
+        unread = set(insertback.withdraw(st, sess, ts)) | set(sess.pop("run_unread", None) or [])
         for m in st["messages"].values():
             if m["session"] == name and m["state"] == "delivered" and m["id"] in unread:
                 _msg_move(m, "_stopped", ts)
@@ -3206,9 +3199,8 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
             # folders it reads; under the session that asked (raised_by) in the list
             sess.update(critic=True, raised_by=data.get("raised_by"), tools=[], icon=critic.ICON,
                         **{k: data[k] for k in ("model", "effort", "engine", "critic_dirs") if data.get(k)})
-        if name in (st.get("pending_backlogs") or {}):   # the hub already started a backlog for this direction (task.backlog)
-            wait = st["pending_backlogs"].pop(name)
-            sess["backlog"] = wait["slug"] if isinstance(wait, dict) else name   # old journals: the name is the direction
+        # the hub already started a backlog for this direction (task.backlog)
+        diricon.born(st, sess, old, bool(data.get("revive") and old.get("session_id") == data.get("session_id")))
         takes = st["messages"].get(data.get("takes") or "") if data.get("executor") else None
         if takes and takes.get("handover") == name:
             # raised by the core for a busy specialist: its message (and the task, if it is a task) goes to this executor
@@ -3248,8 +3240,10 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
                 sess.update(mode=raiser.get("mode"), project=raiser.get("project") or "all",
                             tools=[t for t in raiser.get("tools") or [] if t not in drop or t in named],
                             icon=raiser.get("icon"))
-                if firstrun.face(st, raiser, name):   # its raiser's own icon, by value at birth: a later change on the raiser does
-                    sess["own_icon"] = firstrun.face(st, raiser, name)   # not affect it; the hub's one on a new hub - a face of its own
+                # its direction's, else its raiser's own icon, by value at birth: a later change on the raiser does not affect
+                face = sess.get("own_icon") or firstrun.face(st, raiser, name)   # it; the hub's one on a new hub - a face of its own
+                if face:
+                    sess["own_icon"] = face
                 if raiser.get("role") == "agent":
                     sess["profile"] = raiser.get("profile") or raiser["session_id"]
             run = (st.get("runs") or {}).pop(name, None) or {}
@@ -3297,7 +3291,7 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
             sess.pop("new_tools", None)
         if data.get("revive") and old.get("session_id") == data.get("session_id"):
             # bring back a deleted session with its conversation (02.10): the same set and --resume, not a new session
-            for k in ("has_history", "tools", "role", "about", "icon", "own_icon", "own_picture", "profile", "mode", "project",
+            for k in ("has_history", "tools", "role", "about", "icon", "own_icon", "own_picture", "icon_ask", "icon_at", "profile", "mode", "project",
                       "context", "solo", "parallel", "bus", "here", "owner_talks", "raised_by", "board",
                       "handed_in", "spec", "refused",
                       "engines_seen", "engine_log", "engine_log_from"):   # its conversations on each engine come back with it
@@ -3309,7 +3303,7 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
                     n != name and s.get("backlog") == lead and s["state"] != "removed" for n, s in st["sessions"].items()):
                 # and its direction (task.backlog), unless the hub gave it to another session meanwhile: a lead that lost
                 # it was "nobody leads", its --board tasks refused, and it counted as a plain executor (minihub.runner)
-                sess["backlog"] = lead
+                diricon.returned(st, sess, old, lead)
             top = executors.copy_of({**sess, "worktree": data.get("worktree") or old.get("worktree")})
             who = executors.holder(st, top, name) if top else None
             if who:   # its copy (its own or a ready one, --here) was given to another, who works in it
@@ -3427,7 +3421,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
         _reconnect_read(st, sess, data.get("marker"))   # before the line moves to delivered: its typing time is known
         parking.mcp_up(sess, reading=True)
         sess.pop("limit_cut", None)  # a new turn began: do not continue one cut by the limit
-        trouble.on_turn(sess)        # nor one cut by the network or refused to the account
+        trouble.on_turn(st, sess, ts)        # nor one cut by the network or refused to the account
         # the chain and task of a `hub task run` request apply only to a task set together with the launch; if there
         # was none (a refusal, an executor for a busy specialist), they do not stick to someone else's task later
         sess.pop("task_root", None)
@@ -3531,7 +3525,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
             # stays (13.10: a message from one session in the middle of another's turn, on the owner's words, took the
             # result away from the owner); something read after the turn's end is already a new turn with its own chain
             if root or fresh:
-                sess["turn_root"] = calmlist.on_turn(st, sess, root)
+                sess["turn_root"] = root
                 # and whether the chain passed through a schedule firing (limit economy: not the owner's live word),
                 # only with mini-hubs; without them there is no economy rule (core/budget.py)
                 if budget.active(st) and chain.of_turn_scheduled(st, data.get("marker"), data.get("also")):
@@ -3562,11 +3556,8 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
                 msg.pop("reason", None)   # "not confirmed" no longer applies to it
     if kind == "turn.started" and data.get("marker"):
         sess.pop("stdin_unread", None)   # Claude Code took what its stdin held (queuebatch)
-    if kind == "turn.started" and sess.get("inserted_unread"):
-        read = {data.get("marker"), *(data.get("also") or [])}
-        sess["inserted_unread"] = [m for m in sess["inserted_unread"] if m not in read]
-        if not sess["inserted_unread"]:
-            del sess["inserted_unread"]
+    if kind == "turn.started":
+        insertback.reads(st, sess, data)
     if kind == "turn.started":
         # Claude Code took other lines from stdin in the same turn (05.10: for an interrupted turn, what was inserted
         # and typed afterward arrived with the first one's mark): those already typed to this session are delivered,
@@ -3586,8 +3577,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
                 if m and m["session"] == name and m["state"] == "delivered"]
         if any(took) and fresh:
             sess["taken"] = ev["seq"]
-        delegations.on_turn(st, name, data.get("marker"), data.get("prompt_head"), fresh, ev["ts"],
-                            also=data.get("also"), ended=_ended_ids(data))
+        brokenoff.on_turn(st, name, data.get("marker"), data.get("prompt_head"), fresh, ev["ts"], also=data.get("also"), ended=_ended_ids(data))
 
 
 def _stopped_or_exited(st, data, kind, ts, sess, current):
@@ -3599,6 +3589,7 @@ def _stopped_or_exited(st, data, kind, ts, sess, current):
         parking.mcp_up(sess)
         refusals.exited(sess)   # the raise that carried the cut died before its start: no second cut (core/refusals.py)
         _owed_shown(sess, ts)   # a turn cut with the process has no result: what it said is all the owner sees
+        insertback.untask(st, sess)   # an urgent task it never read is not what was cut
         bg = [t.get("title") or t.get("id") for t in (sess.get("background") or {}).values()]
         if current in ("busy", "dialog") or bg:
             # the turn or background work was cut with the process: after the launch, tell it to continue (02.10,
@@ -3723,16 +3714,7 @@ def _session_move(st, ev, data, actions, name, kind, ts, sess, current, to, todo
         if sess["restarts"] > MAX_RESTARTS and sess["kind"] != "hub":
             to, todo = "failed", [a for a in todo if a == "kill"]   # do not raise, but kill a hung process
     if kind in ("session.started", "session.exited") or (current in chain.BUSY and to not in chain.BUSY):
-        # a new process or none: what the old one had in its stdin is gone with it; the turn ended (idle, or the process
-        # let go: the owner took it into his terminal, it ended itself): Claude Code read the insertion inside it (an
-        # insertion does not always get a turn with its mark), starts the next turn on it, or it went with the process
-        unread = fyistep.over(st, sess, kind, data, to, ts, _msg_move)
-        if kind == "session.exited" or kind == "session.started" and data.get("source") not in ("clear", "compact"):
-            sess.pop("stdin_unread", None)   # a new process or none: no line of the old stdin is read any more
-        elif unread:
-            sess["stdin_unread"] = True   # the same process may start the next turn on it: queuebatch waits for that turn
-        if kind == "session.exited" or kind == "session.started" and data.get("source") != "compact":
-            _run_outcomes_back(st, sess, ts)   # and /clear: a new Codex thread, the old one's input is gone
+        insertback.left(st, sess, kind, data, to, ts)   # what was put into the turn and not read
     if to in LIVE:
         sess.pop("stopped", None)   # woken: the "stopped by you" mark is history now
     if sess["state"] != to:
@@ -4062,11 +4044,11 @@ LESSONS_WHERE_DIRECTION = T("core.msg.lessons_where_direction",
 # what to record of them (owner decision 2026-11-08, "yes, stricter": the profiles grew 0.5-0.7 KB per handed-in
 # executor; on six real notes the text below wrote 92 bytes where "what will be useful" wrote 336 — the lessons were
 # there already, rephrased)
-LESSONS_TAKE = T("core.msg.lessons_take",
-                 "The lessons from its result — record {where} only what will change the next decision of a future "
-                 "session: first find the line on that topic — it is there: correct it, do not add one; one fact — one "
-                 "line, no PR or commit numbers and no dates unless the date is the point ({form}{agent}; the whole "
-                 "result — hub show {name}):")
+LESSONS_TAKE = T("core.msg.lessons_take", "The lessons from its result — record {where} only what will change the next "
+                 "decision of a future session (nothing to record and nothing else to do or say in this turn — end it "
+                 "with a single \"—\"): first find the line on that topic — it is there: correct it, do not add one; "
+                 "one fact — one line, no PR or commit numbers and no dates unless the date is the point "
+                 "({form}{agent}; the whole result — hub show {name}):")
 # a late note rides aside, "FYI": it says this is a job of this turn
 LESSONS_LATE = T("core.msg.lessons_late",
                  "This is not just FYI — record in this turn {where} the lessons from its result: only what will change "
@@ -4511,6 +4493,7 @@ def _rename(st, ev, data, actions):
         sess["rename_to"] = new
         return
     del st["sessions"][old]
+    diricon.left(st, st["sessions"].get(new))   # a removed session's record goes
     sess["name"], sess["was"] = new, (sess.get("was") or []) + [old]
     st["sessions"][new] = sess
     for m in st["messages"].values():
@@ -4578,7 +4561,6 @@ def _setter(st, sess, data, name, refusal, itself=False, raiser=False, stopped=F
 
 def _state_text(st, key):
     """A text the fold keeps for a human to read later, in the hub's language (as st["messages"] keeps the owner's)."""
-    from core import i18n
     return i18n.tr(i18n.state_lang(st) or i18n.SOURCE, key)
 
 
@@ -4757,7 +4739,7 @@ def _role_set(st, ev, data):
         raise Rejected("unknown session")
     if sess.get("kind") == "hub":
         raise Rejected(T("core.reducer.role_hub", "the hub is neither an agent nor a worker"))
-    if guards.from_owner_or_hub(st, data):
+    if teach.who_names(st, sess, data):
         raise Rejected(T("core.reducer.role_who", "the hub or the owner assigns roles"))
     role = data.get("role") or sess.get("role") or "worker"
     if role not in ("agent", "worker"):
@@ -4790,10 +4772,7 @@ def _unretire(sess):
 def _iconed(st, ev, data):
     """An own icon for any session, the hub too (the owner or the hub); empty removes it and the previous one returns
     (the agent's, the direction's)."""
-    sess = st["sessions"].get(ev.get("entity"))
-    if not sess or sess["state"] == "removed":
-        raise Rejected("unknown session")
-    why = layout.who_may(st, data) or layout.set_icon(sess, data)
+    why = diricon.iconed(st, ev.get("entity"), data, ev["seq"])   # a direction's lead names its picture too (core/diricon.py)
     if why:
         raise Rejected(why)
 
@@ -5086,7 +5065,6 @@ def _compact_on_wake(st, sess):
     message: the cache is cold after sleep, and an uncompacted conversation would be poured in whole (owner decision
     2026-10-11: compact a session on revive and on wake if it is over the limit, on by default; compact_idle.on_wake
     / min_tokens in hub.json)."""
-    from core import parking
     own = st.get("owner") or {}
     asked = sess.pop("compact_wake", None)   # compaction was requested while it slept
     if asked:
@@ -5175,7 +5153,6 @@ def spawn_action(sess, delay=False, st=None):
     lang = known_lang(st)
     if lang:                 # the owner's language goes into the language rule (hosts/streamjson.py: LANGUAGE)
         action["lang"] = lang
-    from core import i18n
     ui = i18n.state_lang(st)
     if ui:                   # the human's language from the state goes into a new agent's CLAUDE.md template (hub.json is the host's)
         action["ui_lang"] = ui
@@ -6366,6 +6343,12 @@ def _owed_note(st, sess, msg):
     msg["card_owed"] = {"to": sess["name"], "text": CARD_OWED.format(qid=owed["q"])}
 
 
+def _reminders(st, sess, msg):
+    """What the core reminds a session of with the message about to be typed: a refused card, a direction with no icon."""
+    _owed_note(st, sess, msg)
+    diricon.note(st, sess, msg)
+
+
 def _owed_shown(sess, ts):
     """The refused turn ended (its Stop, its result, or the process left with it; the tmux host sends no results): from
     now on the owner may have seen its line, and his words answer it (_owed_note)."""
@@ -6969,10 +6952,6 @@ LIMIT_TEXT = re.compile(r"hit your .{0,40}limit|usage limit reached|limit reache
 # "Failed to authenticate" since Claude Code 2.1.355: "API Error: 403 <the API's words>"; the plan's end is trouble.PLAN
 AUTH_TEXT = re.compile(r"failed to authenticate|oauth token (has been )?(revoked|expired)|token (has been )?revoked|"
                        r"invalid api key|authentication_error|api error: 40[13]\b|please run /login", re.I)
-# the API refused a request from a network outside the organization's allowed ones (the VPN is off): a 403 "Request not
-# allowed" under the same "Failed to authenticate" prefix. The account and its token are fine: not a login refusal, the
-# turn waits for the network like a cut one (net_cut). Narrow: another 403 (permission_error, a suspension) is the account's
-NO_ROUTE_TEXT = re.compile(r"\b403\b.{0,60}request not allowed", re.I | re.S)
 # the API suspended a model for the account's organization until a stated time (a 403 permission_error,
 # model_access_suspended; Claude Code prints it under the same "Failed to authenticate" prefix): the account is busy
 # until that time, the token is fine (11-06: taken for a revoked token, two accounts busy for an hour)
@@ -7085,31 +7064,12 @@ def hook_refused(data):
     return HOOK_BLOCKED.match(data.get("text") or "") if data.get("turns") == 0 else None
 # a turn result with is_error is a Claude Code or API failure, not an answer: how to name it to the owner (status line,
 # modules/telegram) — the catalog key of the name; failure() gives it in the language of the human it is shown to
-# a turn cut by the network: Claude Code retried for minutes and gave up — "API Error: Can't reach the API server … (ENOTFOUND)",
-# "API Error: Connection error." The core continues it once the API answers again (net_cut, _net_resume, core/netprobe.py)
-NET_TEXT = re.compile(r"^API Error\b.*(can't reach the api|\bE(NOTFOUND|AI_AGAIN|CONNREFUSED|CONNRESET|TIMEDOUT|NETUNREACH)\b"
-                      r"|connection error|request timed out|fetch failed|socket hang up"
-                      r"|connection (dropped|refused)|no internet route|unable to connect to api(?!:))", re.I | re.S)
-NET_WAIT = (30, 60, 120, 300)   # seconds before the continuation after the 1st, 2nd… network cut in a row (then the last one)
-NET_TRIES = 12   # network cuts in a row after which the core stops continuing by itself: the probe passes, the turns still fail
-NET_TIMER = "n:"   # the timer of a network cut: n:<session>; hubd fires it only when the API answers (core/netprobe.py)
 # a working or parked session gets the continuation; one handed in, asleep, closed or held in a terminal does not
 NET_CONTINUABLE = ("idle", "busy", "dialog", "starting", "parked")
 NET_CUT = T("core.msg.net_cut",
             "The network to the Claude API dropped in the middle of your turn; the API answers again. Look at where you "
             "stopped and continue the work from there. Nothing to continue — answer with one line «{nothing}».",
             nothing=NOTHING)
-# the computer's Claude login refused a turn while its token was being refreshed: sessions raised together on one login
-# refresh it at once, one process holds the refresh lock and another one whose token has run out gives up waiting for
-# it ("Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh. This is
-# usually transient; retry in a minute"); a minute later the login works. Not "this login reached its time limit and
-# cannot be renewed": Claude Code says that only when the login server refused the very token still on disk — the login
-# is over and a wait does not bring it back. A pool session runs on its account's token and refreshes nothing; without
-# a pool the turn continues like a network cut
-RACE_TEXT = re.compile(r"another Claude Code process is refreshing it", re.I)
-RACE_TRIES = 2   # a refresh that keeps failing (a process stuck holding the lock): the core stops after this many continuations
-RACE_WAIT = (60, 120)   # seconds before each of them: Claude Code itself says "retry in a minute"; the n: timer's network
-                        # probe passes at once (the network is fine), so the pause is all the wait there is
 LOGIN_CUT = T("core.msg.login_cut",
               "The Claude login refused your turn while it was being renewed; it works again. Look at where you stopped "
               "and continue the work from there. Nothing to continue: answer with one line «{nothing}».",
@@ -8258,21 +8218,6 @@ def _continue_cut(st, ev, sess, text=LIMIT_CUT_SEAMLESS, mark="limit_cut"):
     sess["resume"] = go["id"]
 
 
-def net_cut(data):
-    """The turn result is a network cut (NET_TEXT): Claude Code could not reach the API and gave up; or the API refused the
-    network itself (NO_ROUTE_TEXT: the VPN is off)."""
-    text = data.get("text") or ""
-    return bool(data.get("is_error") and (NET_TEXT.search(text) or NO_ROUTE_TEXT.search(text)))
-
-
-def login_race(sess, data):
-    """The turn result is the computer's login whose renewal another process held (RACE_TEXT), from a process on no pool
-    account (the host's own account of the process when it wrote one: null — started without the account's token, as
-    _off_pool)."""
-    return bool(data.get("is_error") and not data.get("account", (sess or {}).get("account"))
-                and RACE_TEXT.search(data.get("text") or ""))
-
-
 def _net_resume(st, ev):
     """The term after a network cut is up and the API answers (hubd fires the n: timer only then): the session continues
     the cut turn, in its chain and the same matter (an assignment or the owner's thread). Once: the mark goes with the
@@ -8286,6 +8231,7 @@ def _net_resume(st, ev):
     if sess["state"] not in NET_CONTINUABLE or sess.get("limit_cut") or sess.get("cut_turn"):
         sess.pop("net_cut")
         return
+    netcut.resumed(st, sess, ev["ts"])
     _continue_cut(st, ev, sess, LOGIN_CUT if sess["net_cut"].get("login") else NET_CUT, mark="net_cut")
 
 
@@ -8880,7 +8826,7 @@ def _pump(st, ev, actions, pumped=None):
             reacts = _reacts_note(sess) if msg.get("from_owner") and not msg.get("command") else None
             if reacts:
                 msg["reacts"] = reacts
-            _owed_note(st, sess, msg)
+            _reminders(st, sess, msg)
             _ride(st, msg)
             queuebatch.fill(st, sess, msg, queued, ts, queue_key, MARKER, injectable, _msg_move)
             if sess.get("kind") == "hub" and msg.get("from_owner") and not msg.get("command") \
@@ -9077,7 +9023,8 @@ def inject_refused(st, msg):
         return NOT_QUEUED
     if msg.get("held"):
         return HELD_BY_HUB
-    if (st["sessions"].get(msg["session"]) or {}).get("state") != "busy":
+    sess = st["sessions"].get(msg["session"]) or {}
+    if sess.get("state") != "busy" or insertback.HOLD in sess:
         return NOT_IN_TURN
     if not injectable(msg):
         return QUEUE_ONLY
@@ -9370,7 +9317,7 @@ def _into_turn(st, msg, ts, actions):
     _msg_move(msg, "_inject", ts)
     msg["injected"], msg["delivered_at"] = True, ts
     _ride(st, msg)
-    _unread(st, msg)
+    insertback.unread(st, msg)
     _typed(msg, ts, actions, note=MID_TURN)
 
 
@@ -9431,7 +9378,7 @@ def _run_into_turn(st, msg, run, ts, actions):
     dark wake, and nothing rides with it (an FYI waits for a carrier of its own). Otherwise the queue, as before. Until
     Codex reports reading it (and no longer than to the next turn's start) it is in the session's run_unread: reading
     it then keeps the turn's marker (turn.started), and if the process or its thread goes first it comes back to the
-    queue (_run_outcomes_back). Claude Code keeps the queue: its turns are short."""
+    queue (insertback.left). Claude Code keeps the queue: its turns are short."""
     sess = st["sessions"].get(msg["session"]) or {}
     ran = (sess.get("engine_switch") or {}).get("from") or _engine(st, sess)   # the process now, not a pending switch's
     if ran != engines.CODEX or sess.get("kind") == "hub" or liaison.is_liaison(st, sess.get("name")) \
@@ -9444,7 +9391,7 @@ def _run_into_turn(st, msg, run, ts, actions):
         return
     _msg_move(msg, "_inject", ts)
     msg["injected"], msg["delivered_at"] = True, ts
-    _unread(st, msg)
+    insertback.unread(st, msg)
     sess["run_unread"] = [*(sess.get("run_unread") or ()), msg["id"]]
     _typed(msg, ts, actions, note=MID_TURN)
 
@@ -9509,37 +9456,12 @@ def _runs_into_turn(st, sess, ts, actions):
             _run_into_turn(st, m, run, ts, actions)
 
 
-def _run_outcomes_back(st, sess, ts):
-    """The process of a Codex session went (it crashed, it was relaunched — at the end of the turn too) or /clear began
-    a new thread before Codex read the run outcomes the core put into its turn (run_unread): they go back to the queue,
-    as they would have waited without the insertion. An executor's stop withdraws them before this
-    (session.stop_requested): nobody will read them."""
-    for mid in sess.pop("run_unread", None) or ():
-        m = st["messages"].get(mid)
-        if m and m["session"] == sess["name"] and m["state"] == "delivered":
-            _msg_move(m, "_unread_back", ts)
-            m.pop("injected", None)
-            m.pop("delivered_at", None)
-
-
 def by_watch_or_owner(data):
     """message.inject and message.weighed are the watchdog's (channel cli, as the owner's terminal), the owner's (the page,
     a module handle on his request) or the core's. A module or a plugin process (channel plugin) is none of them: an
     insertion of its own would push its message mid-turn past the queue, where urgent is the hub's or the owner's word
     (`--now`, `hub route … now`)."""
     return tools.from_owner(data) or data.get("channel") in (None, "core")
-
-
-def _unread(st, msg):
-    """An insertion mid-turn is "delivered" as soon as it is typed, but Claude Code reads it only between steps: until a
-    turn with its mark starts it is unread (the session's inserted_unread). The snapshot says so on the message
-    ("inserted, not read yet", views); a stop of an executor withdraws such lines (the session.stop_requested branch);
-    the end of the turn and a new process (session.started, session.exited) clear the list, so it does not grow."""
-    sess = st["sessions"].get(msg["session"])
-    if sess is not None:
-        # and the "FYI" lines that rode in the same input (_ride): delivered with it, unread with it
-        sess.setdefault("inserted_unread", []).extend([msg["id"], *(m["id"] for m in st["messages"].values() if m.get("with") == msg["id"])])
-        spoken.on_turn(st, sess, [msg], False)   # the turn may read it with no turn.started of its own
 
 
 def _may_rush(st, data, module=False):
@@ -9561,12 +9483,12 @@ def _rush(st, msg, ts, actions):
         return False
     msg["urgent"] = True
     sess = st["sessions"].get(msg["session"]) or {}
-    if msg.get("held") or sess.get("state") != "busy" or not injectable(msg) or "dark" in st:
+    if msg.get("held") or sess.get("state") != "busy" or insertback.HOLD in sess or not injectable(msg) or "dark" in st:
         return False   # in a dark wake (_dark) the turn hangs on the network: first in the queue at the full wake
     _msg_move(msg, "_inject", ts)
     msg["injected"], msg["delivered_at"] = True, ts
     _ride(st, msg)
-    _unread(st, msg)
+    insertback.unread(st, msg)
     did = msg.get("delegation")
     if did:   # this turn's result is also its reply: Claude Code does not always report an insertion as a marked turn (journal 09.10)
         if not sess.get("delegation"):
@@ -9981,7 +9903,7 @@ def _typed(msg, ts, actions, note=""):
         text = mark + note + forms.quote_labels(msg["text"])
     tail = (("\n\nThe core's service note:\n" + msg["routing_note"] if msg.get("routing_note") else "")
             + attachments_note(files) + failed_note(msg.get("attach_failed"))
-            + (msg.get("cards") or "") + (msg.get("news") or "") + _stale_text(msg) + _owed_text(msg)
+            + (msg.get("cards") or "") + (msg.get("news") or "") + _stale_text(msg) + _owed_text(msg) + diricon.text(msg)
             + (msg.get("reacts") or "") + (msg.get("fyi_note") or "")
             + ("\n\n" + (ASK_IN_THREAD if msg.get("comment") else ASK_BY_FORM)
                if msg.get("from_owner") and not msg.get("command") else ""))

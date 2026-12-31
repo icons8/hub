@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, pluginver, shown, spoken, spool, tools, trouble, views  # noqa: E402
+from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, diricon, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, pluginver, shown, spoken, spool, tailwait, tools, trouble, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -35,7 +35,7 @@ from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.files import mediacsp, netpaths  # noqa: E402 — the policy of a served file; a path inside its folder
-from modules.web import apphello, errandweb, firstweb, modelentry, pagecache, plainget, preload, refusallog, resumeweb, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
+from modules.web import apphello, errandweb, firstweb, modelentry, pagecache, plainget, preload, refusallog, resumeweb, spokenweb, stream_feed, teachweb, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import catalogicon, diveweb, draftweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import iconsearch, stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
@@ -49,12 +49,7 @@ STREAM_RECHECK = 60  # an open stream asks again who may read it (a remote token
 # the first journal pass (Tail.ready) is not waited for at all
 READ_WAIT, READ_STEP = 15.0, 0.5
 FEED_POSTS_AT_ONCE = 20   # posts by number in one /api/feed request
-
-
-class ReaderBusy(Exception):
-    """The journal reader lock was not acquired within READ_WAIT (Handler.reading)."""
-
-
+ReaderBusy = tailwait.Busy   # also: the journal reader lock was not acquired within READ_WAIT (Handler.reading)
 STATIC = os.path.join(HERE, "static")  # the page: index.html, css/, js/ (ES modules, no build), icons.svg
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
                 ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json",
@@ -386,7 +381,7 @@ class Web:
             it = it if isinstance(it, dict) else {}
             key = tuple(str(it.get(k) or "") for k in ("path", "cwd", "hint"))
             if key not in seen:
-                path, cwd, hint = netpaths.kept(key[0], lambda: files.roots(local)), *key[1:]
+                path, cwd, hint = map(netpaths.kept, key, (lambda: files.roots(local),) * 3)
                 found = paths.resolve(path, cwd or None, hint or None, extra, projects) if path else None
                 hit = files.locate(found, local) if found else None
                 seen[key] = {"open": f"#/{quote(hit[0])}/{quote(hit[1])}"} if hit else \
@@ -810,7 +805,7 @@ class Web:
         # Settings -> Hubs (busweb.py): a contact's quick actions, "Link with a hub" (a job with steps), the job's outcome;
         # a plugin by a GitHub link (linkweb.py): look, install and give
         route = {"/api/bus/act": self.bus.act, "/api/bus/start": self.bus.start, "/api/bus/job": self.bus.job_view,
-                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), **dict.fromkeys(draftweb.PATHS, lambda b: draftweb.act(self, b)), **dict.fromkeys(firstweb.PATHS, lambda b: firstweb.act(self, path, b)), "/api/errand": lambda b: errandweb.act(self, b), "/api/resume": lambda b: resumeweb.act(self, b)}.get(path)
+                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), **dict.fromkeys(draftweb.PATHS, lambda b: draftweb.act(self, b)), **dict.fromkeys(firstweb.PATHS, lambda b: firstweb.act(self, path, b)), "/api/errand": lambda b: errandweb.act(self, b), "/api/resume": lambda b: resumeweb.act(self, b), "/api/teach": lambda b: teachweb.act(self, b)}.get(path)
         if route:
             return route(body)
         if path == "/api/push/register":  # phone client: the device token for notifications (modules/web/push.py)
@@ -1282,7 +1277,7 @@ class Web:
             # the reader is busy, it is unknown whether this reply was recorded or rejected: do not put a second fact
             # with the same client_id, ask later
             lang = self.lang_now()
-            refused = self.tail.peek(lambda r: r.refusal(name, cid, lang), self.READ_WAIT, poll=True)
+            refused = self.tail.peek(lambda r: views.Reader.refusal(r, name, cid, lang), self.READ_WAIT, poll=True)   # known or not (tailstart.Bare)
             if refused is Tail.BUSY:
                 return 503, {"error": self.t("web.srv.receipt_busy")}
             sess = next((s for s in self.tail.snapshot["sessions"] if s["name"] == name), sess)
@@ -1932,7 +1927,7 @@ class Web:
                 "features": (["push", "push.alerts"] if self.push.settings() else
                              ["push.connect", "push.alerts"] if self.push.connect_on() else [])
                 + (["push.connect"] if self.push.settings() and self.push.connect_on() else [])
-                + (["reactions"] if reactions_on(cfg) else [])
+                + (["reactions"] if reactions_on(cfg) else []) + diricon.features(cfg)
                 + (["modules"] if mods else []) + ["upload.raw"]
                 # a Claude account pool (the built-in one or a login module's): "Accounts", the account in the usage
                 # block, choosing an account; the open flavor without a login module has none, its clients show none
@@ -3606,7 +3601,7 @@ class Web:
                     with self.reading():
                         known = names(web.tail.reader.state, name)
                         # without a cursor — first what is older than what is loaded, in the core's live feed (it is longer than the page's window)
-                        live = [] if cursor else list(web.tail.reader.timelines.get(name) or [])
+                        live = [] if cursor else list(tailwait.feeds(web.tail.reader).get(name) or [])
                     needle = views.fold(text)
                     near = [hit(it, s, needle) for it in live if it.get("seq", 0) < before and asiderows.searched(it, views.shown_line)
                             and (s := views.found(it, needle)) is not None]
@@ -3792,8 +3787,7 @@ class Web:
                 if self.path == "/api/snapshot":
                     if httpd.gone(self.connection):   # waited for the GIL while the client left: a 6 MB snapshot with nobody to send it to
                         raise httpd.Gone()
-                    with web.tail.changed:   # the snapshot and module records come from one journal poll (they change as a pair)
-                        snap, records = web.tail.snapshot, web.tail.records
+                    snap, records = tailwait.shown(web.tail)   # before the journal is read — 503, not an empty hub
                     return self.send(200, json.dumps(web.with_clock(snap, records, self.lang()), ensure_ascii=False))
                 # a query is not part of the path (?delta=2 — item deltas, stream(); an app's ?delta=1 changes nothing); split at "?" as modproxy does (urlparse would also take the path with ";x" after it)
                 if self.path.split("?")[0] == "/api/stream":
@@ -3847,7 +3841,7 @@ class Web:
                 # ?feed=<plugin>[,…] (feature stream.feed): new posts of those channels as `feed` events (stream_feed.py)
                 asked, since_post = stream_feed.parse(self.path)
                 cursors = None   # taken with the first snapshot built from the journal: before it every channel is empty
-                connected = time.monotonic()   # a shared build older than this is followed by a fresh one (Web.stream_view)
+                connected = tailwait.until_read(web.tail, web.stop, lambda: (put(b": ping\n\n"), self.wfile.flush()))   # a shared build older than this is followed by a fresh one (Web.stream_view)
                 lang = self.lang()   # the snapshot text language holds for the whole connection (a language change reloads the page)
                 # let in at the start is not let in for ever: a remote token expires; the page's password is set or
                 # changed (core/pagepass.py) — a tab signed in with the old one must not keep its stream

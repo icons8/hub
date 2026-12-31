@@ -466,6 +466,7 @@ class Thoughts(unittest.TestCase):
             dull = diveweb._dull()
         said, made_up = own, "Bu."
         self.assertEqual([dull(low, said, True), dull(low, made_up, True), dull(low, "", False)], ["", "muffled", "muffled"])
+        self.assertEqual(dull(low, "2", True, True), "")   # the number of an option is a word of any language
 
     def test_a_whole_phrase_made_out_of_a_muffled_microphone_is_heard_and_a_made_up_word_is_not(self):
         # the built-in microphone of a laptop gave a sound with nothing over a thousand hertz, the recognition made the whole
@@ -661,6 +662,15 @@ class Thoughts(unittest.TestCase):
         self.assertEqual(h.ends(3)[-1], ("said", "stop"))
         self.assertEqual(h.asked[-1], "tell maps to wait stop")   # made out once more after the lead alone, as before
         self.assertIsNotNone(h.stream._lead)
+
+    def test_the_end_of_a_long_speech_is_no_made_up_word_though_it_is_heard_by_itself(self):
+        # a part after the first is heard with nothing before it; its short end in other letters ("... to maps") was taken for
+        # words nobody said, and the rest was told as the whole of what was said
+        asked = []
+        h = Heard(self, dull=lambda pcm, text, short, bare: asked.append(bare) or ("none" if bare else ""), tempo={"longest": 3.0, "seam": 1.0})
+        h.feed(drawl("open", "the", "last", "file", "tell") + sound("-", "-", "-", "-"), every=0.02)
+        self.assertEqual(h.ends(1), [("said", "open the last file tell")])
+        self.assertEqual(asked, [False])
 
     def test_a_muffled_end_of_a_long_speech_does_not_take_its_beginning_away(self):
         # the last part of a long dictation was taken for muffled, and the parts made out before it went with it: the plate

@@ -51,10 +51,12 @@ def _own(st, sess, data):
 def quiet(st, ev, d, text):
     """A core note to the hub about such a task that wakes it for nothing: its reply is in the hub's feed already, or it
     stands on the sign-in, a limit or the network - the feed says so, and the core gives it its words again (core/trouble.py)."""
-    from core import trouble
+    from core import netcut, trouble
     if not d.get(FIELD):
         return False
-    if st.get("first_run") and str(text).startswith("STOPPED") and trouble.stands(ev.get("data") or {}):
+    data = ev.get("data") or {}
+    if st.get("first_run") and str(text).startswith("STOPPED") and trouble.stands(data) \
+            and not netcut.spent(st["sessions"].get(d["session"]) or {}, data):   # spent: nobody goes on, the hub hears it now
         d["untold"] = text
         return True
     return str(text).startswith("REPLIED")
@@ -65,7 +67,8 @@ def gave_up(st, sess, ev):
     from core import forms, reducer
     hub = reducer._hub(st)
     for did, d in st["delegations"].items():
-        if hub and d.get("session") == sess["name"] and d["state"] == "stopped" and d.get("untold"):
+        # broke: back in work for the core's own tries, this failed turn ends it again (core/brokenoff.py)
+        if hub and d.get("session") == sess["name"] and (d["state"] == "stopped" or d.get("broke")) and d.get("untold"):
             reducer.new_message(st, f"m{ev['seq']}n", hub, d.pop("untold"), ev["ts"], origin=forms.ORIGIN_CORE, task=did, cause=forms.RESULT)
 
 

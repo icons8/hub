@@ -57,9 +57,11 @@ hub session role <name> worker [--for mN|qN]
 @ owner, hub — dismissing: on the owner's word
 $ hub session role maps agent --about "maps" --icon 🗺
 
-hub session icon <name> <emoji>|--clear
+hub session icon <name> <emoji>|--clear|--picture "<words>"
 : the session's own icon in the list; --clear removes it
 --clear  remove the icon
+--picture "<words>"  the icon of a direction's tile (Clean): the first one Icons8 finds by English words, up to 3 by commas
+  Its lead may too, for its own direction, if directions.auto_icon is on and no person picked one.
 @ owner, hub
 $ hub session icon maps 🗺
 
@@ -906,12 +908,13 @@ hub send-rich <report.md|.html>
 @ session, hub, owner
 
 = Directions
-hub direction new <slug> [--repo <path>] [--adopt] [--session <name>]
+hub direction new <slug> [--repo <path>] [--adopt] [--session <name>] [--icon "<words>"]
 : create a direction: a long session's backlog
   No --repo — the lead's git folder or its own.
 --repo PATH  the project repo, committed; `hub task run <slug>` raises the direction in its working copy as a mini-hub
 --adopt  take an existing backlog in the repo
 --session S  which session leads it (the hub — for another one); a session that leads a direction cannot start a second
+--icon W  its icon, as hub session icon --picture; it needs a lead (--session in the owner's terminal)
 @ session, hub, owner
 
 hub direction list
@@ -1217,10 +1220,10 @@ hub remote connect reset
 hub remote connect use <server>
 hub remote connect server <url> [--pair-again]
 hub remote connect direct on|off
-: the phone app reaches the page through a hub-connect server, no VPN; pairing — QR on the page
-  revoke — a device by id or name; reset — new keys, every phone pairs again; direct — at home, straight to the hub;
-  use — the server for phones and pushes (us, eu); server — another one, refused while phones are paired.
---pair-again  change the server all the same: every phone pairs again
+: phone and Mac apps reach the page through a hub-connect server, no VPN; pairing — on the page
+  revoke — a device by id or name; reset — new keys, every device pairs again; direct — at home, straight to the hub;
+  use — the server for phones and pushes (us, eu); server — another one, refused while devices are paired.
+--pair-again  change the server all the same: every device pairs again
 @ anyone — on, off, revoke, reset, use, server, direct: owner, hub
 
 hub accounts [add|remove|move|use|probe|on|off|token …]

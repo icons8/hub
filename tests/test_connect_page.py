@@ -1,6 +1,6 @@
 """hub-connect on the page (modules/connect/web.py, spec d3121692 §3.5, §4.4, §11): the real page server answers a
 paired phone's connection — handed to it with the address `connect:<device>`, as modules/connect/link.py does — and
-the owner's Settings → General → Phone.
+the owner's Settings → General → Devices.
 
 - hello through the channel: the contract v 1, not local, the Files address of the channel, the phone app's floor;
   a device no longer listed is nobody (refused before any answer); a request from the network cannot name itself a

@@ -6,7 +6,7 @@ import re
 import tests  # noqa: F401 — ignore this machine's settings
 import unittest
 
-from core import forms, fyistep, reducer
+from core import forms, fyistep, insertback, machines, reducer
 from tests.test_fyi_when_free import MAPS, OWNER, Base
 
 PLAN = {"channel": "session", "owner": False, "sender": "planner"}
@@ -468,6 +468,124 @@ class Once(Step):
         for e in self.log:
             st, _acts, _why = reducer.reduce(st, e)
         self.assertEqual(st, self.st)
+
+
+class WithWordsPushedIn(Once):
+    """The same on a core that brings back every unread insertion, not only its own (core/insertback.py)."""
+    CORE = {**Once.CORE, insertback.MARK: 1}
+
+    def fails(self, mid, error="no process"):
+        self.assertIsNone(self.ev("host.error", "devops", do="type", message=mid, attempt=self.msg(mid)["attempt"], error=error))
+
+    def pushed(self, text="stop the build"):
+        his = self.send(text, who=OWNER)
+        self.assertIsNone(self.ev("message.inject", his, **OWNER))
+        return his
+
+    def test_words_pushed_in_by_the_owner_are_as_before(self):
+        # the turn ended with no word of the reading: it may well have been read (2 of 1399), so it does not come again
+        self.tool()
+        his = self.pushed()
+        self.end_turn()
+        self.assertNotIn("stdin_left", self.st["sessions"]["devops"])
+        self.ev("session.exited", "devops", why="process gone")
+        self.assertEqual(self.state(his), "delivered")
+
+    def test_both_go_back_when_the_process_goes(self):
+        for how in ("session.exited", "session.ended"):
+            with self.subTest(how):
+                self.setUp()
+                self.acts.clear()
+                self.tool()
+                his = self.pushed()
+                mid = self.send("tile 12 is ready")
+                self.later(61)
+                self.assertEqual(self.inserted(), [his, mid])
+                self.assertIsNone(self.ev(how, "devops", why="process gone"))
+                self.assertEqual((self.state(his), self.state(mid)), ("queued", "queued"))
+
+    def test_his_words_put_in_before_he_took_the_session(self):
+        for read in (True, False):
+            with self.subTest(read=read):
+                self.setUp()
+                self.acts.clear()
+                self.tool()
+                his = self.pushed()
+                self.assertIsNone(self.ev("session.take_requested", "devops", **OWNER))
+                self.assertEqual(self.state(his), "delivered")
+                if read:
+                    self.reads(his)
+                self.ev("session.exited", "devops", why="process gone")
+                self.assertEqual(self.state(his), "delivered" if read else "queued")
+
+    def test_a_letter_keeps_its_age_and_does_not_pass_his_words(self):
+        self.tool()
+        his = self.send("and renew the certificate", who=OWNER)   # not pushed in: waits for the end of the turn
+        mid = self.send("tile 12 is ready")
+        created = self.msg(mid)["created"]
+        self.later(61)
+        self.assertEqual((self.inserted(), self.state(his)), ([mid], "queued"))
+        self.later(300)
+        self.acts.clear()
+        self.ev("session.exited", "devops", why="process gone")
+        self.assertEqual((self.state(mid), self.msg(mid)["created"]), ("queued", created))
+        order = sorted((self.msg(m) for m in (mid, his)), key=reducer.queue_key)
+        self.assertEqual([m["id"] for m in order], [his, mid])
+        self.ev("session.started", "devops", source="resume")
+        for _ in range(6):
+            for a in [a for a in self.acts if a["do"] == "type" and self.state(a["message"]) == "typing"]:
+                self.reads(a["message"], *(self.msg(a["message"]).get("batch") or []))
+                self.end_turn()
+        texts = "\n".join(a["text"] for a in self.acts if a["do"] == "type")
+        self.assertLess(texts.index("renew the certificate"), texts.index("tile 12 is ready"))
+        self.assertEqual((texts.count("renew the certificate"), texts.count("tile 12 is ready")), (1, 1))
+
+    def test_refused_by_the_host_it_is_not_put_into_the_same_turn_again(self):
+        # give() looks at every event: with no hold it would type the letter anew on each one, up to the last attempt
+        mid, fyi = self.long()
+        self.fails(mid)
+        self.assertEqual((self.state(mid), self.state(fyi)), ("queued", "aside"))
+        for _ in range(machines.MAX_ATTEMPTS + 1):
+            self.tick()
+        self.later(120)
+        self.assertEqual((self.inserted(), self.state(mid)), ([mid], "queued"))
+        self.tool_ends()
+        self.end_turn()
+        self.assertEqual(self.state(mid), "typing")
+
+    def test_nothing_goes_into_a_turn_whose_process_went_with_the_core(self):
+        self.tool()
+        mid = self.send("tile 12 is ready")
+        self.now += 90
+        self.ev("core.started", None, pid=2, i18n=1, **self.CORE)
+        self.later(10)
+        self.assertEqual((self.state(mid), self.inserted()), ("queued", []))
+        self.ev("session.exited", "devops", why="reconcile")
+        self.assertNotIn(insertback.HOLD, self.st["sessions"]["devops"])
+
+    def test_an_fyi_read_with_another_message_does_not_come_again(self):
+        mid, fyi = self.long()
+        self.ev("session.exited", "devops", why="process gone")
+        self.ev("session.started", "devops", source="resume")
+        self.assertEqual(self.state(fyi), "aside")
+        other = self.send("the owner's next words", who=OWNER)
+        for _ in range(6):
+            for a in [a for a in self.acts if a["do"] == "type" and self.state(a["message"]) == "typing"]:
+                self.reads(a["message"], *(self.msg(a["message"]).get("batch") or []))
+                self.end_turn()
+        self.assertEqual([self.state(m) for m in (mid, fyi, other)], ["delivered"] * 3)
+        self.start_turn()
+        self.pushed("and one more")   # an insertion of its own: nothing rides with it
+        self.ev("session.exited", "devops", why="process gone")
+        self.assertEqual((self.state(mid), self.state(fyi)), ("delivered", "delivered"))
+
+    def test_after_a_rollback_the_mark_of_a_newer_core_does_not_hold(self):
+        self.ev("core.started", None, pid=2, i18n=1)
+        self.st[insertback.MARK] = 1   # an earlier core keeps the field in its snapshot
+        self.tool()
+        his = self.pushed()
+        self.ev("session.exited", "devops", why="process gone")
+        self.assertEqual(self.state(his), "delivered")
 
 
 class Page(unittest.TestCase):

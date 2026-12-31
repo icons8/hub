@@ -33,6 +33,17 @@ class LessonsTurnLine(Base):
         self.assertEqual((s["owner_out"], s["out_head"], s.get("gist")), (out, head, gist))
         self.assertEqual(self.row()["out_head"], "MR !12 opened, the reviewer is set.")
 
+    def test_a_silent_answer_to_the_note_leaves_no_trace_and_wakes_nobody(self):
+        note = self.handed_in()
+        before = self.row()
+        waiting = set(self.st["messages"])
+        self.turn("frontend", note, "—")
+        after = self.row()
+        for key in ("owner_out", "out_head", "gist"):
+            self.assertEqual(after.get(key), before.get(key), key)
+        self.assertEqual(after["out_head"], "MR !12 opened, the reviewer is set.")
+        self.assertEqual(set(self.st["messages"]), waiting)
+
     def test_the_snapshot_gist_and_the_away_summary_keep_the_real_result(self):
         note = self.handed_in()
         before = self.row()["gist"]

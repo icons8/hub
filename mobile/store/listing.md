@@ -44,7 +44,7 @@ Private by design
 
 Getting started
 1. Set up Hub on your computer: github.com/icons8/hub
-2. On the hub's page, open Settings → General → Phone and tap "Pair a phone".
+2. On the hub's page, open Settings → General → Devices and tap "Pair a phone or Mac".
 3. Scan the QR code with the app or with the phone's camera.
 
 Claude Code is a product of Anthropic, Codex is a product of OpenAI. Hub is an independent product of Icons8, not affiliated with or endorsed by either company.

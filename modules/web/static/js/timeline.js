@@ -59,7 +59,9 @@ const oldServer = () => !!(S.snap && !S.snap.epoch);
 
 export const loaded = (name) => oldServer() || !!(current(name, tl[name]) && tl[name].epoch === S.snap.epoch);
 // the last feed fetch failed (network, non-200 reply): the feed shows the connection status (main.js feed)
-export const failed = (name) => !!(current(name, tl[name]) && tl[name].error);
+// (a hub that has just started and reads its journal says "later" (503): the feed is loading, nothing failed)
+export const failed = (name) => !!(current(name, tl[name]) && tl[name].error &&
+  !(tl[name].later && tl[name].epoch !== S.snap.epoch && S.snap.reader?.ok !== false));
 // when the next automatic attempt at a failed feed starts (ms); the pause grows by Fibonacci (backoff.js) and a
 // snapshot does not shorten it — otherwise every hub event would be one more failed attempt and the count would run away
 export const nextTry = (name) => (current(name, tl[name]) && tl[name].nextAt) || 0;
@@ -179,6 +181,7 @@ export async function sync(name) {
   t.timer = null;
   t.busy = true;
   t.press = false;
+  let later = false;
   const epoch = S.snap.epoch, controller = new AbortController();
   const valid = () => tl[name] === t && current(name, t);
   let rejectRead;
@@ -191,6 +194,7 @@ export async function sync(name) {
     const q = new URLSearchParams({ session: name, since: String(since), epoch: t.epoch || "" });
     const r = await Promise.race([(async () => {
       const res = await fetch(`/api/timeline?${q}`, { signal: controller.signal });
+      later = res.status === 503;
       if (!res.ok) throw new Error(String(res.status));
       return res.json();
     })(), cancelled]);
@@ -221,6 +225,7 @@ export async function sync(name) {
     // middle of this fetch is one more fetch
     if (valid()) {
       t.error = true;
+      if ((t.later = later)) t.fails = 0;   // asked again at an even pace: a pause that grew would outlast the read
       if (t.epoch !== epoch) failedOnce(t, () => { if (valid() && shown(name)) sync(name); });
     }
   } finally {

@@ -539,10 +539,9 @@ class Windows(unittest.TestCase):
                 uninstall.remove_shell(theirs)
         later = []
         with mock.patch.object(platforms.current, "remove_later", lambda paths, pids: later.append((paths, pids))), \
-                mock.patch.object(platforms.current, "command_line", lambda pid: "powershell.exe"), \
                 mock.patch.object(uninstall, "remove_shell", return_value=env):
             bad = uninstall.execute([{"do": "shell", "path": env, "what": "env"}], say=lambda x: None)
-        self.assertEqual((bad, later), (0, [([env], [os.getpid()])]))
+        self.assertEqual((bad, later), (0, [([env], [os.getpid(), os.getppid()])]))
 
     def test_purge_leaves_bin_with_the_running_hub_cmd_for_after_the_command(self):
         tmp = tempfile.mkdtemp(prefix="hub-olwin-")
@@ -570,12 +569,9 @@ class Windows(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="hub-olwin-")
         self.addCleanup(platforms.current.rmtree, tmp)
         got = []
-        for parent, waited in (("cmd.exe /c C:\\Users\\x\\AppData\\Local\\hub-core\\bin\\hub.cmd uninstall", True),
-                               ("C:\\Windows\\system32\\cmd.exe", False)):
-            with mock.patch.object(platforms.current, "command_line", lambda pid, p=parent: p), \
-                    mock.patch.object(platforms.current, "remove_later", lambda paths, pids: got.append(pids)):
-                uninstall.defer([tmp])
-            self.assertEqual(got.pop(), [os.getpid(), os.getppid()] if waited else [os.getpid()])
+        with mock.patch.object(platforms.current, "remove_later", lambda paths, pids: got.append(pids)):
+            uninstall.defer([tmp])   # whatever started it: a command line that could not be read in time let it go
+        self.assertEqual(got, [[os.getpid(), os.getppid()]])
         self.assertTrue(os.path.isfile(os.path.join(tmp, uninstall.LATER)))
 
     def test_the_powershell_apart_waits_for_the_command_then_deletes(self):
@@ -587,7 +583,8 @@ class Windows(unittest.TestCase):
         self.assertEqual(got["cmd"][-2], "-EncodedCommand")
         script = base64.b64decode(got["cmd"][-1]).decode("utf-16-le")
         self.assertEqual(got["cmd"][0], "powershell.exe")
-        self.assertIn("Wait-Process -Id 4321,99", script)
+        self.assertIn("Wait-Process -Id 4321 -Timeout 600\nWait-Process -Id 99 -Timeout 10\n", script)   # then hub.cmd's cmd.exe
+        self.assertLess(script.index("Wait-Process -Id 99"), script.index("Rename-Item"))
         self.assertIn(r"'C:\Users\x\AppData\Local\Programs\agents-hub'", script)
         self.assertIn("'C:\\it''s'", script)
         self.assertIn("rd /s /q", script)

@@ -1595,7 +1595,7 @@ export default function register(hub, core = {}) {
     return s && isDir(s, hub.snapshot?.()?.directions || []) ? s : null;
   };
   new MutationObserver((list) => {
-    for (const m of list) { for (const n of m.addedNodes) if (n.classList?.contains("palette") && n.classList.contains("gpop")) { dirIcons.pickIn(n, { direction: tiled, el: hub.el, T }); placePalette(n); } for (const n of m.removedNodes || []) n._stop?.(); }
+    for (const m of list) { for (const n of m.addedNodes) if (n.classList?.contains("palette") && n.classList.contains("gpop")) { dirIcons.pickIn(n, { direction: tiled, el: hub.el, T, features: hub.snapshot?.()?.features }); placePalette(n); } for (const n of m.removedNodes || []) n._stop?.(); }
   }).observe(document.body, { childList: true });
 
   // the page's theme-color in Clean: the shell's colour, a chat's own ground in a chat on a phone (themecolor.js)

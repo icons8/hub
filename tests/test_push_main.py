@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -78,7 +79,7 @@ class Base(unittest.TestCase):
             self.calls.append(("suite", bool(embed)))
             return self.bad["suite"]
 
-        def gate(top, revs):
+        def gate(top, revs, beside=False):
             self.calls.append(("gate", tuple(revs)))
             return self.bad["gate"]
         for name, fn in (("pin", pin), ("suite", suite), ("gate", gate),
@@ -205,6 +206,69 @@ class Push(Base):
         self.bad = {"gate": [], "translations": [], "suite": []}
         self.assertEqual(self.push("--check"), 0)
         self.assertIsNone(self.tip(self.core))   # a check sends nothing
+
+    def pushed(self):
+        """A push -> (the code, its stdout, its stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.push()
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_gate_and_both_suites_go_side_by_side(self):
+        together = threading.Barrier(3)   # each waits for the other two: one after another, the first never ends
+
+        def met(result):
+            def check(*args, **kw):
+                together.wait(20)
+                return result
+            return check
+        slots = {"slots": 2, "min_free_mb": 1, "max_load": 1}   # this machine takes two full runs at once
+        with mock.patch.object(self.mod, "suite", met([])), mock.patch.object(self.mod, "gate", met([])), \
+                mock.patch.object(self.mod.testlock, "settings", return_value=slots):
+            code, out, err = self.pushed()
+        self.assertEqual(code, 0, err)
+        for name in ("the leak gate", "the suite with the embed", "the suite without the embed"):
+            self.assertIn(f"{name}: green, ", out)
+
+    def test_a_machine_of_one_full_run_gets_the_suites_in_turn(self):
+        inside, most = [], []
+
+        def suite(tree, embed, sha=None, core="HEAD"):
+            inside.append(embed)
+            most.append(len(inside))
+            time.sleep(0.2)
+            inside.pop()
+            return []
+        with mock.patch.object(self.mod, "suite", suite), mock.patch.object(self.mod.testlock, "settings", return_value=None):
+            self.assertEqual(self.pushed()[0], 0)
+        self.assertEqual(most, [1, 1])
+
+    def test_each_red_check_is_said_as_its_own_and_one_that_broke_is_red(self):
+        def suite(tree, embed, sha=None, core="HEAD"):
+            if embed:
+                raise OSError("no room on the disk")
+            return ["without the embed: red tests (1): tests.test_maps.A.test_x"]
+        self.bad["gate"] = ["0123abcd core/x.py: a forbidden string"]
+        with mock.patch.object(self.mod, "suite", suite):
+            code, out, err = self.pushed()
+        self.assertEqual(code, 3)
+        self.assertIsNone(self.tip(self.core))
+        self.assertIsNone(self.tip(self.embed_url))
+        self.assertEqual(err.splitlines(), [
+            "not pushed:", "  the leak gate: 0123abcd core/x.py: a forbidden string",
+            "  the suite with the embed: the check broke: OSError: no room on the disk",
+            "  without the embed: red tests (1): tests.test_maps.A.test_x"])
+        self.assertIn("the suite without the embed: RED, ", out)
+        folder = os.path.join(self.state, "logs", "push_main")
+        (name,) = os.listdir(folder)
+        self.assertTrue(name.endswith("-leak-gate.log"), name)
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "the leak gate: 0123abcd core/x.py: a forbidden string\n")
+
+    def test_red_translations_end_it_before_the_long_checks(self):
+        self.bad["translations"] = ["translations: a key is missing"]
+        self.assertEqual(self.pushed()[0], 3)
+        self.assertEqual([c for c in self.calls if c[0] in ("gate", "suite")], [])
 
     def test_the_gate_reads_what_the_public_main_does_not_have(self):
         self.push()

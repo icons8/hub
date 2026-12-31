@@ -73,6 +73,7 @@ class Sign(F.First):
         for look, lang in itertools.product(("core:clean", "core:classic"), ("en", "ru", "de")):
             with open(cfg, "w", encoding="utf-8") as f:
                 json.dump({"update": {"enabled": False}, "language": lang}, f)
+            self.hub_speaks(lang)
             heights = (648, 690, 691, 701, 735, 736, 761)
             steps = [x for h in heights for x in ({"size": [1040, h]}, {"sleep": 200}, {"eval": fits})]
             got = self.open(self.until("!!document.querySelector('.first-load')"), {"sleep": 500}, *steps, size=(1040, 900), look=look)

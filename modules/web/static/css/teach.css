@@ -1,0 +1,99 @@
+/* The line under a result that offers a direction or a specialist (js/teach.js) and "How to work with Hub" (js/how.js). The
+   buttons, the rows, the card and the colours are the hub's own; sizes - design spec of the two screens. */
+
+/* a row of the feed: its words begin where the words of the answer above begin, in any theme; no frame, no plate, no sign */
+.teach > .b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 30px; }
+:root.th-clean .feed-inner > .teach { margin-top: -8px; }
+.teach-say { flex: 0 1 auto; min-width: 0; color: var(--c-t2, var(--muted-foreground)); overflow-wrap: anywhere; text-wrap: pretty; }
+.teach-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; flex: 0 1 auto; }
+.teach .linkbtn { padding: 0 4px; }
+.teach [aria-disabled="true"] { color: var(--c-t2, var(--muted-foreground)); cursor: default; }
+@keyframes teach-fresh { from, 55% { background-color: var(--teach-fresh); } to { background-color: transparent; } }
+
+/* the quiet link of the first screen, under its three tasks */
+.first-start:has(.first-sign) > .how-link { display: none; }   /* the sign-in first: with it the screen of a low window is full */
+.first-start > .how-link { justify-self: start; align-self: flex-start; margin-top: 16px; padding: 4px 0; }
+
+.how-page { container: how / inline-size; }
+main .feed-inner.how-page { max-width: none; }
+.how { width: 100%; max-width: 940px; margin: 0 auto; display: grid; gap: 52px; padding: 16px 0 40px; }
+.how > section { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 48px; align-items: center; scroll-margin-top: 36px; }
+.how h2 { margin: 0; font: 700 calc(28px * var(--c-rel, 1))/1.2 var(--font); letter-spacing: -.01em; text-wrap: balance; color: var(--foreground); }
+:root.th-clean .how h2 { font-family: "Clean Lora", var(--font); }
+.how .say p { margin: 12px 0 0; color: var(--c-t2, var(--muted-foreground)); text-wrap: pretty; }
+.how .say > .btn, .how .say > .calm { margin-top: var(--space-500); }
+
+/* a picture: a plate of the character's colour, on it a piece of the hub */
+.how .pic { position: relative; border-radius: 20px; background: var(--c-head-bg, var(--muted)); min-width: 0; }
+.how .bit { background: var(--background); border-radius: 14px; padding: 16px 18px 18px; min-width: 0; }
+.how .when { margin: 14px 0 8px; color: var(--c-t2, var(--muted-foreground)); font-size: calc(13px * var(--c-rel, 1)); }
+.how .bit > .when:first-child { margin-top: 0; }
+.how .bit > .when:last-child { margin-bottom: 0; }
+.how .me-line { width: fit-content; max-width: 88%; margin-inline-start: auto; padding: 8px 12px; border-radius: 12px; background: var(--c-fill, var(--muted)); }
+.how .me-line .icon { width: 16px; height: 16px; margin-inline-end: var(--space-150); vertical-align: -3px; }
+.how .reply { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 12px; margin-top: 12px; }
+.how .tile { width: 32px; height: 32px; border-radius: 6px; background: var(--c-fill, var(--muted)); display: grid; place-items: center; }
+.how .tile::before { content: ""; width: 20px; height: 20px; background: var(--c-t2, var(--muted-foreground)); -webkit-mask: url("/static/clean/compass.svg") center / contain no-repeat; mask: url("/static/clean/compass.svg") center / contain no-repeat; }
+.how :is(.reply, .once) b { font-weight: 600; }
+.how .reply p { margin: var(--space-050) 0 0; text-wrap: balance; }
+.how :is(.reply > div, .once) { min-width: 0; overflow-wrap: anywhere; }
+.how .once { display: grid; gap: var(--space-050); }
+.how .once b { margin-inline-end: 8px; }
+.how :is(.me-line + .once, .once + .me-line) { margin-top: 14px; }
+.how .once time { color: var(--c-t2, var(--muted-foreground)); font-size: calc(13px * var(--c-rel, 1)); }
+
+/* the characters stand on their bodies (firstface.js: the body is .76 of the face's place, its foot .1 above the bottom) */
+.how .teach-head { --first-face: calc(var(--teach-body) / .76); flex: none; }
+.how .teach-head.big { --teach-body: 112px; }
+.how .teach-head.mid { --teach-body: 74px; }
+.how .teach-head.small { --teach-body: 58px; }
+/* beside: on the lower edge of the plate */
+.how .pic.beside { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; padding: var(--space-500); padding-inline-end: 16px; align-items: end; }
+.how .pic.beside.left { grid-template-columns: auto minmax(0, 1fr); padding-inline: var(--space-500); }
+.how .pic.beside > .bit { align-self: stretch; }
+/* over: on the sheet */
+.how .pic.over { padding: 0 var(--space-500) var(--space-500); }
+.how .top-row { display: flex; align-items: flex-end; height: 60px; padding-inline-start: 12px; }
+.how .top-row > .teach-head { position: relative; top: 8px; }
+.how .pic.right .top-row { justify-content: flex-end; padding-inline-end: 14px; height: 66px; }
+.how .did { margin: 0 22px 12px 4px; color: var(--foreground); font-size: calc(13px * var(--c-rel, 1)); }
+.how .pic .how-card.card { margin: 0; width: auto; max-width: none; box-shadow: none; border-radius: 14px; }
+.how .how-card .card-head { min-height: 44px; box-sizing: border-box; }
+
+/* the columns fold by the width of the page itself, not of the screen: at 768 the list stands beside it */
+@container how (max-width: 700px) {
+  .how { gap: 48px; padding: 4px 0 32px; }
+  .how > section { grid-template-columns: minmax(0, 1fr); gap: var(--space-500); }
+  .how .say { display: contents; }
+  .how .say > div { order: 0; }
+  .how .pic { order: 1; }
+  .how .say > :is(.btn, .calm) { order: 2; margin: 0; justify-self: start; }
+  .how .pic.over { margin-top: 12px; padding: 0 12px 12px; }
+  .how .top-row { height: 56px; padding-inline-start: var(--space-150); }
+  .how .pic.right .top-row { padding-inline-end: var(--space-150); }
+  .how .teach-head.big { --teach-body: 92px; }
+  .how .pic.beside, .how .pic.beside.left { grid-template-columns: minmax(0, 1fr); gap: 0; padding: var(--space-500) 12px 12px; margin-top: 0; }
+  .how .pic.beside > .teach-head { grid-row: 1; justify-self: end; position: relative; top: 11px; }
+  .how .pic.beside.left > .teach-head { justify-self: start; }
+  .how .bit { padding: 14px; }
+}
+@media (max-width: 760px) {
+  :root .teach-acts > .btn { min-height: 44px; padding-inline: 14px; }
+  :root .teach-acts > .btn.linkbtn { padding-inline: 8px; }
+  :root .first-start > .how-link { min-height: 44px; margin-top: 8px; }
+  :root .how .say > .btn { min-height: 44px; padding-inline: 16px; }
+}
+
+/* Classic has no characters, and a big sign in their place says nothing: only the two small ones, by the names of the helpers */
+:root:not(.th-clean) .how .teach-head:is(.big, .mid) { display: none; }
+:root:not(.th-clean) .how .pic.beside { grid-template-columns: minmax(0, 1fr); padding: var(--space-500); }
+:root:not(.th-clean) .how .pic.right { padding-top: var(--space-500); }
+:root:not(.th-clean) .how .pic.right .top-row { display: none; }
+:root:not(.th-clean) .how .top-row { height: 44px; align-items: center; }
+:root:not(.th-clean) .how .top-row > .teach-head.small { --first-face: 24px; top: 0; }
+:root:not(.th-clean) .how .did { margin: 0 var(--space-500) 0 var(--space-150); }
+@container how (max-width: 700px) {
+  :root:not(.th-clean) .how .pic:is(.beside, .over) { padding: 12px; margin-top: 0; }
+  :root:not(.th-clean) .how .pic.over:not(.right) { padding-top: 0; }
+  :root.th-clean .how .pic.beside.left > .teach-head { inset-inline-start: 8px; }   /* the headset off the very edge of the plate */
+}
