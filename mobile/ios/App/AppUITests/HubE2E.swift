@@ -865,30 +865,58 @@ final class HubE2E: XCTestCase {
 
     /// The owner (16.12): with two hubs, one that took the connection and never answered held its window — no way to
     /// the other hub or to adding one until the hello's (30 s) or the state's (45 s) time limit. The stand holds every
-    /// connection silent (no mark): "Back to hubs" comes with the long wait's words, then the hello's limit says the hub
-    /// does not answer, with "Try again" — also for a hub whose page the phone keeps (it waited for the state's limit).
+    /// connection silent (no mark). A hub whose page the phone does not keep: "Back to hubs" comes with the long wait's
+    /// words, then "Try again" beside it, then the hello's limit says the hub does not answer.
     func test46cASilentHub() throws {
-        for kept in [false, true] {
-            if kept { app.launchEnvironment.removeValue(forKey: "HUB_E2E_NOTHING_KEPT") }
-            else { app.launchEnvironment["HUB_E2E_NOTHING_KEPT"] = "1" }
-            launch()
-            openHub()
-            let away = app.buttons["Back to hubs"]
-            XCTAssertTrue(away.waitForExistence(timeout: 8), "Back to hubs over the wait (kept: \(kept))")
-            XCTAssertFalse(app.buttons["Try again"].exists, "still waiting: no Try again yet")
-            shot("silent-\(kept ? "kept" : "new")-1-waiting")
-            away.tap()
-            XCTAssertTrue(text("Hubs", 5), "the list at once")
-            shot("silent-\(kept ? "kept" : "new")-2-list")
-            openHub()
-            let retry = app.buttons["Try again"]
-            XCTAssertTrue(retry.waitForExistence(timeout: 20), "a long wait: Try again beside it (kept: \(kept))")
-            XCTAssertTrue(text("does not answer", 40), "does not answer, by the hello's limit (kept: \(kept))")
-            shot("silent-\(kept ? "kept" : "new")-3-failed")
-            app.buttons["Back to hubs"].tap()
-            XCTAssertTrue(text("Hubs", 5), "the list again")
-            app.terminate()
+        anew()
+        launch()
+        openHub()
+        let away = app.buttons["Back to hubs"]
+        XCTAssertTrue(away.waitForExistence(timeout: 8), "Back to hubs over the wait")
+        XCTAssertFalse(app.buttons["Try again"].exists, "still waiting: no Try again yet")
+        shot("silent-new-1-waiting")
+        away.tap()
+        XCTAssertTrue(text("Hubs", 5), "the list at once")
+        shot("silent-new-2-list")
+        openHub()
+        let retry = app.buttons["Try again"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 20), "a long wait: Try again beside it")
+        XCTAssertTrue(text("does not answer", 40), "does not answer, by the hello's limit")
+        shot("silent-new-3-failed")
+        app.buttons["Back to hubs"].tap()
+        XCTAssertTrue(text("Hubs", 5), "the list again")
+        app.terminate()
+    }
+
+    /// The same silent hub, its page kept by the phone (an earlier step had it open): the hub as last seen comes over the
+    /// wait (PAGE-CONTRACT.md, `cached` and `kept`), so there is nothing to try again — the window is not held, the list
+    /// is a step back, and past the hello's limit the page stays, with no failure over it (HelloLimit: a page that was
+    /// seen). (WebKit names nothing of a page whose load is not over: the loading screen says it, the shots show the page.)
+    func test46dASilentHubAsLastSeen() throws {
+        app.launchEnvironment.removeValue(forKey: "HUB_E2E_NOTHING_KEPT")
+        let loading = app.otherElements["hub-skeleton"], t0 = Date()
+        func seen(_ what: String) {
+            XCTAssertFalse(loading.exists, "\(what): the hub as last seen, not the loading screen")
+            XCTAssertFalse(app.buttons["Try again"].exists, "\(what): nor a failure")
+            XCTAssertTrue(windowURL(5).hasPrefix("http://127.0.0.1:"), "\(what): in the hub's window")
         }
+        launch()
+        openHub()
+        let t1 = Date()
+        while loading.exists || !app.descendants(matching: .any)["hub-url"].exists, Date().timeIntervalSince(t1) < 20 { Thread.sleep(forTimeInterval: 0.25) }
+        print("HUBE2E silent, as last seen: \(String(format: "%.1f", Date().timeIntervalSince(t1))) s")
+        seen("opened")
+        Thread.sleep(forTimeInterval: 1)
+        shot("silent-kept-1-last-seen")
+        back()
+        shot("silent-kept-2-list")
+        openHub()
+        XCTAssertTrue(windowURL(5).hasPrefix("http://127.0.0.1:"), "the window again")
+        seen("again")
+        while Date().timeIntervalSince(t0) < 45 { Thread.sleep(forTimeInterval: 1) }   // the hello's limit is 30 s
+        seen("past the limit")
+        shot("silent-kept-3-past-the-limit")
+        app.terminate()
     }
 
     /// The owner's recording (11.12): the hub's stream had opened, so the page's connection mark was on and the loading

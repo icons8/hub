@@ -354,6 +354,7 @@ class Run:
                     self.ui("test46bAStreamOpenSnapshotLate")   # the first snapshot held after the stream opened
                     unmark()
                     self.ui("test46cASilentHub")   # every connection held silent: the way to the list at once
+                    self.ui("test46dASilentHubAsLastSeen")   # the same, its page kept by the phone
         finally:
             self.env_extra = {}
             self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", "light"])
