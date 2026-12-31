@@ -497,12 +497,14 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     static let keptProbe = "(() => { const r = document.documentElement, h = r.getAttribute('data-hub-state');"
         + " return h !== null ? h === 'cached' || h === 'kept' : r.classList.contains('from-cache'); })()"
 
-    /// The page's first frame is on the screen: drawn by its scripts is not shown yet (firstFrame).
-    static let paintedProbe = "performance.getEntriesByType('paint').length > 0"
+    /// The page has had two frames since this was first asked: what its scripts had drawn by then is on the screen. (Its paint
+    /// entry comes later: WebKit gives it once the page has enough on it.)
+    static let paintedProbe = "(() => { if (window.__hubFrames === undefined) { window.__hubFrames = 0; const f = () => {"
+        + " if (++window.__hubFrames < 2) requestAnimationFrame(f); }; requestAnimationFrame(f); } return window.__hubFrames > 1; })()"
 
-    /// WebKit may hold a page's first frame until the end of its load: half a minute on a hub that does not answer now, whose
-    /// kept page the scripts have long drawn - a white window, its swipe back waiting for frames. A page that itself names what
-    /// its first frame waits for gets it as soon as that is in: an empty sheet does, together with the page's own in its head.
+    /// WebKit may give a page no frame until the end of its load: half a minute on a hub that does not answer now, whose kept
+    /// page the scripts have long drawn - a white window, its swipe back waiting for frames. A page that itself names what its
+    /// first frame waits for gets it as soon as that is in: an empty sheet, together with the page's own in its head.
     static let firstFrame = "(() => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.setAttribute('blocking', 'render');"
         + " l.href = 'data:text/css,'; l.onload = l.onerror = () => l.remove(); document.documentElement.append(l); })()"
 
@@ -647,7 +649,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         c.addUserScript(WKUserScript(source: PageRestore.deadMark, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        c.addUserScript(WKUserScript(source: Self.firstFrame, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // in a world of its own: the page's policy allows no sheet but the hub's
+        c.addUserScript(WKUserScript(source: Self.firstFrame, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.foldWorld))
         c.addUserScript(WKUserScript(source: Fold.write(fold, guardTop: true), injectionTime: .atDocumentStart,
                                      forMainFrameOnly: true, in: Self.foldWorld))
         #if DEBUG

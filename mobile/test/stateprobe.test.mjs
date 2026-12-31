@@ -32,6 +32,8 @@ const KEPT = {
   android: probe(ANDROID, "const val KEPT_PROBE ="),
 };
 
+const PAINTED = probe(IOS, "static let paintedProbe =");
+
 // a page: `dot` — the connection mark's state (null: no #conn at all), `snap` — html[data-snap] (undefined: no attribute),
 // `state` — html[data-hub-state], the page's word to the app (undefined: no attribute, a page of an earlier hub)
 const ask = (src, { signin = false, dot = "wait", cache = false, snap, state } = {}) => vm.runInNewContext(src, {
@@ -100,3 +102,18 @@ for (const [os, src] of Object.entries(KEPT)) {
     assert.equal(ask(src, {}), false);
   });
 }
+
+test("ios: the page is on the screen after two frames, not when its scripts have drawn it", () => {
+  const frames = [];
+  const page = vm.createContext({ requestAnimationFrame: (f) => frames.push(f) });
+  page.window = page;
+  const ask = () => vm.runInContext(PAINTED, page);
+  assert.equal(ask(), false);
+  assert.equal(ask(), false, "no frame, however often it is asked");
+  assert.equal(frames.length, 1, "one chain of frames");
+  frames.shift()();
+  assert.equal(ask(), false);
+  frames.shift()();
+  assert.equal(ask(), true);
+  assert.equal(frames.length, 0, "it ends there");
+});
