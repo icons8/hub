@@ -432,7 +432,7 @@ def over_limit_note(letter, read, state_dir):
     the executor. read() gives the state, not asked for a letter that wakes nobody, nor for the hub's, which has no limit
     (a big hub's state takes a second); whatever fails here, the letter still leaves."""
     try:
-        no = letter.get("fyi") or letter.get("sender") == catalog.load_config(state_dir)["hub"].get("name")
+        no = letter.get("fyi") or letter.get("sender") == catalog.config_or_last(state_dir)["hub"].get("name")
         over = None if no else over_limit(read(), letter)
     except Exception:  # noqa: BLE001 — a word to the sender is not worth a lost letter
         return ""

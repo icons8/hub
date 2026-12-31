@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 from core import executors, spool
 from tests import test_minihub
@@ -116,6 +117,16 @@ class Full(Case):
 
     def test_an_addition_with_the_number_of_the_task_says_it_too(self):
         self.says("send", "maps", "--about", self.task_of_maps, "also the docs")
+
+
+    def test_a_broken_settings_file_does_not_take_the_line_away(self):
+        """hubd goes on by its earlier settings; the line needs only the hub's name from them."""
+        tmp = self.folder_of_journal()
+        with open(os.path.join(tmp, "hub.json"), "w", encoding="utf-8") as f:
+            f.write("{,")
+        with mock.patch.dict(os.environ, {"HUB_CONFIG": os.path.join(tmp, "hub.json")}):
+            r, _ = self.cli("send", "maps", "look again", folder=tmp)
+        self.assertEqual((r.returncode, r.stdout.count(LINE)), (0, 1), r.stderr)
 
 
 class Asleep(Case):
