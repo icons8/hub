@@ -164,6 +164,33 @@ class Requests(unittest.TestCase):
         self.assertNotIn("/of-before", said)
 
 
+class Picked(unittest.TestCase):
+    """Some steps alone (conf "tests")."""
+
+    def ran(self, names):
+        r = ios_sim.Run(out=None, log=lambda *a: None)
+        self.addCleanup(platforms.current.rmtree, r.tmp)
+        done = []
+        for n in ("stand", "build", "simulator", "window_page"):
+            setattr(r, n, lambda n=n: done.append(n))
+        r.ui = done.append
+        try:
+            r.picked(names)
+        except ValueError as e:
+            return done, str(e)
+        return done, None
+
+    def test_the_named_ones_after_the_pairing(self):
+        done, no = self.ran(["window_page", "test4pAScriptLostOnTheWay", "test46dASilentHubAsLastSeen"])
+        self.assertEqual((done, no), (["stand", "build", "simulator", "test1PairingAsksFirstThenPairs", "window_page",
+                                       "test4pAScriptLostOnTheWay", "test46dASilentHubAsLastSeen"], None))
+
+    def test_a_name_that_is_nobodys_is_refused_before_anything_runs(self):
+        done, no = self.ran(["window_page", "test4pAScriptLost"])
+        self.assertEqual(done, [])
+        self.assertIn("test4pAScriptLost", no)
+
+
 class LostScript(unittest.TestCase):
     """The stand's cut-script (mobile/test/fakehub.py): the page's entry is the script that is lost, never another one."""
 

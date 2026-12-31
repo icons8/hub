@@ -729,6 +729,12 @@ class Run:
 
     def picked(self, names):
         """Some steps alone (conf "tests": UI tests or this class's own steps, by name), after the pairing."""
+        tests = os.path.join(MOBILE, "ios", "App", "AppUITests")
+        there = "".join(open(os.path.join(tests, f), encoding="utf-8").read() for f in os.listdir(tests) if f.endswith(".swift"))
+        # a name xcodebuild does not find is no test run, and no failure either
+        unknown = [n for n in names if not hasattr(self, n) and f"func {n}(" not in there]
+        if unknown:
+            raise ValueError(f"no such step: {', '.join(unknown)}")
         for step in (self.stand, self.build, self.simulator):
             step()
         self.ui("test1PairingAsksFirstThenPairs")
