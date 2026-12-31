@@ -15,7 +15,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   the core's own "continue" after a limit, and on a letter that enters a running turn (the hub's and the owner's then name
   the task: `--about dN`). The result reaches whoever set the task, once. Several broken tasks and a letter that names none:
   none is marked, name it with `--about`. A turn that breaks again or has nothing to continue leaves the task broken off,
-  with no second STOPPED. Restart the whole hub — thanks: @kalimullin (PR #NNN)
+  with no second STOPPED. Restart the whole hub — thanks: @kalimullin (PR #324)
 
 ## 2026-12-30
 
