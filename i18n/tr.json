@@ -3607,7 +3607,7 @@
  "core.msg.lessons_pin": "; sahibin bir düzeltmesi veya kararı, bir yasak, bir onay noktası — satır başında 📌 ile: boyut sınırı aşılsa da çekirdek bunları asla dışarı taşımaz",
  "core.msg.lessons_size": "; CLAUDE.md'n {kb} KB, sınır {cap} KB",
  "core.msg.lessons_size_free": "; CLAUDE.md'n {kb} KB",
- "core.msg.lessons_take": "Sonucundan dersler — {where} yalnızca gelecekteki bir oturumun sonraki kararını değiştirecek olanı kaydet: önce o konudaki satırı bul — oradadır: onu düzelt, yenisini ekleme; bir olgu — bir satır, PR ya da commit numarası yok, tarih asıl mesele değilse tarih yok ({form}{agent}; sonucun tamamı — hub show {name}):",
+ "core.msg.lessons_take": "Sonucundaki dersler — {where} yalnızca gelecekteki bir oturumun bir sonraki kararını değiştirecek olanı kaydet (kaydedecek bir şey yoksa ve bu turda yapacak ya da söyleyecek başka bir şey yoksa — turu tek bir \"—\" ile bitir): önce o konudaki satırı bul — oradaysa düzelt, yenisini ekleme; bir bilgi — bir satır, PR ya da commit numarası yok, tarih de yok (tarihin kendisi önemli değilse) ({form}{agent}; sonucun tamamı — hub show {name}):",
  "core.msg.lessons_unclear": "Derslerden söz etti, ama sonuçta \"Dersler\" bloğu olarak değil — kendiniz bakın (hub show {name}, görev kaydı) ve bunları {where} kaydedin ({form}).",
  "core.msg.lessons_unseen": "çekirdek dersli bir sonuç görmedi",
  "core.msg.lessons_where_agent": "kendi CLAUDE.md dosyanıza",

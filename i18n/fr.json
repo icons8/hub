@@ -3617,7 +3617,7 @@
  "core.msg.lessons_pin": "; une correction ou décision du propriétaire, une interdiction, un point de validation — avec 📌 en début de ligne : au-delà du plafond, le cœur ne les retire jamais",
  "core.msg.lessons_size": "; ton CLAUDE.md fait {kb} Ko sur un plafond de {cap} Ko",
  "core.msg.lessons_size_free": "; ton CLAUDE.md fait {kb} Ko",
- "core.msg.lessons_take": "Les leçons de son résultat — note {where} seulement ce qui changera la prochaine décision d'une future session : cherche d'abord la ligne sur ce sujet — elle existe : corrige-la, n'en ajoute pas ; un fait — une ligne, sans numéros de PR ou de commit ni dates, sauf si la date est l'essentiel ({form}{agent} ; le résultat complet — hub show {name}) :",
+ "core.msg.lessons_take": "Les leçons de son résultat — consigne {where} uniquement ce qui changera la prochaine décision d'une future session (rien à consigner et rien d'autre à faire ou à dire dans ce tour — termine-le par un seul « — ») : cherche d'abord la ligne sur ce sujet — elle y est : corrige-la, n'en ajoute pas ; un fait — une ligne, sans numéros de PR ou de commit ni dates, sauf si la date est l'essentiel ({form}{agent} ; le résultat complet — hub show {name}) :",
  "core.msg.lessons_unclear": "Elle a mentionné des leçons, mais pas sous forme de bloc « Leçons » dans le résultat — vérifiez vous-même (hub show {name}, la fiche de la tâche) et consignez-les {where} ({form}).",
  "core.msg.lessons_unseen": "le cœur n'a vu aucun résultat avec des leçons",
  "core.msg.lessons_where_agent": "dans votre CLAUDE.md",

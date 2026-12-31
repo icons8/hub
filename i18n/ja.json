@@ -3577,7 +3577,7 @@
  "core.msg.lessons_pin": "。オーナーの訂正や決定、禁止事項、ゲートは行頭に 📌 を付けること：上限を超えてもコアはそれらを移動しない",
  "core.msg.lessons_size": "。君の CLAUDE.md は {kb} KB（上限 {cap} KB）",
  "core.msg.lessons_size_free": "。君の CLAUDE.md は {kb} KB",
- "core.msg.lessons_take": "その結果からの教訓 — {where} には将来のセッションの次の判断を変えるものだけを記録すること：まずその話題の行を探す — 必ずある：追加せずに修正すること。1 つの事実に 1 行、PR やコミット番号は書かず、日付が要点でない限り日付も書かない（{form}{agent}、結果全体 — hub show {name}）：",
+ "core.msg.lessons_take": "その結果の教訓 — {where}には、今後のセッションの次の判断を変えることだけを記録しろ（記録することがなく、このターンでほかにすることも言うこともなければ、「—」1つだけで終えろ）。まずそのトピックの行を探せ — 必ずある。追加せず、その行を直せ。1つの事実に1行。PR やコミットの番号、日付は書くな（日付自体が要点の場合を除く）（{form}{agent}。結果全体は hub show {name}）：",
  "core.msg.lessons_unclear": "教訓に触れていますが、結果の「Lessons」ブロックにはありません。自分で確認し（hub show {name}、タスクの記録）、{where} 記録してください（{form}）。",
  "core.msg.lessons_unseen": "コアは教訓付きの結果を確認していません",
  "core.msg.lessons_where_agent": "自分の CLAUDE.md に",

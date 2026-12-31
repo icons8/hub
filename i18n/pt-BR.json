@@ -3610,7 +3610,7 @@
  "core.msg.lessons_pin": "; uma correção ou decisão do titular, uma proibição, um gate — com 📌 no início da linha: acima do limite de tamanho, o núcleo nunca remove esses itens",
  "core.msg.lessons_size": "; seu CLAUDE.md tem {kb} KB de um teto de {cap} KB",
  "core.msg.lessons_size_free": "; seu CLAUDE.md tem {kb} KB",
- "core.msg.lessons_take": "As lições do resultado: registre {where} só o que vai mudar a próxima decisão de uma sessão futura: primeiro procure a linha sobre esse tema — ela existe: corrija-a, não adicione outra; um fato, uma linha, sem números de PR ou commit e sem datas, a menos que a data seja o essencial ({form}{agent}; o resultado completo: hub show {name}):",
+ "core.msg.lessons_take": "As lições do resultado dela — registre {where} só o que vai mudar a próxima decisão de uma sessão futura (se não houver nada a registrar, não faça nem diga mais nada neste turno — encerre com um único \"—\"): primeiro procure a linha sobre esse assunto — ela existe: corrija-a, não acrescente outra; um fato — uma linha, sem números de PR ou commit e sem datas, a menos que a data seja o essencial ({form}{agent}; o resultado completo — hub show {name}):",
  "core.msg.lessons_unclear": "Mencionou lições, mas não como bloco \"Lições\" no resultado — veja você mesmo (hub show {name}, o registro da tarefa) e registre-as {where} ({form}).",
  "core.msg.lessons_unseen": "o núcleo não viu resultado com lições",
  "core.msg.lessons_where_agent": "no seu CLAUDE.md",

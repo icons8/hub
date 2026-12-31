@@ -3607,7 +3607,7 @@
  "core.msg.lessons_pin": "; eine Korrektur oder Entscheidung des Inhabers, ein Verbot, ein Gate — mit 📌 am Zeilenanfang: über der Größengrenze lagert der Kern diese nie aus",
  "core.msg.lessons_size": "; deine CLAUDE.md hat {kb} KB von maximal {cap} KB",
  "core.msg.lessons_size_free": "; deine CLAUDE.md hat {kb} KB",
- "core.msg.lessons_take": "Die Erkenntnisse aus dem Ergebnis — halte {where} nur fest, was die nächste Entscheidung einer künftigen Sitzung ändert: suche zuerst die Zeile zu dem Thema — sie existiert: korrigiere sie, füge keine hinzu; ein Fakt — eine Zeile, keine PR- oder Commit-Nummern und keine Daten, außer das Datum ist der Punkt ({form}{agent}; das ganze Ergebnis — hub show {name}):",
+ "core.msg.lessons_take": "Die Erkenntnisse aus ihrem Ergebnis — halte {where} nur fest, was die nächste Entscheidung einer künftigen Sitzung ändert (gibt es nichts festzuhalten und in diesem Durchlauf sonst nichts zu tun oder zu sagen — beende ihn mit einem einzelnen „—“): Suche zuerst die Zeile zu diesem Thema — sie ist da: Korrigiere sie, füge keine neue hinzu; ein Fakt — eine Zeile, keine PR- oder Commit-Nummern und keine Daten, außer das Datum ist der Punkt ({form}{agent}; das ganze Ergebnis — hub show {name}):",
  "core.msg.lessons_unclear": "Es hat Erkenntnisse erwähnt, aber nicht als Block „Erkenntnisse“ im Ergebnis – sieh selbst nach (hub show {name}, der Aufgabeneintrag) und halte sie {where} fest ({form}).",
  "core.msg.lessons_unseen": "der Kern hat kein Ergebnis mit Erkenntnissen gesehen",
  "core.msg.lessons_where_agent": "in deiner CLAUDE.md",
