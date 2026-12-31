@@ -2274,12 +2274,11 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         brokenoff.started(st, data, ev["seq"])   # a broken task is back in work with its executor's turn
         st["started"], st["started_seq"] = ev["ts"], ev["seq"]   # uptime in "About" and core/restart.behind
         taskabout.started(st, data.get("task_about"))
-        queuebatch.started(st, data)   # the hub's queue in batches
-        netcut.started(st, data)       # the task of a turn the network cut stays in work
-        fyifree.started(st, data)      # the note that carries an "FYI" relaunches no session with background work
-        insertback.started(st, data)   # what a turn did not read goes back to the queue
-        teach.started(st, data)        # the offers of a direction and a specialist
-        firstrun.started(st, data)     # a hub with nothing in it is new (before ui_lang_default below: nothing reads it here)
+        # the hub's queue in batches; the task of a turn the network cut stays in work; the note that carries an "FYI"
+        # relaunches no session with background work; what a turn did not read goes back to the queue; the offers of a
+        # direction and a specialist; a hub with nothing in it is new (before ui_lang_default below: nothing reads it here)
+        for rule in (queuebatch, netcut, fyifree, insertback, teach, firstrun):
+            rule.started(st, data)
         if "ui_lang_default" not in st:
             # the interface language with no setting (core/i18n.py human): a hub whose history began before languages
             # stays Russian; a start without the i18n mark is a previous core, with the mark and no history a new hub

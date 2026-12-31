@@ -168,6 +168,12 @@ def hint(st, me, name, seq):
                   how="session wake" if executors.dormant(sess) else "send") if ids else None
 
 
+def tell(current, me, name, seq, refused, about=None):
+    """bin/hub prints the hint after the words went out: not over words the core refused or that name the task."""
+    if not about and seq not in refused and (line := hint(current(), me, name, seq)):
+        print(line)
+
+
 def hub_line(up, event):
     """The line about a break to the hub. It has the way to go on when the task is the hub's own or the owner's (another
     session that set it, up, gets one of its own), and not over a stop or a crash: a stop was somebody's decision."""

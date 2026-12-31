@@ -20,7 +20,7 @@ platforms.current.nested_args()   # the Git Bash wrapper's switch is not for wha
 platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
 from core import perms  # noqa: E402
 perms.private()   # hub files are for its user only (core/perms.py)
-from core import cliexit, clispeaker, criticflow, journal, layout, minihub, pairword, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
+from core import brokenoff, cliexit, clispeaker, criticflow, journal, layout, minihub, pairword, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
 from core.daemon import claude_command, default_state_dir  # noqa: E402
 
 STATE = default_state_dir()
@@ -194,13 +194,6 @@ def queued_note(name, seq):
         print(i18n.t("cli.session.wake_queued", pos=executors.position(current(), name),
                      kind=coretext.human(minihub.wake_kind(run['wake'].get('about'), acc=True)),
                      why=coretext.human(coretext.got(run, "why")), name=name))
-
-
-def broke_note(name, seq, about=None):
-    """After the hub's words to another's executor with no `--about`: its task that broke off, and the command for it."""
-    from core import brokenoff
-    if not about and seq not in REJECTED and (line := brokenoff.hint(current(), ME, name, seq)):
-        print(line)
 
 
 def routed_task(st, ref):
@@ -2250,7 +2243,7 @@ def main(argv):
             queued_note(rest[1], seq)
         else:
             seq = put("session.wake_requested", rest[1])
-        broke_note(rest[1], seq, about)
+        brokenoff.tell(current, ME, rest[1], seq, REJECTED, about)
     elif cmd == "session" and rest[:1] == ["reload"] and len(rest) == 2:
         put("session.reload_requested", rest[1])
     elif cmd == "session" and rest[:1] == ["revive"] and len(rest) == 2:
@@ -2311,7 +2304,7 @@ def main(argv):
     elif cmd == "send" and any(f in rest for f in ("--about", "--for")):   # a task, the owner's words, or both
         from core import taskabout
         busy_note(seq := taskabout.send(rest, put, text_or_exit, value_of))
-        broke_note(rest[0], seq, "--about" in rest)
+        brokenoff.tell(current, ME, rest[0], seq, REJECTED, "--about" in rest)
     elif cmd == "send" and len(rest) >= 2:
         now = "--now" in rest   # urgent, without the queue: hub or owner (owner decision 2026-10-09)
         fyi = "--fyi" in rest   # for information: does not wake and does not start a turn; arrives with its next turn
@@ -2350,7 +2343,7 @@ def main(argv):
                 print(i18n.t("cli.send.fyi_later", name=got) + redirect)
         elif not own:
             busy_note(seq)
-            broke_note(name, seq)
+            brokenoff.tell(current, ME, name, seq, REJECTED)
     elif cmd == "answer" and len(rest) >= 2:
         answer(rest[0], rest[1:])
     elif cmd == "allow" and len(rest) == 1:
