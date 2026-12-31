@@ -1,13 +1,35 @@
 """A task broken off (a stop, an error, a limit) is back in work once its executor is in a turn on it again. Before, only
 the result of such a turn moved it: until then the task read "broke off" while the executor worked on it, and a turn on the
-hub's "go on" was no task's at all, so its result reached nobody who set the task. A task whose turn the network cut stays
-in work by itself (core/netcut.py); the hub's or the owner's letter that comes before the core's "continue" is its turn too.
-A turn nobody asked for (OWN) has the task in work only while it runs."""
+hub's "go on" was no task's at all, so its result reached nobody who set the task. The hub's and the owner's letter is one
+only when it names the task (`--about dN`): without a number it may be a question ("why did it break?"), and the answer to
+it is no result. A task whose turn the network cut stays in work by itself (core/netcut.py); such a letter that comes
+before the core's "continue" is its turn too. A turn nobody asked for (OWN) has the task in work only while it runs.
+
+By a core that says so in core.started (MARK): a journal of an earlier core folds as it was written (the number of a
+STOPPED note already read depends on whether the task was in work)."""
 from core import forms, netcut, taskabout
 from core.machines import DELEGATION, decide
 
+MARK = "broke_back"   # core.started and the state: a broken task is back in work from the start of its executor's turn
 OWN = "own"   # the mark of a task whose turn the session began itself: its background or its `hub run` ended, no one said "go on"
 GONE = (None, "removed", "closed", "failed")
+
+
+def started(st, data, seq):
+    """core.started, before started_seq moves on (as core/queuebatch.started: an earlier core after a rollback leaves the
+    fields in its snapshots but moves started_seq). The tasks' marks live on only from one such core to the next: an
+    earlier one does not take them off, and a stale mark would hide the next break."""
+    if not (data.get(MARK) and on(st)):
+        for x in (*st["delegations"].values(), *st["sessions"].values()):
+            x.pop("broke", None), x.pop("resumed", None)
+    if data.get(MARK):
+        st[MARK] = seq
+    else:
+        st.pop(MARK, None)
+
+
+def on(st):
+    return MARK in st and st[MARK] == st.get("started_seq")
 
 
 def on_turn(st, name, marker, head, fresh, ts, also=None, ended=()):
@@ -15,22 +37,30 @@ def on_turn(st, name, marker, head, fresh, ts, also=None, ended=()):
     background, an insertion into the running turn alike); a broken one is then in work again."""
     from core import delegations
     delegations.on_turn(st, name, marker, head, fresh, ts, also=also, ended=ended)
-    sess, msg = st["sessions"][name], st["messages"].get(marker or "") or {}
+    if not on(st):
+        return
+    sess = st["sessions"][name]
+    # every letter the turn read, not the first alone: Claude Code glues the lines of its stdin (an insertion the last
+    # turn did not read and what was typed after it) into one turn with the first one's mark
+    read = [m for m in (st["messages"].get(i) for i in (marker, *(also or ())) if isinstance(i, str)) if m and m["session"] == name]
     if fresh:
         sess.pop("resumed", None)
-    if not sess.get("delegation") and not sess.get("also_tasks") and (d := _named(st, sess, msg, fresh)):
+    if not sess.get("delegation") and not sess.get("also_tasks") and (d := _named(st, sess, read)):
         sess["delegation"] = sess["last_task"] = sess["resumed"] = d["id"]
     for did in dict.fromkeys([sess.get("delegation"), *sess.get("also_tasks", [])]):
-        _back(st, sess, st["delegations"].get(did or "") or {}, marker, msg, ts)
+        if d := st["delegations"].get(did or ""):
+            _back(st, sess, d, marker, read, ts)
 
 
-def _back(st, sess, d, marker, msg, ts):
+def _back(st, sess, d, marker, read, ts):
     """The turn is on task d: a broken one is in work again, marked by whether anyone told the session to go on."""
     from core import delegations
-    if d.get("state") == "stopped" and not _guess(st, sess, msg):
+    head = st["messages"].get(marker or "") or {}
+    told = any(_word(st, sess, m, d) for m in read)
+    if d["state"] == "stopped" and not _guess(st, sess, head):
         delegations.continued(st, sess["name"], None, {"ts": ts}, d["id"])
-        d["broke"] = OWN if not marker or msg.get("hub_run") else True
-    elif d.get("broke") == OWN and _word(st, msg, d):
+        d["broke"] = OWN if (not marker or head.get("hub_run")) and not told else True
+    elif d.get("broke") == OWN and told:
         d["broke"] = True   # told to go on in the middle of its own turn
 
 
@@ -73,31 +103,31 @@ def _guess(st, sess, msg):
     return bool(msg.get("sender")) and not forms.is_core(msg) and not msg.get("about") and len(_broken(st, sess)) > 1
 
 
-def _steers(st, msg):
-    """The letter is the hub's or the owner's: they may take anyone's task back to work, a stranger may not."""
-    hub = (st["sessions"].get(msg.get("sender") or "") or {}).get("kind") == "hub"
-    return bool(hub or msg.get("from_owner")) and not forms.is_core(msg)
+def _names(st, sess, msg, d):
+    """The letter names task d and is of who may take it back to work: whoever raised the executor and set the task, the hub
+    or the owner; a stranger may not."""
+    who = msg.get("sender")
+    steers = msg.get("from_owner") or (st["sessions"].get(who or "") or {}).get("kind") == "hub" \
+        or who and who == sess.get("raised_by") == d.get("for_session")
+    return bool(steers) and msg.get("about") == d["id"] and not forms.is_core(msg)
 
 
-def _word(st, msg, d):
-    """The letter tells the session to go on with task d: its raiser's, the hub's or the owner's, or the core's about it."""
-    return bool(msg.get("sender") and msg["sender"] == d.get("for_session") or _steers(st, msg)
+def _word(st, sess, msg, d):
+    """The letter tells the session to go on with task d: its raiser's, one that names it, or the core's about it."""
+    return bool(msg.get("sender") and msg["sender"] == d.get("for_session") or _names(st, sess, msg, d)
                 or msg.get("for_delegation") == d["id"] and not msg.get("hub_run"))
 
 
-def _named(st, sess, msg, fresh):
-    """The broken task the hub's or the owner's letter to an executor takes back to work, or None. The one `--about` names;
-    without it only for the letter that starts the turn, and only the executor's sole broken task, its latest one: a letter
-    after a later task is about that. The raiser's letter is delegations._followup's."""
-    from core import delegations
-    if sess.get("role") != "executor" or not _steers(st, msg) or taskabout._direct(st, sess):
+def _waited(st, sess):
+    """Its broken tasks whose result somebody waits for: whoever set one is gone - it would reach nobody, and the answer
+    to the letter goes as before."""
+    return [d for d in _broken(st, sess) if not d.get("for_session")
+            or (st["sessions"].get(d["for_session"]) or {}).get("state") not in GONE]
+
+
+def _named(st, sess, read):
+    """The broken task of an executor that a letter of the turn names, or None. The raiser's letter with no number is
+    delegations._followup's."""
+    if sess.get("role") != "executor" or taskabout._direct(st, sess):
         return None
-    got = _broken(st, sess)
-    if msg.get("about"):
-        got = [d for d in got if d["id"] == msg["about"]]
-    elif not fresh or got != [max((d for d in st["delegations"].values() if d["session"] == sess["name"]),
-                                  key=delegations.born, default=None)]:
-        return None
-    # whoever set it is gone: the result would reach nobody, the letter's own answer goes to the hub as before
-    return next((d for d in got if not d.get("for_session")
-                 or (st["sessions"].get(d["for_session"]) or {}).get("state") not in GONE), None)
+    return next((d for m in read for d in _waited(st, sess) if _names(st, sess, m, d)), None)

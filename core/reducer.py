@@ -2269,6 +2269,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
                           "made": str(data.get("made") or "")[:40]}
         return
     if kind == "core.started":
+        brokenoff.started(st, data, ev["seq"])   # a broken task is back in work with its executor's turn
         st["started"], st["started_seq"] = ev["ts"], ev["seq"]   # uptime in "About" and core/restart.behind
         taskabout.started(st, data.get("task_about"))
         queuebatch.started(st, data)   # the hub's queue in batches
@@ -3575,8 +3576,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
                 if m and m["session"] == name and m["state"] == "delivered"]
         if any(took) and fresh:
             sess["taken"] = ev["seq"]
-        brokenoff.on_turn(st, name, data.get("marker"), data.get("prompt_head"), fresh, ev["ts"],
-                          also=data.get("also"), ended=_ended_ids(data))
+        brokenoff.on_turn(st, name, data.get("marker"), data.get("prompt_head"), fresh, ev["ts"], also=data.get("also"), ended=_ended_ids(data))
 
 
 def _stopped_or_exited(st, data, kind, ts, sess, current):

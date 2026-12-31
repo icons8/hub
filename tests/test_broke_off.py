@@ -3,8 +3,9 @@ once. Before, the turn on "go on" left the task "broke off" until it ended; on t
 was no task's turn at all, and whoever had set the task never got the result (a replay of a real journal)."""
 import tests  # noqa: F401 — keep the machine's settings out
 import unittest
+from unittest import mock
 
-from core import delegations, forms, reducer
+from core import brokenoff, daemon, delegations, forms, reducer
 from tests import test_minihub
 from tests.test_minihub import OWNER, by
 
@@ -14,11 +15,13 @@ DONE = "the build is verified, the report is attached"
 class BrokeOff(test_minihub.Delegating):
     """notes raises maps-a; its turn breaks on an error."""
 
+    NOW = {"task_about": 2, "broke_back": 1}   # core.started of a core with this rule
+
     def setUp(self, raiser="notes"):
         super().setUp()
         self.raiser = raiser
         self.minihub(3)
-        self.ev("core.started", task_about=2)
+        self.ev("core.started", **self.NOW)
         self.d = self.executor("maps-a")
         self.breaks()
 
@@ -83,15 +86,16 @@ class BrokeOff(test_minihub.Delegating):
 
 # who writes, whose executor it is: the owner's words to a mini-hub's executor go to the mini-hub, not to it
 STEERS = (("notes", "notes"), ("hub", "notes"), ("hub", "hub"), (OWNER, "hub"))
+WORDS = tuple((who, raiser, named) for who, raiser in STEERS for named in (True, False) if named or who == raiser)
 
 
 class ComesBack(BrokeOff):
     def test_words_of_the_raiser_the_hub_and_the_owner(self):
-        for who, raiser in STEERS:
-            for named in (False, True):
-                with self.subTest(who=who, raiser=raiser, named=named):
-                    self.setUp(raiser)
-                    self.comes_back(self.says(who, **({"about": self.d} if named else {})))
+        """The raiser's as before; the hub's and the owner's when they name the task."""
+        for who, raiser, named in WORDS:
+            with self.subTest(who=who, raiser=raiser, named=named):
+                self.setUp(raiser)
+                self.comes_back(self.says(who, **({"about": self.d} if named else {})))
 
     def test_the_cores_own_continue_after_a_limit(self):
         mid = self.says("hub")
@@ -114,31 +118,61 @@ class ComesBack(BrokeOff):
                 self.hands()
                 self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
 
-    def test_a_waiting_neighbour_whose_letter_rode_in_with_the_hubs_gets_the_words_too(self):
-        """The queue goes in one input (core/queuebatch.py): the turn answers the riders as well."""
-        head, rider = self.says("hub"), self.says("api-x", "what is the address?")
+    def test_go_on_read_in_one_turn_with_a_strangers_letter(self):
+        """An insertion the ended turn did not read stays in the session's stdin; "go on" is typed next, and Claude Code
+        glues the two into one turn with the first one's mark (hooks/hub_hook.py: the rest are `also`)."""
+        for who, raiser in STEERS:
+            with self.subTest(who=who, raiser=raiser):
+                self.setUp(raiser)
+                self.begins(self.says("api-x", "hello"))
+                stranger = self.says("api-x", "what is the address?")
+                self.assertIsNone(self.ev("message.inject", stranger, channel="cli", owner=True, src="watch"))
+                self.ev("turn.stopped", "maps-a")
+                word = self.says(who, about=self.d)
+                self.assertEqual((self.state(), self.st["messages"][word]["state"]), ("stopped", "typing"))
+                self.ev("turn.started", "maps-a", marker=stranger, also=[word])
+                self.assertEqual(self.state(), "working")
+                self.hands()
+                self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+
+    def test_a_waiting_neighbour_whose_letter_was_read_with_the_hubs_gets_the_words_too(self):
+        """The turn answers both (hub waiting), though it is now the task's."""
+        stranger = self.says("api-x", "what is the address?")
         self.assertIsNone(self.ev("session.waiting", "api-x", text="maps-a", **by("api-x")))
-        self.st["messages"][head]["batch"], self.st["messages"][rider]["state"] = [rider], "delivered"
-        self.ev("turn.started", "maps-a", marker=head, also=[rider])
+        word = self.says("hub", about=self.d)
+        self.ev("turn.started", "maps-a", marker=stranger, also=[word])
         self.hands()
         self.assertEqual((self.replies(), self.replies("api-x")), ([self.d], [None]))
 
+    def test_the_queue_gives_go_on_a_turn_of_its_own(self):
+        """A letter that names a task never shares an input of the queue (core/queuebatch.py ALONE)."""
+        busy = self.says("api-x", "hello")
+        self.begins(busy)
+        stranger, word = self.says("api-x", "what is the address?"), self.says("hub", about=self.d)
+        self.hands(text="hello to you")
+        self.assertEqual([self.st["messages"][m]["state"] for m in (stranger, word)], ["typing", "queued"])
+        self.assertFalse(self.st["messages"][stranger].get("batch"))
+        self.begins(stranger)
+        self.assertEqual(self.state(), "stopped")
+        self.hands(text="by the river, the second house")
+        self.comes_back(word)
+
     def test_an_explicit_stop_of_the_resumed_task_is_told(self):
         """In work again and stopped again: whoever set it waits for the result, so it hears of the new break."""
-        self.begins(self.says("hub"))
+        self.begins(self.says("hub", about=self.d))
         self.assertIsNone(self.ev("session.stop_requested", "maps-a", **OWNER))
         self.assertEqual((self.state(), self.told_broke()), ("stopped", 2))
 
     def test_a_second_break_is_not_told_twice_and_the_next_go_on_still_works(self):
         self.assertEqual(self.told_broke(), 1)
-        self.begins(self.says("hub"))
+        self.begins(self.says("hub", about=self.d))
         self.breaks()
         self.assertEqual((self.state(), self.told_broke()), ("stopped", 1))
-        self.comes_back(self.says("hub"))
+        self.comes_back(self.says("hub", about=self.d))
 
     def test_a_rework_of_the_closed_task_that_breaks_is_told(self):
         """Back in work, stopped and closed, then taken up by a new word of the raiser: the break of the rework is news."""
-        self.begins(self.says("hub"))
+        self.begins(self.says("hub", about=self.d))
         self.assertIsNone(self.ev("session.stop_requested", "maps-a", **OWNER))
         self.assertEqual(self.told_broke(), 2)
         self.assertIsNone(self.ev("delegation.done", self.d, **by("notes")))
@@ -162,7 +196,7 @@ class ComesBack(BrokeOff):
 
     def test_the_task_takes_one_place(self):
         from core import executors
-        self.begins(self.says("hub"))
+        self.begins(self.says("hub", about=self.d))
         self.assertEqual(len(executors.live_of(self.st, "notes")), 1)
 
 
@@ -255,13 +289,22 @@ class CutByTheNetwork(BrokeOff):
         return super().ev(what, name, **{**data, **(self.kept if what == "core.started" else {})})
 
     def test_the_hubs_letter_before_the_cores_continue(self):
-        for who, raiser in STEERS:
-            for named in (False, True):
-                with self.subTest(who=who, raiser=raiser, named=named):
-                    self.outage(raiser)
-                    self.begins(self.says(who, **({"about": self.d} if named else {})))
-                    self.hands()
-                    self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+        for who, raiser, named in WORDS:
+            with self.subTest(who=who, raiser=raiser, named=named):
+                self.outage(raiser)
+                self.begins(self.says(who, **({"about": self.d} if named else {})))
+                self.hands()
+                self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+
+    def test_a_question_before_the_cores_continue(self):
+        for who, raiser in (("hub", "notes"), (OWNER, "hub")):
+            with self.subTest(who=who):
+                self.outage(raiser)
+                if raiser == "hub":   # the hub is told of every result: only who set the task counts here
+                    self.st["delegations"][self.d]["for_session"] = "notes"
+                self.begins(self.says(who, "why did it break?"))
+                self.hands()
+                self.assertEqual((self.state(), self.replies("notes")), ("working", []))
 
     def test_a_strangers_letter_before_the_cores_continue(self):
         self.outage()
@@ -274,20 +317,33 @@ class CutByTheNetwork(BrokeOff):
         self.kept = {"net_kept": 1}
         self.breaks_with("API Error: 529 Overloaded")
         self.assertEqual((self.state(), self.told_broke()), ("stopped", 1))
-        self.begins(self.says("hub"))
+        self.begins(self.says("hub", about=self.d))
         self.breaks()
         self.assertEqual((self.state(), self.told_broke()), ("working", 1))
-        self.begins(self.says("hub"))
+        self.begins(self.says("hub", about=self.d))
         self.hands()
         self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
 
     def breaks_with(self, text):
-        self.ev("core.started", task_about=2)
+        self.ev("core.started", **self.NOW)
         self.ev("turn.result", "maps-a", text=text, is_error=True)
         self.ev("turn.stopped", "maps-a")
 
 
 class StaysBroken(BrokeOff):
+    def test_a_question_that_names_no_task(self):
+        """The hub asks why it broke, the owner comments on a file of the executor's: the answer is no result of the task."""
+        for who, raiser, more in (("hub", "notes", {}), (OWNER, "hub", {}), (OWNER, "hub", {"comment": "c1"})):
+            with self.subTest(who=who, more=more):
+                self.setUp(raiser)
+                self.begins(self.says(who, "why did it break off?", **more))
+                self.assertEqual(self.state(), "stopped")
+                self.hands(text="the disk was full, nothing is lost")
+                self.assertEqual(self.state(), "stopped")
+                self.assertFalse(self.st["delegations"][self.d].get("reply"))
+                self.assertEqual(self.replies("notes", text="the disk was full"), [])
+                self.comes_back(self.says(who, about=self.d))   # and it is still there to go on with
+
     def test_a_strangers_letter(self):
         for about in ({}, {"about": self.d}):
             with self.subTest(about=about):
@@ -299,7 +355,7 @@ class StaysBroken(BrokeOff):
 
     def test_while_nobody_wakes_it(self):
         self.st["sessions"]["maps-a"]["state"] = "asleep"
-        self.ev("core.started", task_about=2)
+        self.ev("core.started", **self.NOW)
         self.assertEqual(self.state(), "stopped")
 
     def test_several_broken_and_no_name(self):
@@ -356,6 +412,65 @@ class StaysBroken(BrokeOff):
         self.assertEqual((self.state(), self.state(other)), ("stopped", "working"))
         self.hands()
         self.assertEqual((self.state(), self.replies()), ("stopped", [other]))
+
+
+class EarlierCore(BrokeOff):
+    """The rule holds from the core.started that says so (brokenoff.MARK): what an earlier core wrote folds as it was."""
+
+    THEN = {"task_about": 2}
+
+    def test_its_journal_folds_as_it_was_and_a_read_note_is_not_told_again(self):
+        """No snapshot after the crash: the new core folds the tail of the earlier one, then starts."""
+        self.ev("core.started", **self.THEN)
+        self.begins(self.says("notes"))
+        self.assertEqual(self.state(), "stopped")
+        told = {m["id"] for m in self.to("notes")}
+        self.assertIsNone(self.ev("session.stop_requested", "maps-a", **OWNER))
+        (note,) = [m for m in self.to("notes") if m["id"] not in told]
+        self.assertEqual(note["id"], f"m{self.seq}x9")   # the number the earlier core gave it, and it was read by it
+        self.ev("turn.started", "notes", marker=note["id"])
+        self.ev("turn.result", "notes", text="understood")
+        self.ev("turn.stopped", "notes")
+        self.ev("core.started", **self.NOW)
+        self.assertEqual([m["id"] for m in self.to("notes") if m["state"] != "delivered"
+                          and m["id"] not in told], [])
+
+    def test_the_hubs_words_are_as_before_too(self):
+        self.ev("core.started", **self.THEN)
+        self.begins(self.says("hub", about=self.d))
+        self.hands()
+        self.assertEqual((self.state(), self.replies()), ("stopped", []))
+
+    def test_a_rollback_and_the_way_back(self):
+        self.begins(None)                               # a turn of its own: in work while it runs
+        self.assertEqual(self.state(), "working")
+        self.ev("core.started", **self.THEN)            # an earlier core on this state
+        self.breaks()                                   # by its rule a break of a task in work is told
+        told = self.told_broke()
+        self.ev("core.started", **self.NOW)
+        self.assertEqual(self.state(), "stopped")
+        self.comes_back(self.says("hub", about=self.d))
+        self.assertEqual(self.told_broke(), told)
+
+    def test_a_mark_an_earlier_core_left_behind_hides_no_break(self):
+        """The earlier core keeps the task's mark in its snapshots: after the way back the next break is news."""
+        self.begins(None)
+        self.st["started_seq"] = self.seq               # its start moves only this: it knows no mark
+        self.st["delegations"][self.d]["state"] = "working"
+        told = self.told_broke()
+        self.ev("core.started", **self.NOW)
+        self.breaks()
+        self.assertEqual((self.state(), self.told_broke()), ("stopped", told + 1))
+
+    def test_a_restart_of_the_same_core_keeps_the_turn(self):
+        self.begins(self.says("hub", about=self.d))
+        self.ev("core.started", **self.NOW)
+        self.breaks()
+        self.assertEqual((self.state(), self.told_broke()), ("stopped", 1))
+
+    def test_the_core_says_so_at_its_start(self):
+        said = daemon.Hub.started_data(mock.Mock(host=None, config={}, app_release=lambda: None))
+        self.assertTrue(said.get(brokenoff.MARK))
 
 
 if __name__ == "__main__":
