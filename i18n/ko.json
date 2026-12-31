@@ -1584,6 +1584,7 @@
  "cli.send.no_letters": "보낼 내용이 없습니다 — 텍스트에 글자, 숫자, 기호가 없습니다. 할 말이 없으면 메시지 없이 턴을 끝내세요: {usage}",
  "cli.send.no_session": "세션 {name}이(가) 없습니다. 존재하는 세션 확인 — hub status",
  "cli.send.no_session_near": "세션 {name}이(가) 없습니다 — 혹시 {near}인가요? 존재하는 세션 확인 — hub status",
+ "cli.send.over_limit": "이 메시지는 {name}을(를) 깨웁니다: 작업 중인 실행자가 {n}이 되며 당신의 한도는 {limit}입니다. 다음에는 하나가 끝날 때까지 기다리세요 (hub status)",
  "cli.send.own_sleeper_woken": "{name}은(는) 제출 후 잠듦 상태라 메시지가 전달되지 않습니다 — 당신이 준 유일한 작업 {task}의 재작업을 위해 깨웠습니다 (hub session wake {name} --about {task} \"…\"와 같음)",
  "cli.send.passed_minihub": "{ref}은(는) {name}이(가) 아니라 {got}(으)로 전달되었습니다. 미니 허브의 실행자에게 보내는 소유자의 메시지는 미니 허브로 가고, 미니 허브가 이를 전달합니다",
  "cli.send.restart_held": "허브가 곧 재시작됩니다: {ref}은(는) 재시작 직후, 늦어도 {time}까지 {name}에게 전달됩니다. 급하면 hub route {ref} now (허브, 소유자)",

@@ -65,6 +65,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   behind it. Now git reads its input from a file, so its time limit holds. An executor still waits for the other copies of
   the same repo that are being made one after another; when none of them moves for 30 minutes, whoever asked for it hears
   that the repo is busy. Nothing to set; works after `hub restart` — thanks: @Eugenius-S (PR #319)
+- A letter or a rework that wakes a session's own sleeping or parked executor while all its places are taken still goes at
+  once, and the sender is told so: `hub send` and `hub session wake` print how many executors will be working and what the
+  limit is — thanks: @kalimullin (PR #325)
 
 ### For sessions
 - The core's note "Executor … handed in its task and fell asleep. The lessons …": when there is nothing to record and

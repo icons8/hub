@@ -187,9 +187,11 @@ def hint(st, me, name, seq):
                   how="session wake" if executors.dormant(sess) else "send") if ids else None
 
 
-def tell(current, me, name, seq, refused, about=None):
-    """bin/hub prints the hint after the words went out: not over words the core refused or that name the task."""
-    if not about and seq not in refused and (line := hint(current(), me, name, seq)):
+def tell(current, before, me, name, seq, refused, about=None):
+    """bin/hub prints the hint after the words went out: not over words the core refused or that name the task. before: the
+    state the command read ahead of the letter - only the hub is told, others' commands do not read a new one for it."""
+    if me and not about and seq not in refused and (before()["sessions"].get(me) or {}).get("kind") == "hub" \
+            and (line := hint(current(), me, name, seq)):
         print(line)
 
 

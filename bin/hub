@@ -5,6 +5,7 @@ The help of every command lives in core/hubhelp.txt (`hub --help`, `hub <command
 it, and bin/hub refuses a flag that a command's help does not name (tests/test_clihelp.py holds both to this code).
 """
 import datetime
+import functools
 import json
 import math
 import os
@@ -395,12 +396,14 @@ def speaker(type, data):
     return clispeaker.speaker(type, data, ME, OUTSIDER)
 
 
-def put(type, entity=None, data=None, wait=None, quiet=False, say=True):
+def put(type, entity=None, data=None, wait=None, quiet=False, say=True, read=None):
     """Put a fact into the spool and wait until the core records it: prints the outcome, accepted or rejected with a
     reason. Without waiting the state right after the command would be stale (on 29.09 the hub saw "replied" after its
-    own done). quiet: a trace fact of someone else's command (a board card edit): do not wait and print nothing."""
-    from core import i18n
+    own done). quiet: a trace fact of someone else's command (a board card edit): do not wait and print nothing.
+    read: gives the state, for a letter that may raise the sender's own executor (executors.over_limit_note)."""
+    from core import executors, i18n
     data = speaker(type, data)
+    over = executors.over_limit_note({"to": entity, **data}, read) if ME and read else ""
     data["req"] = uuid.uuid4().hex[:12]
     path = os.path.join(STATE, "journal.jsonl")
     # the journal's end before the spool: hubd may record the fact at once, and the wait reads only what is appended after
@@ -423,9 +426,9 @@ def put(type, entity=None, data=None, wait=None, quiet=False, say=True):
         return seq
     if seq is not None:
         if say:
-            print(i18n.t("cli.put.accepted", what=what, seq=seq))
+            print(i18n.t("cli.put.accepted", what=what, seq=seq) + over)
         return seq
-    print(i18n.t("cli.put.spooled", what=what))
+    print(i18n.t("cli.put.spooled", what=what) + over)
     if ME and wait > 0:   # it waited and did not get an answer: if the core rejects later, it tells the session by message (06.10: a rejection used to get lost)
         spool.put(SPOOL, "cli.gave_up", None, {"req": data["req"], "what": what, "channel": "session", "owner": False,
                                               "sender": ME}, src="session")
@@ -2061,7 +2064,6 @@ def main(argv):
     if _critic.is_critic(ME) and (current().get("sessions", {}).get(ME) or {}).get("critic"):
         # a critic reads and changes nothing (core/critic.py): no hub command at all — the core refuses its facts too,
         # this also closes the local ones (a browser, a file copy, a reading of the hub)
-        from core import i18n
         sys.exit(i18n.t("cli.critic.closed"))
     if cmd == "session" and rest[:1] == ["fork"]:   # old skills and habit (there have been no forks since 04.10)
         sys.exit(i18n.t("cli.session.forks_gone"))
@@ -2216,12 +2218,12 @@ def main(argv):
         for name in rest[1:]:   # abort the current turn of any session, like Stop on the page; the session stays
             put("session.interrupt_requested", name, {})
     elif cmd == "session" and rest[:1] == ["wake"] and len(rest) >= 2:
-        args, about, note = rest[2:], None, None
+        args, about, note, before = rest[2:], None, None, functools.cache(current)   # before: read once, ahead of the letter
         if args[:2] == ["-", "--about"]:   # the same as `--about dN -`: left so, the words went as text, stdin unread
             args = [*args[1:], "-"]
         if args[:1] == ["--about"]:   # rework of a task (a mini-hub wakes its executor only this way, with text)
             from core import taskabout
-            about, args, note = taskabout.wake_ref(current, rest[1], args[1:], ME)   # not dN or its mN: refused here
+            about, args, note = taskabout.wake_ref(before, rest[1], args[1:], ME)   # not dN or its mN: refused here
             if not args:
                 about = None   # without text: an ordinary wake-up, as before
                 st = current()
@@ -2233,17 +2235,17 @@ def main(argv):
         if args[:1] == ["--file"] or args == ["-"]:   # the text from a file or stdin, as for hub send (13.11: sessions
             args = text_words(args)                   # gave a wake --file and got a refusal)
         if args and not about and ME:   # a mini-hub reworks only its own task: the one it gave this executor, if one
-            about = own_rework(current(), rest[1])
+            about = own_rework(before(), rest[1])
             note = about and i18n.t("cli.session.wake_about_taken", name=rest[1], task=about)
         if args:   # with a job: wake and hand the task at once (an executor that handed in: owner, hub or its mini-hub)
             seq = put("message.received", None, {"to": rest[1], "text": " ".join(args), "wake": True,
-                                                 **({"about": about} if about else {})})
+                                                 **({"about": about} if about else {})}, read=before)
             if note and seq not in REJECTED:   # also when only spooled: the task is named either way
                 print(note)
             queued_note(rest[1], seq)
         else:
-            seq = put("session.wake_requested", rest[1])
-        brokenoff.tell(current, ME, rest[1], seq, REJECTED, about)
+            seq = put("session.wake_requested", rest[1], read=before)
+        brokenoff.tell(current, before, ME, rest[1], seq, REJECTED, about)
     elif cmd == "session" and rest[:1] == ["reload"] and len(rest) == 2:
         put("session.reload_requested", rest[1])
     elif cmd == "session" and rest[:1] == ["revive"] and len(rest) == 2:
@@ -2303,8 +2305,8 @@ def main(argv):
                         flags=", ".join(f for f in ("--thread", "--attach", "--secret") if f in rest)))
     elif cmd == "send" and any(f in rest for f in ("--about", "--for")):   # a task, the owner's words, or both
         from core import taskabout
-        busy_note(seq := taskabout.send(rest, put, text_or_exit, value_of))
-        brokenoff.tell(current, ME, rest[0], seq, REJECTED, "--about" in rest)
+        busy_note(seq := taskabout.send(rest, functools.partial(put, read=(before := functools.cache(current))), text_or_exit, value_of))
+        brokenoff.tell(current, before, ME, rest[0], seq, REJECTED, "--about" in rest)
     elif cmd == "send" and len(rest) >= 2:
         now = "--now" in rest   # urgent, without the queue: hub or owner (owner decision 2026-10-09)
         fyi = "--fyi" in rest   # for information: does not wake and does not start a turn; arrives with its next turn
@@ -2327,7 +2329,7 @@ def main(argv):
         # the sender): with one task of the sender's it handed in, it is that task's rework, as hub session wake --about
         own = None if fyi else own_rework(st, name)
         seq = put("message.received", None, {"to": rest[0], "text": text, **({"wake": True, "about": own} if own else {}),
-                                             **({"now": True} if now else {}), **({"fyi": True} if fyi else {})})
+                                             **({"now": True} if now else {}), **({"fyi": True} if fyi else {})}, read=lambda: st)
         if own and seq not in REJECTED:
             print(i18n.t("cli.send.own_sleeper_woken", name=name, task=own))
             queued_note(name, seq)
@@ -2337,13 +2339,12 @@ def main(argv):
             got = msg.get("session") or name
             redirect = i18n.t("cli.send.fyi_redirect", name=name) if got != name else ""
             if msg.get("fyi_woke") and msg.get("state") != "failed":   # it waits for the owner: delivered as an ordinary one
-                from core import i18n
                 print(i18n.t("cli.send.fyi_woke", name=got) + redirect)
             else:
                 print(i18n.t("cli.send.fyi_later", name=got) + redirect)
         elif not own:
             busy_note(seq)
-            brokenoff.tell(current, ME, name, seq, REJECTED)
+            brokenoff.tell(current, lambda: st, ME, name, seq, REJECTED)
     elif cmd == "answer" and len(rest) >= 2:
         answer(rest[0], rest[1:])
     elif cmd == "allow" and len(rest) == 1:
