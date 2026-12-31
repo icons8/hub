@@ -664,6 +664,9 @@ there without touching the core:
   not granted to a module, neither now nor when the core introduces the same one in a new version: the module keeps
   working without it. Core paths are those the page discovers itself; a path under a core path (`/api/usage/cycles`) is
   yours.
+- **The owner's to-do list** of a module: the state key `todo`, `[{id, title, session?, need?, since?, card?}]`, and `todo_later`, the same rows for what
+  is asked but not shown now (put off, shown on its day). The core reads both: a "waits for you" mark is not set for what an
+  item already asks, and goes when such an item appears (Module API 2.12). Rows of `kind: "attention"` (made of the marks) do not count.
 - **Two modules with the same path or key** both go without it until you choose one: `"modules": {"use": {"paths": {"/api/files": "<module>"}, "keys": {"todo": "<module>"}}}` in `hub.json`. Features do not conflict.
 - What a module did not get is shown by `hub modules` (a "not granted: …" line) and a `module.claims {module, lost}` entry in
   the journal at every change.

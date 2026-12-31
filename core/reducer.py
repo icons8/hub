@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, askshow, backbone, board, brokenoff, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, diricon, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, insertback, journal, layout,
+from core import (appcode, appwatch, asked, askexpired, askshow, backbone, board, brokenoff, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, diricon, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, insertback, journal, layout,
                   keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, fyistep, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, teach, tools, toolsuggest)
 from core.coretext import T
@@ -2052,9 +2052,7 @@ def _watchdog(st, ev, kind, data, actions, ctx):
         if own and data.get("schedule_job"):   # a schedule script on behalf of a session is not its turn (core/chain.py)
             raise Rejected(T("core.reducer.attention_off_job",
                              "the \"waits for you\" mark is cleared by a turn of the session, not by a schedule job"))
-        if sess.pop("attention", None) or itself:   # a mark is always of the latest turn: turn.started drops it
-            sess["attention_off"] = sess.get("turn_seq")
-        return
+        return asked.off(sess, data, itself)
     if kind == "watch.alert":
         return _watch_alert(st, ev, data, ctx)
     if kind == "watch.surrender":

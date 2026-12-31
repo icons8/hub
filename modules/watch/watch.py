@@ -10,7 +10,8 @@ session (core/reducer.py). The watcher fixes nothing itself: the hub decides.
 
 Switch the model off — `{"off": true}` in `watch.json` of the settings directory (the facts without a model work then too). The surrender detector
 (`watch.surrender`) — `{"surrender": true}` there; the reminder about a promise without action (`watch.promise`) —
-`{"promise": true}`. State is only in memory: after a restart the past is not rechecked.
+`{"promise": true}`. Sessions that check what others ask the owner - `{"reviewers": ["<name>", "critic-*"]}`: their results set no
+"waits for you" mark (covered.py). State is only in memory: after a restart the past is not rechecked.
 """
 import collections
 import json
@@ -27,6 +28,7 @@ from core.coretext import T  # noqa: E402
 from core.daemon import SLEPT_MIN  # noqa: E402
 from core.machines import COMMAND_CONFIRM_SECONDS  # noqa: E402
 from core.hold import Hold  # noqa: E402
+from modules.watch import covered  # noqa: E402
 # the v1.4.0 page server imports this file during the update's self-check with its own core.machines in memory (no
 # SLEEP): without the fallback every snapshot failed, "No connection" for the whole check (tests/test_old_page_server)
 SLEEP = getattr(machines, "SLEEP", ("asleep", "parked", "retired"))
@@ -746,6 +748,7 @@ class Watcher:
         self.state_dir, self.cfg, self.ask = state_dir, cfg, ask
         self.promise = promise
         self.promises = {}  # session -> the last turn result not yet checked for a promise without action
+        self.by_owner, self.compared, self.covers = {}, set(), covered.model   # see covered: retells, recheck, compare
         self.own = {}       # session -> whether the running turn is its own (own_turn at its start)
         self.doubted = {}   # session -> the owner's message with a doubt that this turn started from (or none)
         self.verified = {}  # session -> whether it checked anything in this turn since then (the steps window does not hold on a long turn)
@@ -835,7 +838,7 @@ class Watcher:
         if e["type"] == "session.renamed":
             new = (e.get("data") or {}).get("to")
             for box in (self.steps, self.fresh, self.checked, self.counted, self.turn_recap, self.recap_pause,
-                        self.ask_pause, self.promises, self.own, self.doubted, self.verified, self.dismissed):
+                        self.ask_pause, self.promises, self.own, self.by_owner, self.doubted, self.verified, self.dismissed):
                 if name in box:
                     box[new] = box.pop(name)
             return
@@ -849,7 +852,7 @@ class Watcher:
             # the start of a turn, not an insertion in the middle of it: the fold's own decision (turn_seq), so a letter
             # read with no Stop before it is a new turn here too
             if self.state["sessions"][name].get("turn_seq") == e.get("seq"):
-                self.own[name] = self.own_turn(e)
+                self.own[name], self.by_owner[name] = self.own_turn(e), covered.owner_turn(self.state, e)
             self.doubted[name] = self.doubt_of(e)
             self.verified.pop(name, None)
         elif e["type"] == "turn.tool" and checked([e.get("data") or {}]):
@@ -1158,6 +1161,7 @@ class Watcher:
     def owner_needed(self, now):
         """A turn result waits for something from the owner, but there is no form question — mark the session "waits for you" (a result that reports but
         asks nothing leaves the owner to check by hand whether anything is needed there)."""
+        covered.recheck(self, now)
         for name, res in list(self.results.items()):
             if not self.waiting(name, res) or now < res["after"]:
                 continue
@@ -1170,6 +1174,9 @@ class Watcher:
             if now < hold or owner.open_asks(self.state["sessions"][name], now):
                 res["after"] = max(hold, now + WINDOW_SECONDS)   # held by core facts, no model; judged once they pass
                 continue                                          # (DISMISS_HOLD), unless a new turn replaced it
+            if covered.retells(self, name):
+                del self.results[name]   # it retells what others ask: no mark, no model
+                continue
             try:
                 end = ending(res["text"])
                 op = self.needs(self.lang_line() + open_cards(self.state, name, end, now)
@@ -1178,16 +1185,7 @@ class Watcher:
                 print(f"watch: the model did not answer about the result of {name} ({e!r}) — will retry", flush=True)
                 res["after"] = now + WINDOW_SECONDS
                 continue
-            self.refresh(now)   # while the model read the result, the session could have started working again
-            if not self.waiting(name, res):
-                continue
-            del self.results[name]
-            if op.get("needs"):
-                ask_line = (op.get("ask") or "").strip()[:200] or None
-                print(f"{time.strftime('%H:%M:%S')} watch: {name} — the result waits for the owner: {ask_line or ''}", flush=True)
-                spool.put(os.path.join(self.state_dir, "spool"), "watch.needs_owner", name, {
-                    "p": 1.0, "ask": ask_line, "text": tail(res["text"]),
-                    "seen_at": self.seen_at, "channel": "cli", "owner": True}, src="watch")
+            covered.mark(self, name, res, op, end, now)
 
     def promised(self, now):
         """A result ended with a promise of its own action, and nothing in flight covers it — the fact watch.promise (the core

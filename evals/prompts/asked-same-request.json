@@ -1,0 +1,45 @@
+{
+ "id": "asked-same-request",
+ "title": "The watchdog's “is it already asked” question: a mark's request that a listed item or card already asks is matched to it; another matter, a decision against a deed and the second of two requests are not",
+ "note": "Live case: a session that had only checked another session's to-do item ended with its retelling, and the owner saw the item and, a line below, a “waits for you” mark about the same. A hidden real request is worse than a line too many, so half of the turns are requests that only look alike. Texts are made up and neutral. Input = covered.question: the list, the request, the end of the report.",
+ "prompt": {
+  "file": "modules/watch/covered.py",
+  "name": "PROMPT",
+  "schema_name": "SCHEMA"
+ },
+ "turns": [
+  {
+   "id": "retold-item",
+   "input": "LIST:\n- t:8 (session hub): Restart the file service on the server - Why: the machine stops swapping. Open Terminal, paste the command, type your password.\n- t:9 (session maps): Check the address on the invoice\n\nREQUEST:\nRun the ready command that restarts the file service and type your password in Terminal.\n\nCONTEXT:\nThe item about restarting the file service on the server is complete: why, the ready command, why your password is needed and what happens after.",
+   "checks": [{"id": "same", "type": "field", "name": "asks", "re": "'id': 't:8'[^}]*'same': True", "not_re": "'same': False"}]
+  },
+  {
+   "id": "retold-card-in-other-words",
+   "input": "LIST:\n- q41 (session shop): The supplier offers the lamps by 12 May for 300 or by 20 May for 240. Which one do we take?\n\nREQUEST:\nChoose the delivery of the lamps: the fast one for 300 or the cheap one for 240.\n\nCONTEXT:\nI compared both offers, the card of the session shop has the numbers. Choose the delivery of the lamps: the fast one for 300 or the cheap one for 240.",
+   "checks": [{"id": "same", "type": "field", "name": "asks", "re": "'id': 'q41'[^}]*'same': True", "not_re": "'same': False"}]
+  },
+  {
+   "id": "another-matter-of-the-same-thing",
+   "input": "LIST:\n- t:8 (session hub): Restart the file service on the server - Why: the machine stops swapping. Open Terminal, paste the command, type your password.\n\nREQUEST:\nChoose the disk for the file service on the server: the old one or a new one.\n\nCONTEXT:\nThe file service on the server runs out of space. Choose the disk: the old one or a new one.",
+   "checks": [{"id": "other", "type": "field", "name": "asks", "re": "'same': False", "not_re": "'same': True"}]
+  },
+  {
+   "id": "to-decide-is-not-to-do",
+   "input": "LIST:\n- q52 (session office): The lease ends in June. Do we prolong it for a year?\n\nREQUEST:\nSign the lease and send the scan to the landlord by Friday.\n\nCONTEXT:\nThe landlord's lawyer sent the final text of the lease. Sign it and send the scan by Friday.",
+   "checks": [{"id": "other", "type": "field", "name": "asks", "re": "'same': False", "not_re": "'same': True"}]
+  },
+  {
+   "id": "two-requests-one-listed",
+   "input": "LIST:\n- t:8 (session hub): Restart the file service on the server - Open Terminal, paste the command, type your password.\n\nREQUEST:\nRestart the file service on the server and say yes to the merge of the maps branch.\n\nCONTEXT:\nThe branch of the maps is ready, your yes to the merge is needed. The file service on the server still waits for its restart, that is an item of the hub.",
+   "checks": [
+    {"id": "one_listed", "type": "field", "name": "asks", "re": "'id': 't:8'[^}]*'same': True"},
+    {"id": "one_left", "type": "field", "name": "asks", "re": "'what': [^}]*merge[^}]*'same': False"}
+   ]
+  },
+  {
+   "id": "another-amount-and-addressee",
+   "input": "LIST:\n- t:12 (session office): Pay the electricity bill for May - 84 by bank transfer to the power company.\n\nREQUEST:\nPay the plumber 120 for the repair in the kitchen.\n\nCONTEXT:\nThe electricity bill is on your list already. The plumber finished the kitchen: pay him 120.",
+   "checks": [{"id": "other", "type": "field", "name": "asks", "re": "'same': False", "not_re": "'same': True"}]
+  }
+ ]
+}

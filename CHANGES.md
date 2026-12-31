@@ -5,6 +5,17 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2027-01-01
+
+- "Waits for you" no longer asks a second time for what a to-do item or another session's card already asks. Before, a
+  session that had only mentioned an item of your list ("the item about the restart is ready…") got a mark of its own, and
+  you saw two lines about one thing. Now a mark about to be set is compared with your open and put off items and cards:
+  what is already asked is left out, only the rest of the line stays, and a mark goes when an item about the same appears
+  later. In doubt the mark stays. It costs one short Haiku question per mark that shares a word with something on the list, and
+  a second one, with thinking, before anything is left out; a hub with no to-do module compares only with cards. Sessions that check others' items and cards can be named in
+  `watch.json` (`"reviewers": ["<name>", "critic-*"]`): their results set no marks, their own cards work as before. Restart
+  the hub after the update.
+
 ## 2026-12-31
 
 - Plugins can take ready-made buttons from the page: `hub.ui.button` and `hub.ui.iconButton` look like the hub's own in light
