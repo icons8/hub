@@ -227,6 +227,64 @@ class ComesBack(BrokeOff):
         self.assertEqual((self.state(), self.replies(text="of the second house")), ("stopped", []))
         self.assertEqual(self.replies("api-x", text="of the second house"), [None])
 
+    def test_a_neighbours_question_leaves_a_task_that_waits_for_its_background_in_work(self):
+        """Told to go on, it started a build and waits; the turn that only answers a neighbour does not break the task off."""
+        self.begins(self.says("notes"))
+        self.assertIsNone(self.ev("message.received", to="api-x", text="what is the address?", **by("maps-a")))
+        self.ev("session.background", "maps-a", id="bw1", kind="bash", title="build")
+        self.hands(text="waiting for the build")
+        mid = self.says("api-x", "of which house?")
+        self.assertIsNone(self.ev("session.waiting", "api-x", text="maps-a", **by("api-x")))
+        self.begins(mid)
+        self.hands(text="of the second house by the river, please")
+        self.assertEqual(self.state(), "working")
+        self.ev("session.background", "maps-a", tasks=[])
+        self.ev("turn.started", "maps-a", notice={"status": "completed", "ended": ["bw1"]})
+        self.hands()
+        self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+
+    def test_a_break_after_the_task_was_handed_on_is_told(self):
+        """A mini-hub's task goes on after a break and is handed to its executor: whoever set it reads so and waits, and has
+        to hear of the next break."""
+        self.assertIsNone(self.ev("delegation.done", self.d, **by("notes")))
+        self.assertIsNone(self.ev("delegation.created", None, session="notes", for_session="api-x", context="U",
+                                  **by("api-x")))
+        task = self.last("notes")
+        told = lambda: len([m for m in self.to("api-x") if m["text"].startswith(f"STOPPED {task['id']}")])
+        self.ev("turn.started", "notes", marker=task["message"])
+        self.breaks("notes")
+        self.assertEqual((self.state(task["id"]), told()), ("stopped", 1))
+        self.assertIsNone(self.ev("message.received", to="notes", text="continue", **by("hub")))
+        go = self.st["messages"][f"m{self.seq}"]
+        go.update(sender=None, origin=forms.ORIGIN_CORE, for_delegation=task["id"])   # the core's own, after a limit
+        self.ev("turn.started", "notes", marker=go["id"])
+        self.assertIsNone(self.run_task("maps-e"))
+        self.start("maps-e")
+        self.hands("notes", "the build is with maps-e, I wait for it")
+        self.assertEqual(self.state(task["id"]), "working")
+        self.executor_done("maps-e")
+        self.ev("turn.started", "notes", marker=[m["id"] for m in self.to("notes") if "done, MR !1" in m["text"]][-1])
+        self.breaks("notes")
+        self.assertEqual((self.state(task["id"]), told()), ("stopped", 2))
+
+    def test_each_task_named_in_one_turn_is_back(self):
+        """Two broken off, and the letters the turn read name one, behind a stranger's, or both."""
+        for both in (False, True):
+            with self.subTest(both=both):
+                self.setUp()
+                other = self.another()
+                self.breaks()
+                self.begins(self.says("api-x", "hello"))
+                first = self.says("hub", about=self.d) if both else self.says("api-x", "what is the address?")
+                self.assertIsNone(self.ev("message.inject", first, channel="cli", owner=True, src="watch"))
+                self.ev("turn.stopped", "maps-a")
+                word = self.says("hub", about=other)
+                self.ev("turn.started", "maps-a", marker=first, also=[word])
+                self.assertEqual((self.state(), self.state(other)), ("working" if both else "stopped", "working"))
+                self.hands()
+                self.assertEqual((self.state(), self.state(other)), ("replied" if both else "stopped", "replied"))
+                self.assertEqual(sorted(self.replies()), sorted([self.d, other] if both else [other]))
+
     def test_nothing_to_continue_is_no_reply(self):
         self.begins(self.says("notes"))
         self.hands(text="nothing to continue")
@@ -524,6 +582,24 @@ class SaysHow(BrokeOff):
         self.setUp("hub")
         (text,) = self.stopped("hub")
         self.assertIn(f'hub send maps-a --about {self.d} "…"', text)
+
+    def test_no_command_that_would_not_work(self):
+        """Of a standing agent: a letter that names its broken task does not take it back to work."""
+        self.assertIsNone(self.ev("delegation.created", None, session="api-x", for_session="hub", context="U", **by("hub")))
+        task = self.last("api-x")
+        self.ev("turn.started", "api-x", marker=task["message"])
+        self.breaks("api-x")
+        (text,) = [m["text"] for m in self.to("hub") if m["text"].startswith(f"STOPPED {task['id']}")]
+        self.assertNotIn("--about", text)
+
+    def test_no_word_of_a_break_while_the_executor_is_on_the_task(self):
+        """The network cut its turn, it goes on already: the hub that asks how it goes needs no "go on"."""
+        self.ev("core.started", **self.NOW, net_kept=1)
+        self.begins(self.says("notes"))
+        self.breaks()   # "Connection error": the task stays in work (core/netcut.py)
+        self.assertEqual(self.state(), "working")
+        self.begins(self.says("notes"))
+        self.assertNotIn("broke off", self.hub_cli("send", "maps-a", "how is it going?", me="hub")[0].stdout)
 
     def test_the_owner_reads_no_command(self):
         self.setUp("hub")

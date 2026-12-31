@@ -7,7 +7,7 @@ before the core's "continue" is its turn too. A turn nobody asked for (OWN) has 
 
 By a core that says so in core.started (MARK): a journal of an earlier core folds as it was written (the number of a
 STOPPED note already read depends on whether the task was in work)."""
-from core import executors, forms, i18n, identity, netcut, taskabout
+from core import executors, forms, i18n, identity, minihub, netcut, taskabout
 from core.coretext import T
 from core.machines import DELEGATION, decide
 
@@ -49,11 +49,19 @@ def on_turn(st, name, marker, head, fresh, ts, also=None, ended=()):
     read = [m for m in (st["messages"].get(i) for i in (marker, *(also or ())) if isinstance(i, str)) if m and m["session"] == name]
     if fresh:
         sess.pop("resumed", None)
-    if not sess.get("delegation") and not sess.get("also_tasks") and (d := _named(st, sess, read)):
-        sess["delegation"] = sess["last_task"] = sess["resumed"] = d["id"]
+    if not sess.get("delegation") and not sess.get("also_tasks"):
+        _take(sess, _named(st, sess, read))
     for did in dict.fromkeys([sess.get("delegation"), *sess.get("also_tasks", [])]):
         if d := st["delegations"].get(did or ""):
             _back(st, sess, d, marker, read, ts)
+
+
+def _take(sess, named):
+    """The turn is the named tasks': of one, or of each when two letters read in one turn name a task each."""
+    if named:
+        sess["delegation"] = sess["last_task"] = sess["resumed"] = named[0]
+    if named[1:]:
+        sess["also_tasks"] = named[1:]
 
 
 def _back(st, sess, d, marker, read, ts):
@@ -61,7 +69,7 @@ def _back(st, sess, d, marker, read, ts):
     from core import delegations
     head = st["messages"].get(marker or "") or {}
     told = any(_word(st, sess, m, d) for m in read)
-    if d["state"] == "stopped" and not _guess(st, sess, head):
+    if d["state"] == "stopped" and (any(_names(st, sess, m, d) for m in read) or not _guess(st, sess, head)):
         delegations.continued(st, sess["name"], None, {"ts": ts}, d["id"])
         d["broke"] = OWN if (not marker or head.get("hub_run")) and not told else True
     elif d.get("broke") == OWN and told:
@@ -77,8 +85,9 @@ def on_result(st, ev, data, ctx):
     waits = d and sess.get("answer_to")
     told = [t for t in map(st["delegations"].get, [sess.get("delegation"), *sess.get("also_tasks", [])]) if t and t.get("broke")]
     delegations.on_result(st, ev, data, ctx)
-    for t in told:   # still in work: a line held for a background, or an interim one - its next break is told already
-        if t["state"] == "working" and _said(data):
+    for t in told:   # still in work: a line held for a background, or an interim one - its next break is told already.
+        # Not of a mini-hub that handed the task on: whoever set it has read so and waits, a break is news again
+        if t["state"] == "working" and _said(data) and not minihub.waiting_on(st, t):
             t["broke"] = True
     if waits:
         sess["answer_to"] = waits
@@ -92,11 +101,11 @@ def _said(data):
 
 def asked_back(st, sess, data):
     """delegations.asked_back. The turn's text answers a session that waits, so the turn is not the task's after all: a broken
-    one is broken again, as before the turn."""
+    one is broken again, as before the turn; one that waits for its background (bg_held) was in work and stays so."""
     from core import delegations
     d = st["delegations"].get(sess.get("delegation") or "") or {}
     delegations.asked_back(st, sess, data)
-    if d.get("broke") and d["state"] == "working" and not sess.get("delegation"):
+    if d.get("broke") and d["state"] == "working" and not sess.get("delegation") and not d.get("bg_held"):
         del d["broke"]
         d["state"] = decide(DELEGATION, d["state"], "_errored")[0]
 
@@ -148,11 +157,17 @@ def _waited(st, sess):
 
 
 def _named(st, sess, read):
-    """The broken task of an executor that a letter of the turn names, or None. The raiser's letter with no number is
+    """The broken tasks (ids) of an executor that the letters of the turn name. The raiser's letter with no number is
     delegations._followup's."""
     if sess.get("role") != "executor" or taskabout._direct(st, sess):
-        return None
-    return next((d for m in read for d in _waited(st, sess) if _names(st, sess, m, d)), None)
+        return []
+    return list(dict.fromkeys(d["id"] for m in read for d in _waited(st, sess) if _names(st, sess, m, d)))
+
+
+def _goes_on(sess, d, me):
+    """Task d needs no number: me set it, its words continue it as they are, or the turn is on it already (one the network
+    cut is among the broken till its next result)."""
+    return me == sess.get("raised_by") == d.get("for_session") or d["state"] == "working" and sess.get("delegation") == d["id"]
 
 
 def hint(st, me, name, seq):
@@ -162,7 +177,7 @@ def hint(st, me, name, seq):
     if (st["sessions"].get(me or "") or {}).get("kind") != "hub" or sess.get("role") != "executor" \
             or msg.get("about") or msg.get("relayed_for"):   # relayed: to its mini-hub, which goes on with it itself
         return None
-    ids = [d["id"] for d in _waited(st, sess) if not me == sess.get("raised_by") == d.get("for_session")]
+    ids = [d["id"] for d in _waited(st, sess) if not _goes_on(sess, d, me)]
     return i18n.t("cli.send.broke_off", name=sess["name"], ids=", ".join(ids),
                   about=ids[0] if len(ids) == 1 else f"<{'|'.join(ids)}>",
                   how="session wake" if executors.dormant(sess) else "send") if ids else None
@@ -174,8 +189,10 @@ def tell(current, me, name, seq, refused, about=None):
         print(line)
 
 
-def hub_line(up, event):
+def hub_line(up, event, sess):
     """The line about a break to the hub. It has the way to go on when the task is the hub's own or the owner's (another
-    session that set it, up, gets one of its own), and not over a stop or a crash: a stop was somebody's decision."""
+    session that set it, up, gets one of its own), and not over a stop or a crash: a stop was somebody's decision. Nor of a
+    session that is no executor: a letter that names its broken task does not take it back to work (_named)."""
     from core import delegations
-    return STOPPED_HUB_GO if event != "_session_failed" and (not up or up.get("kind") == "hub") else delegations.STOPPED_HUB
+    return STOPPED_HUB_GO if event != "_session_failed" and (not up or up.get("kind") == "hub") \
+        and (sess or {}).get("role") == "executor" else delegations.STOPPED_HUB

@@ -321,7 +321,7 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
         elif act == "stopped":
             cut = cut_words(ev)
             up = st["sessions"].get(d.get("for_session") or "") or {}
-            ctx["notify"](ev, brokenoff.hub_line(up, event).format(id=d["id"], name=name, cut=cut), task=d["id"], cause=forms.RESULT)
+            ctx["notify"](ev, brokenoff.hub_line(up, event, st["sessions"].get(name)).format(id=d["id"], name=name, cut=cut), task=d["id"], cause=forms.RESULT)
             if up and up.get("kind") != "hub":   # whoever waits for the result should know there will be none
                 from core import executors
                 # the session is gone (_session_failed): a message cannot be delivered to a crashed one (like reducer:
