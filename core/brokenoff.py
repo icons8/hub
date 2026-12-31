@@ -7,7 +7,7 @@ before the core's "continue" is its turn too. A turn nobody asked for (OWN) has 
 
 By a core that says so in core.started (MARK): a journal of an earlier core folds as it was written (the number of a
 STOPPED note already read depends on whether the task was in work)."""
-from core import executors, forms, i18n, identity, minihub, netcut, taskabout
+from core import executors, forms, i18n, identity, netcut, taskabout
 from core.coretext import T
 from core.machines import DELEGATION, decide
 
@@ -25,7 +25,7 @@ def started(st, data, seq):
     earlier one does not take them off, and a stale mark would hide the next break."""
     if not (data.get(MARK) and on(st)):
         for x in (*st["delegations"].values(), *st["sessions"].values()):
-            x.pop("broke", None), x.pop("resumed", None)
+            x.pop("broke", None), x.pop("resumed", None), x.pop("took_back", None)
     if data.get(MARK):
         st[MARK] = seq
     else:
@@ -48,7 +48,7 @@ def on_turn(st, name, marker, head, fresh, ts, also=None, ended=()):
     # turn did not read and what was typed after it) into one turn with the first one's mark
     read = [m for m in (st["messages"].get(i) for i in (marker, *(also or ())) if isinstance(i, str)) if m and m["session"] == name]
     if fresh:
-        sess.pop("resumed", None)
+        sess.pop("resumed", None), sess.pop("took_back", None)
     if not sess.get("delegation") and not sess.get("also_tasks"):
         _take(sess, _named(st, sess, read))
     for did in dict.fromkeys([sess.get("delegation"), *sess.get("also_tasks", [])]):
@@ -71,6 +71,7 @@ def _back(st, sess, d, marker, read, ts):
     told = any(_word(st, sess, m, d) for m in read)
     if d["state"] == "stopped" and (any(_names(st, sess, m, d) for m in read) or not _guess(st, sess, head)):
         delegations.continued(st, sess["name"], None, {"ts": ts}, d["id"])
+        sess.setdefault("took_back", []).append(d["id"])
         d["broke"] = OWN if (not marker or head.get("hub_run")) and not told else True
     elif d.get("broke") == OWN and told:
         d["broke"] = True   # told to go on in the middle of its own turn
@@ -83,15 +84,16 @@ def on_result(st, ev, data, ctx):
     sess = st["sessions"].get(ev.get("entity")) or {}
     d = st["delegations"].get(sess.pop("resumed", None) or "")
     waits = d and sess.get("answer_to")
-    told = [t for t in map(st["delegations"].get, [sess.get("delegation"), *sess.get("also_tasks", [])]) if t and t.get("broke")]
+    tasks = [t for t in map(st["delegations"].get, [sess.get("delegation"), *sess.get("also_tasks", [])]) if t]
+    told = [(t, t.get("passed")) for t in tasks if t.get("broke")]
     delegations.on_result(st, ev, data, ctx)
-    for t in told:   # still in work: a line held for a background, or an interim one - its next break is told already.
-        # Not of a mini-hub that handed the task on: whoever set it has read so and waits, a break is news again
-        if t["state"] == "working" and _said(data) and not minihub.waiting_on(st, t):
+    for t, passed in told:   # still in work: a line held for a background, or an interim one - its next break is told already.
+        # Not when a mini-hub handed the task on in this turn: whoever set it has read so and waits, a break is news again
+        if t["state"] == "working" and _said(data) and t.get("passed") == passed:
             t["broke"] = True
     if waits:
         sess["answer_to"] = waits
-        delegations._relay_result(st, sess, ev, data, ctx, skip={d.get("for_session")})
+        delegations._relay_result(st, sess, ev, data, ctx, skip={t.get("for_session") for t in tasks})
 
 
 def _said(data):
@@ -101,11 +103,12 @@ def _said(data):
 
 def asked_back(st, sess, data):
     """delegations.asked_back. The turn's text answers a session that waits, so the turn is not the task's after all: a broken
-    one is broken again, as before the turn; one that waits for its background (bg_held) was in work and stays so."""
+    one is broken again, as before the turn; one that was in work before it (it waits for its background) stays so: this turn
+    did not take it back (took_back)."""
     from core import delegations
     d = st["delegations"].get(sess.get("delegation") or "") or {}
     delegations.asked_back(st, sess, data)
-    if d.get("broke") and d["state"] == "working" and not sess.get("delegation") and not d.get("bg_held"):
+    if d.get("broke") and d["state"] == "working" and not sess.get("delegation") and d["id"] in sess.get("took_back", ()):
         del d["broke"]
         d["state"] = decide(DELEGATION, d["state"], "_errored")[0]
 

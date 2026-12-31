@@ -236,12 +236,42 @@ class ComesBack(BrokeOff):
         mid = self.says("api-x", "of which house?")
         self.assertIsNone(self.ev("session.waiting", "api-x", text="maps-a", **by("api-x")))
         self.begins(mid)
-        self.hands(text="of the second house by the river, please")
+        self.ev("turn.stopped", "maps-a")   # the hook's fact comes before the host's result, as a rule
+        self.ev("turn.result", "maps-a", text="of the second house by the river, please")
         self.assertEqual(self.state(), "working")
         self.ev("session.background", "maps-a", tasks=[])
         self.ev("turn.started", "maps-a", notice={"status": "completed", "ended": ["bw1"]})
         self.hands()
         self.assertEqual((self.state(), self.replies()), ("replied", [self.d]))
+
+    def test_a_neighbours_question_leaves_a_task_broken_that_holds_a_line_of_its_own_turn(self):
+        """Nobody told it to go on: its own turn began a build and left the task broken off, with a line held. A turn that only
+        answers a neighbour leaves it so."""
+        self.begins(None)
+        self.assertIsNone(self.ev("message.received", to="api-x", text="what is the address?", **by("maps-a")))
+        self.ev("session.background", "maps-a", id="bw1", kind="bash", title="build")
+        self.hands(text="waiting for the build")
+        self.assertEqual((self.state(), bool(self.st["delegations"][self.d].get("bg_held"))), ("stopped", True))
+        mid = self.says("api-x", "of which house?")
+        self.assertIsNone(self.ev("session.waiting", "api-x", text="maps-a", **by("api-x")))
+        self.begins(mid)
+        self.assertEqual(self.state(), "working")
+        self.ev("turn.stopped", "maps-a")
+        self.ev("turn.result", "maps-a", text="of the second house by the river, please")
+        self.assertEqual(self.state(), "stopped")
+
+    def test_who_set_one_of_two_tasks_and_waits_gets_the_words_once(self):
+        """api-x set the second task and waits (hub waiting): the result of the turn is its reply, no second copy."""
+        other = self.another()
+        self.st["delegations"][other]["for_session"] = "api-x"
+        self.breaks()
+        first = self.says("api-x", "how is it going?")
+        self.assertIsNone(self.ev("session.waiting", "api-x", text="maps-a", **by("api-x")))
+        one, two = self.says("hub", about=self.d), self.says("hub", about=other)
+        self.st["sessions"]["maps-a"]["delegation"] = None
+        self.ev("turn.started", "maps-a", marker=one, also=[first, two])
+        self.hands()
+        self.assertEqual((self.replies("notes"), self.replies("api-x")), ([self.d], [other]))
 
     def test_a_break_after_the_task_was_handed_on_is_told(self):
         """A mini-hub's task goes on after a break and is handed to its executor: whoever set it reads so and waits, and has
@@ -254,13 +284,25 @@ class ComesBack(BrokeOff):
         self.ev("turn.started", "notes", marker=task["message"])
         self.breaks("notes")
         self.assertEqual((self.state(task["id"]), told()), ("stopped", 1))
-        self.assertIsNone(self.ev("message.received", to="notes", text="continue", **by("hub")))
-        go = self.st["messages"][f"m{self.seq}"]
-        go.update(sender=None, origin=forms.ORIGIN_CORE, for_delegation=task["id"])   # the core's own, after a limit
-        self.ev("turn.started", "notes", marker=go["id"])
+
+        def goes_on():   # the core's own "continue", as after a limit
+            self.assertIsNone(self.ev("message.received", to="notes", text="continue", **by("hub")))
+            go = self.st["messages"][f"m{self.seq}"]
+            go.update(sender=None, origin=forms.ORIGIN_CORE, for_delegation=task["id"])
+            self.ev("turn.started", "notes", marker=go["id"])
+
+        goes_on()
         self.assertIsNone(self.run_task("maps-e"))
         self.start("maps-e")
         self.hands("notes", "the build is with maps-e, I wait for it")
+        self.assertEqual(self.state(task["id"]), "working")
+        # on nothing new: it breaks (told), goes on, says it still waits, breaks again - no word came between the two
+        for _ in range(2):
+            goes_on()
+            self.breaks("notes")
+            self.assertEqual((self.state(task["id"]), told()), ("stopped", 2))
+            goes_on()
+            self.hands("notes", "maps-e is still at it, I wait for it")
         self.assertEqual(self.state(task["id"]), "working")
         self.executor_done("maps-e")
         self.ev("turn.started", "notes", marker=[m["id"] for m in self.to("notes") if "done, MR !1" in m["text"]][-1])
