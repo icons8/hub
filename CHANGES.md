@@ -16,8 +16,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   or are read in one turn with somebody else's letter. The result reaches whoever set the task, once. The hub's or the owner's
   words with no number may be a question: the task stays broken off, and the answer is not its result. The STOPPED line now
   gives the command with the number, and `hub send` or `hub session wake` of the hub that names no task says at once which one
-  broke off and how to go on with it. A turn that breaks again or has nothing to continue leaves the task broken off,
-  with no second STOPPED. Restart the whole hub — thanks: @kalimullin (PR #324)
+  broke off and how to go on with it. A turn that breaks again or has nothing to continue leaves the task broken off, with no
+  second STOPPED, also when it breaks after "waiting for the build". Restart the whole hub — thanks: @kalimullin (PR #324)
 
 ## 2026-12-30
 
