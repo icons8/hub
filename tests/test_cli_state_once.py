@@ -72,13 +72,17 @@ class ReadCommandsParseTheStateOnce(unittest.TestCase):
 
     def test_a_letter_of_a_session(self):
         """The line about the limit (executors.over_limit_note) and the hint to the hub about a broken-off task
-        (brokenoff.tell) take the state the command has read; a word that can wake no executor of the sender reads none."""
+        (brokenoff.tell) take the state the command has read; a word that can wake no executor of the sender reads none, and
+        so does the hub's that names the task: the hub has no limit."""
         for n, args in ((1, ("send", "s-1", "look again")), (1, ("send", "s-1", "--about", "d1", "look again")),
                         (1, ("session", "wake", "s-1", "look again")), (1, ("session", "wake", "s-1", "--about", "d1", "look")),
-                        (1, ("session", "wake", "s-1")),
+                        (1, ("session", "wake", "s-1")), (1, ("session", "wake", "s-1", "--about", "d1")),
                         (0, ("slash", "/compact"))):
             with self.subTest(args=args):
                 self.assertEqual(self.opens(*args, me="s-0"), n)
+        for args in (("send", "s-1", "--about", "d1", "look again"), ("session", "wake", "s-1", "--about", "d1", "look")):
+            with self.subTest(args=args):
+                self.assertEqual(self.opens(*args, me="hub"), 0)
 
 
 class LanguageFromTheReadState(unittest.TestCase):

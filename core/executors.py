@@ -9,7 +9,7 @@ the report the executor leaves (retiring below); whoever raised it gets "add the
 import re
 import uuid
 
-from core import askexpired, coretext, forms, i18n, identity, langdata, minihub, netcut, owner, sessionrows, specmode, tools
+from core import askexpired, catalog, coretext, forms, i18n, identity, langdata, minihub, netcut, owner, sessionrows, specmode, tools
 from core.coretext import T
 from core.tools import Rejected
 from core.machines import LIVE, SLEEP
@@ -427,12 +427,13 @@ def over_limit(st, letter):
     return i18n.t("cli.send.over_limit", name=sess["name"], n=busy + 1, limit=full[2])
 
 
-def over_limit_note(letter, read):
+def over_limit_note(letter, read, state_dir):
     """What a session's letter adds under its outcome (hub put), or "". Asked before the spool: the letter itself raises
-    the executor. read() gives the state, not asked for a letter that wakes nobody (a big hub's takes a second); whatever
-    fails here, the letter still leaves."""
+    the executor. read() gives the state, not asked for a letter that wakes nobody, nor for the hub's, which has no limit
+    (a big hub's state takes a second); whatever fails here, the letter still leaves."""
     try:
-        over = None if letter.get("fyi") else over_limit(read(), letter)
+        no = letter.get("fyi") or letter.get("sender") == catalog.load_config(state_dir)["hub"].get("name")
+        over = None if no else over_limit(read(), letter)
     except Exception:  # noqa: BLE001 — a word to the sender is not worth a lost letter
         return ""
     return f"\n{over}" if over else ""

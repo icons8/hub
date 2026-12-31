@@ -403,7 +403,7 @@ def put(type, entity=None, data=None, wait=None, quiet=False, say=True, read=Non
     read: gives the state, for a letter that may raise the sender's own executor (executors.over_limit_note)."""
     from core import executors, i18n
     data = speaker(type, data)
-    over = executors.over_limit_note({"to": entity, **data}, read) if ME and read else ""
+    over = executors.over_limit_note({"to": entity, **data}, read, STATE) if ME and read else ""
     data["req"] = uuid.uuid4().hex[:12]
     path = os.path.join(STATE, "journal.jsonl")
     # the journal's end before the spool: hubd may record the fact at once, and the wait reads only what is appended after
@@ -2218,7 +2218,7 @@ def main(argv):
         for name in rest[1:]:   # abort the current turn of any session, like Stop on the page; the session stays
             put("session.interrupt_requested", name, {})
     elif cmd == "session" and rest[:1] == ["wake"] and len(rest) >= 2:
-        args, about, note, before = rest[2:], None, None, functools.cache(current)   # before: read once, ahead of the letter
+        args, about, note, before = rest[2:], None, None, brokenoff.once(current)   # before: read once, ahead of the letter
         if args[:2] == ["-", "--about"]:   # the same as `--about dN -`: left so, the words went as text, stdin unread
             args = [*args[1:], "-"]
         if args[:1] == ["--about"]:   # rework of a task (a mini-hub wakes its executor only this way, with text)
@@ -2226,7 +2226,7 @@ def main(argv):
             about, args, note = taskabout.wake_ref(before, rest[1], args[1:], ME)   # not dN or its mN: refused here
             if not args:
                 about = None   # without text: an ordinary wake-up, as before
-                st = current()
+                st = before()
                 sleeper = st["sessions"].get(rest[1]) or {}
                 from core import executors
                 if ME and sleeper.get("raised_by") == ME and minihub.on(st, st["sessions"].get(ME)) \
@@ -2305,7 +2305,7 @@ def main(argv):
                         flags=", ".join(f for f in ("--thread", "--attach", "--secret") if f in rest)))
     elif cmd == "send" and any(f in rest for f in ("--about", "--for")):   # a task, the owner's words, or both
         from core import taskabout
-        busy_note(seq := taskabout.send(rest, functools.partial(put, read=(before := functools.cache(current))), text_or_exit, value_of))
+        busy_note(seq := taskabout.send(rest, functools.partial(put, read=(before := brokenoff.once(current))), text_or_exit, value_of))
         brokenoff.tell(current, before, ME, rest[0], seq, REJECTED, "--about" in rest)
     elif cmd == "send" and len(rest) >= 2:
         now = "--now" in rest   # urgent, without the queue: hub or owner (owner decision 2026-10-09)
