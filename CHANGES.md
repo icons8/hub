@@ -11,10 +11,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   limit cut kept reading "broke off" while the executor already worked on it again, till that turn's result; and when the
   hub itself wrote "go on" to a mini-hub's executor, the turn was no task's at all, so the session that had set the task did
   not get the result (after an outage of the internet too, when the hub wrote before the core went on by itself). Now the
-  turn takes the task back to work from its start: on the words of the session that set it, of the hub or of the owner, on
-  the core's own "continue" after a limit, and on a letter that enters a running turn (the hub's and the owner's then name
-  the task: `--about dN`). The result reaches whoever set the task, once. Several broken tasks and a letter that names none:
-  none is marked, name it with `--about`. A turn that breaks again or has nothing to continue leaves the task broken off,
+  turn takes the task back to work from its start: on the words of the session that set it, on the core's own "continue" after
+  a limit, and on the words of the hub or of the owner that name the task (`--about dN`), also when they enter a running turn
+  or are read in one turn with somebody else's letter. The result reaches whoever set the task, once. The hub's or the owner's
+  words with no number may be a question: the task stays broken off, and the answer is not its result. The STOPPED line now
+  gives the command with the number, and `hub send` or `hub session wake` of the hub that names no task says at once which one
+  broke off and how to go on with it. A turn that breaks again or has nothing to continue leaves the task broken off,
   with no second STOPPED. Restart the whole hub — thanks: @kalimullin (PR #324)
 
 ## 2026-12-30
