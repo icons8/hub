@@ -815,6 +815,7 @@
  "cli.direction.icon_set": "L'icône de l'axe : {name}",
  "cli.direction.icon_none": "Icons8 n'a trouvé aucune icône avec ces mots : l'icône reste la même",
  "cli.direction.icon_offline": "Icons8 n'a pas répondu : l'icône reste la même, poursuis ton travail",
+ "cli.direction.icon_no_lead": "aucune icône n'est posée : personne ne pilote encore l'axe. Désigne une session (hub direction lead {slug} <session>), puis l'icône : hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "l'axe {slug} est piloté par {leads}",
  "cli.direction.no_lead": "personne ne pilote l'axe {slug} ; pour le confier : hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "pas de session {name} : l'axe apparaît dans « Axes » quand elle démarre sous ce nom (hub session new {name} --cwd <repo>, hub tools grant {name} directions) ; si une autre session le pilote — hub direction lead {slug} <session>",

@@ -815,6 +815,7 @@
  "cli.direction.icon_set": "El icono de la línea: {name}",
  "cli.direction.icon_none": "Icons8 no encontró ningún icono con esas palabras: el icono sigue como estaba",
  "cli.direction.icon_offline": "Icons8 no respondió: el icono sigue como estaba, continúa con tu trabajo",
+ "cli.direction.icon_no_lead": "no se puso ningún icono: nadie dirige todavía la línea. Asigna una sesión (hub direction lead {slug} <session>) y después el icono: hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "la línea {slug} la dirige {leads}",
  "cli.direction.no_lead": "nadie dirige la línea {slug}; para asignarla: hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "no existe la sesión {name}: la línea aparece en «Líneas» cuando arranque con este nombre (hub session new {name} --cwd <repo>, hub tools grant {name} directions); si la dirige otra sesión — hub direction lead {slug} <session>",

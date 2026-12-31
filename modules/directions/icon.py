@@ -61,17 +61,23 @@ def name(session, words, put, refused, state, state_dir, who):
     return 0
 
 
-def led(session, slug, handed, words, put, refused, state, state_dir, who):
+def led(session, names, given, handed, words, put, refused, state, state_dir, who):
     """The end of `hub direction new` and `lead` (handed): the direction's session, which may not be there yet, and for a new
-    direction its icon by --icon; without it, where icons are named by the sessions, how to. Nothing here fails the command."""
+    direction its icon by --icon; without it, where icons are named by the sessions, how to. names — the direction's, the
+    former ones too; given — the command has named its lead (the owner's terminal without --session names none, and the icon
+    makes no lead of a session called as the direction). Nothing here fails the command."""
     st = state()
     if layout.who_may(st, who) and who.get("sender") != session:
         return   # the core has refused this lead already
-    if (st["sessions"].get(session) or {}).get("state", "removed") == "removed":
-        print(i18n.t("cli.direction.no_lead_yet", name=session, slug=slug))
+    sess = st["sessions"].get(session) or {}
+    gone = sess.get("state", "removed") == "removed"
+    if gone:
+        print(i18n.t("cli.direction.no_lead_yet", name=session, slug=names[0]))
     if handed:
         return
-    if words:
+    if words and not given and (gone or sess.get("backlog") not in names):
+        print(i18n.t("cli.direction.icon_no_lead", slug=names[0]))
+    elif words:
         name(session, words, put, refused, state, state_dir, who)
     elif not who.get("owner") and diricon.on(st) and not diricon.refusal(st, session, who):
         print(coretext.human(diricon.HOW.format(name=session)))

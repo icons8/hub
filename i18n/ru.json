@@ -982,6 +982,7 @@
  "cli.direction.icon_set": "Значок направления: {name}",
  "cli.direction.icon_none": "По этим словам Icons8 ничего не нашёл: значок остался прежним",
  "cli.direction.icon_offline": "Icons8 не ответил: значок остался прежним, продолжай работу",
+ "cli.direction.icon_no_lead": "значок не поставлен: направление ещё никто не ведёт. Назначь сессию (hub direction lead {slug} <сессия>), потом назови значок: hub session icon <сессия> --picture \"<слова>\"",
  "cli.direction.leads": "направление {slug} ведёт {leads}",
  "cli.direction.no_lead": "направление {slug} никто не ведёт; отдать: hub direction lead {slug} <сессия>",
  "cli.doctor.claude_env": "ключ или провайдер в окружении хаба (claude auth status не нужен)",

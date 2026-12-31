@@ -813,6 +813,7 @@
  "cli.direction.icon_set": "O ícone da frente: {name}",
  "cli.direction.icon_none": "O Icons8 não encontrou ícone com essas palavras: o ícone continua como estava",
  "cli.direction.icon_offline": "O Icons8 não respondeu: o ícone continua como estava, siga com o trabalho",
+ "cli.direction.icon_no_lead": "nenhum ícone foi definido: ninguém conduz a frente ainda. Indique uma sessão (hub direction lead {slug} <session>) e depois o ícone: hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "a frente {slug} é conduzida por {leads}",
  "cli.direction.no_lead": "ninguém conduz a frente {slug}; para passá-la: hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "não existe a sessão {name}: a frente aparece em \"Frentes\" quando ela subir com esse nome (hub session new {name} --cwd <repo>, hub tools grant {name} directions); se outra sessão a conduz — hub direction lead {slug} <sessão>",

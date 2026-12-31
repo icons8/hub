@@ -813,7 +813,10 @@ class Terminal(unittest.TestCase):
                 f.write(json.dumps({"seq": i, "ts": i, "type": t, "entity": e, "data": d}) + "\n")
 
     def facts(self):
-        return [e["type"] for _, e in spool.take(os.path.join(self.state, "spool"))]
+        return [e["type"] for e in self.events()]
+
+    def events(self):
+        return [e for _, e in spool.take(os.path.join(self.state, "spool"))]
 
     def test_a_direction_is_created_without_the_network(self):
         r = self.hub("direction", "new", "maps", "--icon", "map, compass")
@@ -822,10 +825,35 @@ class Terminal(unittest.TestCase):
         self.assertIn("Icons8 did not answer", r.stdout)
         self.assertEqual(self.facts().count("session.iconed"), 0)
 
-    def test_the_owners_terminal_names_an_icon_of_a_direction_with_no_session(self):
-        r = self.hub("direction", "new", "parks", "--icon", "tree", session="")
+    def test_the_owners_terminal_makes_no_lead_by_an_icon(self):
+        # a session called as the direction, one that leads it already, and none: the same facts as without --icon
+        with open(os.path.join(self.state, "journal.jsonl"), "a") as f:
+            who = {"channel": "cli", "owner": True}
+            for i, (t, e, d) in enumerate([("session.requested", "roads", {"cwd": self.state, "session_id": "s-r", **who}),
+                                           ("session.started", "roads", {}),
+                                           ("task.backlog", None, {"slug": "tiles", "session": "roads", **who})], 5):
+                f.write(json.dumps({"seq": i, "ts": i, "type": t, "entity": e, "data": d}) + "\n")
+        for slug, said in (("roads", "hub direction lead roads <session>"), ("parks", "hub direction lead parks <session>"),
+                           ("maps", "Icons8 did not answer")):
+            with self.subTest(slug):
+                r = self.hub("direction", "new", slug, "--icon", "tree", session="")
+                self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout)
+                self.assertEqual(self.facts(), [])
+                self.assertIn(said, r.stdout)
+                self.assertTrue(os.path.isdir(os.path.join(self.state, "directions", slug, "backlog")))
+
+    def test_the_owners_terminal_names_the_lead_and_its_icon_waits_for_it(self):
+        r = self.hub("direction", "new", "parks", "--session", "keeper", "--icon", "tree", session="")
         self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout)
-        self.assertIn("task.backlog", self.facts())   # the direction waits for its session: the icon has where to wait
+        self.assertEqual([(e["type"], e["data"].get("session")) for e in self.events()], [("task.backlog", "keeper")])
+
+    def test_a_lead_is_named_with_the_former_names_of_the_direction(self):
+        self.assertEqual(self.hub("direction", "new", "maps").returncode, 0)
+        self.assertEqual(self.hub("direction", "rename", "maps", "atlas", session="").returncode, 0)
+        r = self.hub("direction", "lead", "atlas", "maps", session="")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        fact = [e["data"] for e in self.events() if e["type"] == "task.backlog"][-1]
+        self.assertEqual((fact["slug"], fact["slugs"]), ("atlas", ["atlas", "maps"]))
 
     def test_without_a_word_the_command_says_how_to_name_one(self):
         r = self.hub("direction", "new", "maps")

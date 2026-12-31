@@ -806,6 +806,7 @@
  "cli.direction.icon_set": "트랙 아이콘: {name}",
  "cli.direction.icon_none": "Icons8에서 이 단어로 아이콘을 찾지 못했습니다. 아이콘은 그대로입니다",
  "cli.direction.icon_offline": "Icons8가 응답하지 않습니다. 아이콘은 그대로이니 작업을 계속하세요",
+ "cli.direction.icon_no_lead": "아이콘이 설정되지 않았습니다. 트랙을 담당하는 세션이 아직 없습니다. 먼저 세션을 정한 뒤 (hub direction lead {slug} <session>) 아이콘을 지정하세요: hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "트랙 {slug} 담당: {leads}",
  "cli.direction.no_lead": "트랙 {slug}을(를) 담당하는 세션이 없습니다. 넘기려면: hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "세션 {name} 없음: 이 이름으로 시작되면 트랙이 \"트랙\"에 나타납니다 (hub session new {name} --cwd <repo>, hub tools grant {name} directions). 다른 세션이 담당한다면 — hub direction lead {slug} <session>",
