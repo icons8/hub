@@ -1350,9 +1350,9 @@ not stack in one column. An older core has no `addSessionAction`: check the capa
 **Every agent's files (API 1.48).** `GET /api/library[?session=&group=&type=&q=&sort=&snap=&page=]` answers the
 section "Files" and a chat's panel: `{snap, page, items, more, counts, groups, changed, expired, progress}`. An item is a
 file the feeds show — `{key, name, path, copy, kind, how, caption, folder, ts, session, seq, by, agent, gone, size, api?,
-files?, w?, h?}`, where `w` and `h` (API 1.49) are a picture's or video's pixels when they are known (the page keeps
+files?, source?, w?, h?}`, where `w` and `h` (API 1.49) are a picture's or video's pixels when they are known (the page keeps
 the tile's box by them before the preview arrives; a server that does not say them is drawn as before), `how` is `sent`, `attached`, `member`, `linked` or `written`, `api` is the path `/api/file` serves and
-`files: true` means "Files" opens it for this client (of a sent file: its source, or the kept copy, by `/open?path=<path>&alt=<copy>`); a file this client may open neither way is not listed. `group` is
+`files: true` means "Files" opens it for this client (of a sent file `path` is the kept copy, unless the session named or wrote the file again later; `source` (API 1.55) is there when "Files" opens the file it was made of: `/open?path=<source>&alt=<copy>`); a file this client may open neither way is not listed. `group` is
 `all`, `recent`, `sent`, `removed`, `agent:<name>` or `executors:<name>`; `type` is a tab of `counts` (`image`, `doc`,
 `code`, `table`, `media`, `other`); `sort` is `new`, `old` or `name`. Pages of 60 come from one sorted snapshot: pass the
 `snap` of the first page with `page`; `expired: true` says it is gone (ask again without `snap`), `changed` how many files

@@ -335,12 +335,12 @@ class Gate(unittest.TestCase):
             f.write("x")
         return path
 
-    def gate(self, shown=(), projects=None):
+    def gate(self, shown=(), projects=None, local=False):
         web = mock.Mock(state_dir=self.dir)
         web.config.return_value = {"projects": {"p": {"path": os.path.join(self.dir, "proj")}}} if projects is None else projects
         web.own_file.side_effect = lambda p: p if p.startswith(os.path.join(self.dir, "attachments") + os.sep) else None
         web.shown_file.side_effect = lambda p, fresh=True: p if p in shown else None
-        return weblib.Gate(web, local=False)
+        return weblib.Gate(web, local=local)
 
     def test_an_attachment_is_served_by_the_page(self):
         p = self.make("attachments", "ab", "shot.png")
@@ -372,10 +372,10 @@ class Gate(unittest.TestCase):
 
     def test_a_sent_document_opens_in_files_by_its_source_as_from_the_feed(self):
         src, copy = self.sent("proj", "docs", "plan.md")
-        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True})
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True, "source": src})
         letter = "\u03bb".encode()                                       # cut in two at the end of what is read
         src, copy = self.sent("proj", "docs", "long.md", text=b"x" + letter * shows.HEAD)
-        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True})
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True, "source": src})
 
     def test_a_sent_file_files_cannot_show_is_downloaded(self):
         src, copy = self.sent("proj", "tiles.zip", text=b"PK\3\4\0\0\xff\xfe")
@@ -419,7 +419,7 @@ class Gate(unittest.TestCase):
         for name, body in (("report.html", big), ("REPORT.HTM", big), ("latin.html", b"<p>caf\xe9</p>")):
             with self.subTest(name=name):
                 src, copy = self.sent("proj", name, text=body)
-                self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True})
+                self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True, "source": src})
                 os.remove(src)
                 self.assertEqual(self.gate(shown={copy}).ways(copy, copy, src), {"api": copy, "files": True})
                 self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy})       # not sent: nothing new opens
@@ -428,7 +428,7 @@ class Gate(unittest.TestCase):
 
     def test_a_vector_picture_opens_and_an_office_document_is_downloaded(self):
         src, copy = self.sent("proj", "map.svg", text=b"<svg>" + b"<g/>" * 600_000 + b"</svg>")
-        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True})
+        self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy, "files": True, "source": src})
         for name in ("plan.docx", "costs.xlsx", "talk.pptx"):
             src, copy = self.sent("proj", name, text=b"PK\3\4\0\0\xff\xfe")
             self.assertEqual(self.gate().ways(copy, copy, src), {"api": copy}, name)
@@ -438,13 +438,36 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.gate().ways(odd), {})
         self.assertEqual(self.gate().ways(odd, odd, odd), {})
 
-    def test_a_sent_tile_leads_to_its_source_and_names_the_copy(self):
-        src, copy = self.sent("proj", "docs", "plan.md")
-        row = {"kind": "file", "seq": 5, "ts": 5, "path": copy, "source": src, "name": "plan.md"}
+    def tile_of(self, src, copy, gate):
+        row = {"kind": "file", "seq": 5, "ts": 5, "path": copy, "source": src, "name": os.path.basename(src)}
         (f,) = weblib.files_of(library.appearances("maps", row)).values()
-        gate, people = self.gate(), {"sessions": {"maps": {}}}
-        t = weblib.tile(f, gate, people)
-        self.assertEqual((t["path"], t["copy"], t["api"], t.get("files")), (src, copy, copy, True))
+        t = weblib.tile(f, gate, {"sessions": {"maps": {}}})
+        return {k: t.get(k) for k in ("path", "source", "copy", "api", "files")}
+
+    def test_a_sent_tile_leads_to_its_source_and_names_the_copy(self):
+        """path stays the kept copy, as plugins read it since API 1.48; the source has a field of its own."""
+        src, copy = self.sent("proj", "docs", "plan.md")
+        self.assertEqual(self.tile_of(src, copy, self.gate()),
+                         {"path": copy, "source": src, "copy": copy, "api": copy, "files": True})
+        os.remove(src)
+        self.assertEqual(self.tile_of(src, copy, self.gate(shown={copy}, projects={"projects": {}})),
+                         {"path": copy, "source": None, "copy": copy, "api": copy, "files": True})
+
+    def test_on_the_hubs_machine_the_copy_opens_when_the_source_cannot_be_shown(self):
+        """Every path opens there: the link led to a source that said "too big" in place of the text that was sent."""
+        here = {"path": None, "source": None, "copy": None, "api": None, "files": True}
+        for how in ("shown", "outgrown", "a folder", "gone"):
+            with self.subTest(how=how):
+                src, copy = self.sent("proj", how, "run.log")
+                if how != "shown":
+                    os.remove(src)
+                if how == "outgrown":
+                    with open(src, "wb") as f:
+                        f.write(b"line\n" * 500_000)
+                if how == "a folder":
+                    os.makedirs(src)
+                self.assertEqual(self.tile_of(src, copy, self.gate(shown={copy}, local=True)),
+                                 {**here, "path": copy, "copy": copy, "api": copy, "source": src if how == "shown" else None})
 
     def test_a_folder_is_not_a_file(self):
         os.makedirs(os.path.join(self.dir, "proj", "box.d"))
