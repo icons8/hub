@@ -932,6 +932,7 @@ final class HubE2E: XCTestCase {
         while loading.exists || !app.descendants(matching: .any)["hub-url"].exists, Date().timeIntervalSince(t1) < 20 { Thread.sleep(forTimeInterval: 0.25) }
         print("HUBE2E silent, as last seen: \(String(format: "%.1f", Date().timeIntervalSince(t1))) s")
         seen("opened")
+        Thread.sleep(forTimeInterval: 1)   // the loading screen fades after it has left the tree
         shot("silent-kept-1-last-seen")
         drawn("opened")
         back()

@@ -1143,13 +1143,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         web.evaluateJavaScript(Self.keptProbe) { [weak self] v, _ in
             guard let self, gen == self.waitGen, self.loading.stage == .loading, !self.restore.emptying else { return }
             if v as? Bool == true {
-                self.painted(gen: gen, till: Date().addingTimeInterval(Self.paintFor)) { [weak self] in
-                    guard let self else { return }
-                    NSLog("HubTiming kept screen %d ms", Int(Date().timeIntervalSince(since) * 1000))
-                    self.loading.ready()
-                    self.restore.afresh()
-                    self.refreshEdge()
-                }
+                self.painted(gen: gen, since: since, till: Date().addingTimeInterval(Self.paintFor))
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.keptShown(gen: gen, since: since) }
             }
@@ -1159,12 +1153,21 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     /// How long the page's first frame is waited for once its kept screen is drawn: a few frames do.
     static let paintFor: TimeInterval = 2
 
-    /// The loading screen goes to a page on the screen, not to a white one.
-    private func painted(gen: Int, till: Date, then: @escaping () -> Void) {
-        web.evaluateJavaScript(Self.paintedProbe) { [weak self] v, _ in
+    /// The loading screen goes to a page on the screen, not to a white one. The document that drew the kept screen is the one
+    /// looked at (it may go live meanwhile): another in its place, or none that answers, is looked at from the start.
+    private func painted(gen: Int, since: Date, till: Date) {
+        web.evaluateJavaScript("[!!window.__hubPainted || " + Self.keptProbe + ", " + Self.paintedProbe + "]") { [weak self] v, _ in
             guard let self, gen == self.waitGen, self.loading.stage == .loading, !self.restore.emptying else { return }
-            if v as? Bool == true || Date() >= till { return then() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.painted(gen: gen, till: till, then: then) }
+            let a = v as? [Bool] ?? []
+            if a.first != true { return self.keptShown(gen: gen, since: since) }
+            if a.last == true || Date() >= till {
+                NSLog("HubTiming kept screen %d ms", Int(Date().timeIntervalSince(since) * 1000))
+                self.loading.ready()
+                self.restore.afresh()
+                self.refreshEdge()
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.painted(gen: gen, since: since, till: till) }
+            }
         }
     }
 
