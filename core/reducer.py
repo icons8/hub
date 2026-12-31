@@ -1300,8 +1300,8 @@ def _turn_result(st, ev, kind, data, actions, ctx):
         _engine_log(st, ev, data)   # a hub with two engines: what the turn did, for the note after an engine switch
         if ev.get("entity") in st["sessions"]:
             # before anything reads the turn's task; a hook's refusal is a failed turn (is_error below)
-            delegations.asked_back(st, st["sessions"][ev["entity"]],
-                                   {**data, "is_error": True} if hook_refused(data) else data)
+            brokenoff.asked_back(st, st["sessions"][ev["entity"]],
+                                 {**data, "is_error": True} if hook_refused(data) else data)
         _handoff_result(st, ev, data, actions, ctx)
         if isinstance(data.get("context"), int) and ev.get("entity") in st["sessions"]:
             # conversation length is the context of the last model call: the core compacts a long conversation by it (compact_idle)

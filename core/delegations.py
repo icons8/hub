@@ -1359,7 +1359,7 @@ def _spec_accepted(st, d, ev, ctx):
     copy = specmode.accepted_path(d["spec"]["path"])
     d["spec"].update(state="accepted", at=ev["ts"], by=str(who), sha256=data["sha256"], copy=copy)
     d["deadline"], d["timed_out"] = ev["ts"] + TIMEOUT_SECONDS, False   # the work by the spec gets a new term and ladder
-    d.pop("nudges", None), d.pop("nudged_at", None)
+    d.pop("nudges", None), d.pop("nudged_at", None), d.pop("broke", None)   # and its break is news (core/brokenoff.py)
     name = d["session"]
     if name in st["sessions"]:
         ctx["new_message"](st, f"m{ev['seq']}", name, SPEC_GO.format(id=d["id"], who=who, copy=copy), ev["ts"],

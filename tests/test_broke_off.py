@@ -189,6 +189,44 @@ class ComesBack(BrokeOff):
         self.breaks()
         self.assertEqual((self.state(), self.told_broke()), ("stopped", 1))
 
+    def test_a_break_after_a_line_held_for_its_background_is_not_told_twice(self):
+        """Told to go on, it starts a job and says it waits; the turn on the job's end breaks (the journal: an account limit
+        cut two such turns, and whoever had set the tasks was told of the break again)."""
+        self.begins(self.says("notes"))
+        self.ev("session.background", "maps-a", id="bw1", kind="bash", title="build")
+        self.hands(text="waiting for the build")
+        self.assertEqual(self.state(), "working")
+        self.ev("session.background", "maps-a", tasks=[])
+        self.begins(None)
+        self.breaks()
+        self.assertEqual((self.state(), self.told_broke()), ("stopped", 1))
+
+    def test_a_break_of_the_work_by_an_accepted_spec_is_told(self):
+        """The spec is accepted while the executor goes on: the work by it is new, so is its break."""
+        self.st["delegations"][self.d]["spec"] = {"state": "open", "path": f"specs/{self.d}/spec.md"}
+        self.begins(self.says("notes"))
+        d = self.st["delegations"][self.d]
+        self.assertTrue(d.get("broke"))
+        self.assertIsNone(self.ev("delegation.spec_accepted", self.d, sha256="ab" * 32, channel="web", owner=True,
+                                  pending=f"specs/{self.d}/.accepted-abababababab-00000000.md"))
+        self.breaks()
+        self.assertEqual(self.state(), "stopped")
+        self.assertEqual(len([m for m in self.to("notes") if m["text"].startswith(f"STOPPED {self.d}")]), 2)
+
+    def test_a_turn_that_answers_a_neighbour_who_waits_leaves_the_task_broken(self):
+        """The neighbour the task had asked asks back: the turn's text is for it (delegations.asked_back), no turn is on the
+        task any more."""
+        self.begins(self.says("notes"))
+        self.assertIsNone(self.ev("message.received", to="api-x", text="what is the address?", **by("maps-a")))
+        self.breaks()
+        self.assertTrue(self.st["sessions"]["maps-a"].get("questions"))
+        mid = self.says("api-x", "of which house?")
+        self.assertIsNone(self.ev("session.waiting", "api-x", text="maps-a", **by("api-x")))
+        self.begins(mid)
+        self.hands(text="of the second house by the river, please")
+        self.assertEqual((self.state(), self.replies(text="of the second house")), ("stopped", []))
+        self.assertEqual(self.replies("api-x", text="of the second house"), [None])
+
     def test_nothing_to_continue_is_no_reply(self):
         self.begins(self.says("notes"))
         self.hands(text="nothing to continue")

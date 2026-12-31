@@ -69,16 +69,36 @@ def _back(st, sess, d, marker, read, ts):
 
 
 def on_result(st, ev, data, ctx):
-    """delegations.on_result. A session whose letter rode in with the hub's (queuebatch) and that waits (`hub waiting`)
+    """delegations.on_result. A session whose letter was read with the one that names the task and that waits (`hub waiting`)
     gets the text as before, though the turn is now the task's."""
     from core import delegations
     sess = st["sessions"].get(ev.get("entity")) or {}
     d = st["delegations"].get(sess.pop("resumed", None) or "")
     waits = d and sess.get("answer_to")
+    told = [t for t in map(st["delegations"].get, [sess.get("delegation"), *sess.get("also_tasks", [])]) if t and t.get("broke")]
     delegations.on_result(st, ev, data, ctx)
+    for t in told:   # still in work: a line held for a background, or an interim one - its next break is told already
+        if t["state"] == "working" and _said(data):
+            t["broke"] = True
     if waits:
         sess["answer_to"] = waits
         delegations._relay_result(st, sess, ev, data, ctx, skip={d.get("for_session")})
+
+
+def _said(data):
+    from core.delegations import nothing
+    return not data.get("is_error") and bool((data.get("text") or "").strip()) and not nothing(data.get("text"))
+
+
+def asked_back(st, sess, data):
+    """delegations.asked_back. The turn's text answers a session that waits, so the turn is not the task's after all: a broken
+    one is broken again, as before the turn."""
+    from core import delegations
+    d = st["delegations"].get(sess.get("delegation") or "") or {}
+    delegations.asked_back(st, sess, data)
+    if d.get("broke") and d["state"] == "working" and not sess.get("delegation"):
+        del d["broke"]
+        d["state"] = decide(DELEGATION, d["state"], "_errored")[0]
 
 
 def over(st, sess, tasks, ev, data, term):
@@ -87,13 +107,11 @@ def over(st, sess, tasks, ev, data, term):
     already, is not told anew. After a turn of its own (OWN) it is broken again before the result is applied, so the result
     goes the way of a broken task's: a report is the reply, a line held for a background leaves it broken till that ends or
     the hold's term is up, an error is no news."""
-    from core.delegations import nothing
-    said = not data.get("is_error") and (data.get("text") or "").strip() and not nothing(data.get("text"))
     ended = netcut.over(st, sess, tasks, ev, term)
     for did in ended:
         d = st["delegations"].get(did or "") or {}
         mark = d.pop("broke", None)
-        if mark and d["state"] == "working" and (mark == OWN or not said):
+        if mark and d["state"] == "working" and (mark == OWN or not _said(data)):
             d["state"] = decide(DELEGATION, d["state"], "_errored")[0]
     return ended
 
