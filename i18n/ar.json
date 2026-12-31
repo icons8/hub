@@ -841,6 +841,7 @@
  "cli.direction.icon_set": "أيقونة المحور: {name}",
  "cli.direction.icon_none": "لم يجد Icons8 أيقونة بهذه الكلمات: بقيت الأيقونة كما كانت",
  "cli.direction.icon_offline": "لم يستجب Icons8: بقيت الأيقونة كما كانت، تابع عملك",
+ "cli.direction.icon_no_lead": "لم تُضبط أي أيقونة: لا أحد يقود المحور بعد. عيّن جلسة (hub direction lead {slug} <session>) ثم أيقونته: hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "يتولى {leads} قيادة المحور {slug}",
  "cli.direction.no_lead": "لا أحد يقود المحور {slug}؛ لتسليمه: hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "لا توجد جلسة {name}: يظهر المحور في «المحاور» عندما تبدأ جلسة بهذا الاسم (hub session new {name} --cwd <repo>, hub tools grant {name} directions)؛ وإن كانت جلسة أخرى تقوده — hub direction lead {slug} <session>",

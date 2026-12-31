@@ -914,7 +914,7 @@ hub direction new <slug> [--repo <path>] [--adopt] [--session <name>] [--icon "<
 --repo PATH  the project repo, committed; `hub task run <slug>` raises the direction in its working copy as a mini-hub
 --adopt  take an existing backlog in the repo
 --session S  which session leads it (the hub — for another one); a session that leads a direction cannot start a second
---icon W  its icon, as hub session icon --picture
+--icon W  its icon, as hub session icon --picture; it needs a lead (--session in the owner's terminal)
 @ session, hub, owner
 
 hub direction list

@@ -42,8 +42,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A direction's icon can be picked without you: Settings → General, "A direction's icon is picked by its session", or
   hub.json `"directions": {"auto_icon": true}`. Off by default: with it on, a word goes to Icons8 that you did not type. The
   session that leads a direction with no icon names a thing with its next message, and the hub finds its icon. No session is
-  woken for it. An icon you picked is never replaced; "Pick automatically" asks the session for another one, and the old one
-  stays until it comes. With the setting off you pick the icons yourself, as before.
+  woken for it. An icon you picked is never replaced, and it goes with the direction to another lead; "Pick automatically" asks
+  the session for another one, and the old one stays until it comes. With the setting off you pick the icons yourself, as before.
   Needs `hub restart` — thanks: @kalimullin (PR #321)
 
 ## 2026-12-30

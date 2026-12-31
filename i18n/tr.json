@@ -813,6 +813,7 @@
  "cli.direction.icon_set": "İş kolunun simgesi: {name}",
  "cli.direction.icon_none": "Icons8 bu sözcüklerle simge bulamadı: simge olduğu gibi kaldı",
  "cli.direction.icon_offline": "Icons8 yanıt vermedi: simge olduğu gibi kaldı, işine devam et",
+ "cli.direction.icon_no_lead": "simge ayarlanmadı: iş kolunu henüz yöneten yok. Bir oturum ata (hub direction lead {slug} <session>), sonra simgesini belirt: hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "{slug} iş kolunu {leads} yönetiyor",
  "cli.direction.no_lead": "{slug} iş kolunu kimse yönetmiyor; devretmek için: hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "{name} oturumu yok: iş kolu bu adla başlatıldığında \"İş kolları\" içinde görünür (hub session new {name} --cwd <repo>, hub tools grant {name} directions); başka bir oturum yönetiyorsa — hub direction lead {slug} <session>",

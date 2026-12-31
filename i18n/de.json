@@ -813,6 +813,7 @@
  "cli.direction.icon_set": "Das Symbol des Arbeitsstrangs: {name}",
  "cli.direction.icon_none": "Icons8 hat zu diesen Wörtern kein Symbol gefunden: Das Symbol bleibt, wie es war",
  "cli.direction.icon_offline": "Icons8 hat nicht geantwortet: Das Symbol bleibt, wie es war, arbeite weiter",
+ "cli.direction.icon_no_lead": "kein Symbol gesetzt: Den Arbeitsstrang leitet noch niemand. Bestimme eine Sitzung (hub direction lead {slug} <session>), dann das Symbol: hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "Arbeitsstrang {slug} wird geleitet von {leads}",
  "cli.direction.no_lead": "Niemand leitet den Arbeitsstrang {slug}; zum Übergeben: hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "keine Sitzung {name}: der Arbeitsstrang erscheint unter „Arbeitsstränge“, sobald sie unter diesem Namen startet (hub session new {name} --cwd <repo>, hub tools grant {name} directions); leitet ihn eine andere Sitzung — hub direction lead {slug} <session>",

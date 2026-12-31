@@ -962,6 +962,7 @@
  "cli.direction.icon_set": "The icon of the direction: {name}",
  "cli.direction.icon_none": "Icons8 found no icon by these words: the icon stays as it was",
  "cli.direction.icon_offline": "Icons8 did not answer: the icon stays as it was, go on with your work",
+ "cli.direction.icon_no_lead": "no icon is set: the direction has no lead yet. Name one (hub direction lead {slug} <session>), then its icon: hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "direction {slug} is led by {leads}",
  "cli.direction.no_lead": "nobody leads direction {slug}; to hand it over: hub direction lead {slug} <session>",
  "cli.doctor.claude_env": "a key or a provider in the hub's environment (claude auth status is not needed)",

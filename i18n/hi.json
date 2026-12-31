@@ -813,6 +813,7 @@
  "cli.direction.icon_set": "कार्यधारा का आइकन: {name}",
  "cli.direction.icon_none": "Icons8 को इन शब्दों से कोई आइकन नहीं मिला: आइकन पहले जैसा है",
  "cli.direction.icon_offline": "Icons8 ने जवाब नहीं दिया: आइकन पहले जैसा है, अपना काम जारी रखो",
+ "cli.direction.icon_no_lead": "आइकन नहीं लगा: कार्यधारा का नेतृत्व अभी कोई नहीं कर रहा। पहले सत्र चुनें (hub direction lead {slug} <session>), फिर आइकन: hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "कार्यधारा {slug} का नेतृत्व {leads} कर रहा है",
  "cli.direction.no_lead": "कार्यधारा {slug} का नेतृत्व कोई नहीं कर रहा; सौंपने के लिए: hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "कोई सत्र {name} नहीं: कार्यधारा \"Directions\" में तब दिखेगी जब इस नाम से सत्र शुरू होगा (hub session new {name} --cwd <repo>, hub tools grant {name} directions); अगर कोई दूसरा सत्र नेतृत्व करता है — hub direction lead {slug} <session>",

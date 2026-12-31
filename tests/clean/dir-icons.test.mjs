@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { isEmoji, tileOf } from "../../modules/web/static/clean/faces.js";
 import { POPULAR, changed, fill, maskOf } from "../../modules/web/static/clean/dir-icons.js";
 
 const DIR = path.join(import.meta.dirname, "..", "..", "modules", "web", "static", "clean");
@@ -399,6 +400,15 @@ test("a pick carries the direction's own emoji: a server from before the update 
   assert.deepEqual(sent.map(before), ["🦊", null, "🦊", null]);
   assert.deepEqual(sent.map((b) => b.icon), ["🦊", "", "🦊", ""]);
   assert.deepEqual(sent.map((b) => b.picture), [picture, picture, null, null]);
+});
+
+test("what the tile draws of an icon is what the core takes for a choice (core/diricon.py drawn)", () => {
+  // the other half is tests/test_dir_autoicon.py: diricon.drawn on the same file
+  const signs = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "emoji-signs.json"), "utf8"));
+  const older = Number(process.versions.unicode) < 17 ? ["★"] : [];   // Extended_Pictographic before Unicode 17
+  const draws = (icon) => tileOf(icon) !== "" || !isEmoji(icon);
+  assert.deepEqual(signs.drawn.filter((s) => !draws(s) && !older.includes(s)), []);
+  assert.deepEqual(signs.compass.filter(draws), []);
 });
 
 // --- a page of the last release without pictures, still open in a browser, on the snapshot of a hub that has them ---

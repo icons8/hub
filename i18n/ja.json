@@ -806,6 +806,7 @@
  "cli.direction.icon_set": "ワークストリームのアイコン: {name}",
  "cli.direction.icon_none": "Icons8 でこの単語のアイコンは見つかりませんでした。アイコンは元のままです",
  "cli.direction.icon_offline": "Icons8 から応答がありません。アイコンは元のままです。作業を続けてください",
+ "cli.direction.icon_no_lead": "アイコンは設定されていません。ワークストリームの担当者がまだいません。担当を決めてから (hub direction lead {slug} <session>)、アイコンを指定してください: hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "ワークストリーム {slug} の担当: {leads}",
  "cli.direction.no_lead": "ワークストリーム {slug} の担当者がいません。引き継ぐには: hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "セッション {name} がありません: この名前で起動すると「ワークストリーム」に表示されます（hub session new {name} --cwd <repo>、hub tools grant {name} directions）。別のセッションが担当する場合 — hub direction lead {slug} <session>",

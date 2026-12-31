@@ -827,6 +827,7 @@
  "cli.direction.icon_set": "Значок напряму: {name}",
  "cli.direction.icon_none": "За цими словами Icons8 нічого не знайшов: значок лишився той самий",
  "cli.direction.icon_offline": "Icons8 не відповів: значок лишився той самий, продовжуй роботу",
+ "cli.direction.icon_no_lead": "значок не поставлено: напрям ще ніхто не веде. Признач сесію (hub direction lead {slug} <session>), потім назви значок: hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "напрям {slug} веде {leads}",
  "cli.direction.no_lead": "напрям {slug} ніхто не веде; щоб передати його: hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "немає сесії {name}: напрям з’явиться в «Напрямах», коли вона запуститься під цим ім’ям (hub session new {name} --cwd <repo>, hub tools grant {name} directions); якщо його веде інша сесія — hub direction lead {slug} <session>",

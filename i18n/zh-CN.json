@@ -806,6 +806,7 @@
  "cli.direction.icon_set": "方向的图标：{name}",
  "cli.direction.icon_none": "Icons8 没有找到与这些词对应的图标：图标保持不变",
  "cli.direction.icon_offline": "Icons8 没有响应：图标保持不变，请继续工作",
+ "cli.direction.icon_no_lead": "未设置图标：该方向还没有负责的会话。先指定会话（hub direction lead {slug} <session>），再指定图标：hub session icon <session> --picture \"<words>\"",
  "cli.direction.leads": "方向 {slug} 由 {leads} 负责",
  "cli.direction.no_lead": "方向 {slug} 无人负责；如需移交：hub direction lead {slug} <session>",
  "cli.direction.no_lead_yet": "没有会话 {name}：以此名称启动后，该方向会出现在“方向”中（hub session new {name} --cwd <repo>，hub tools grant {name} directions）；如由其他会话负责 — hub direction lead {slug} <session>",
