@@ -196,6 +196,13 @@ def queued_note(name, seq):
                      why=coretext.human(coretext.got(run, "why")), name=name))
 
 
+def broke_note(name, seq, about=None):
+    """After the hub's words to another's executor with no `--about`: its task that broke off, and the command for it."""
+    from core import brokenoff
+    if not about and seq not in REJECTED and (line := brokenoff.hint(current(), ME, name, seq)):
+        print(line)
+
+
 def routed_task(st, ref):
     """The task of `hub route <dN|mN> executor`: dN itself or the task the message mN carries — as the core's _route."""
     d = st["delegations"].get(ref)
@@ -2234,7 +2241,8 @@ def main(argv):
                 print(note)
             queued_note(rest[1], seq)
         else:
-            put("session.wake_requested", rest[1])
+            seq = put("session.wake_requested", rest[1])
+        broke_note(rest[1], seq, about)
     elif cmd == "session" and rest[:1] == ["reload"] and len(rest) == 2:
         put("session.reload_requested", rest[1])
     elif cmd == "session" and rest[:1] == ["revive"] and len(rest) == 2:
@@ -2294,7 +2302,8 @@ def main(argv):
                         flags=", ".join(f for f in ("--thread", "--attach", "--secret") if f in rest)))
     elif cmd == "send" and any(f in rest for f in ("--about", "--for")):   # a task, the owner's words, or both
         from core import taskabout
-        busy_note(taskabout.send(rest, put, text_or_exit, value_of))
+        busy_note(seq := taskabout.send(rest, put, text_or_exit, value_of))
+        broke_note(rest[0], seq, "--about" in rest)
     elif cmd == "send" and len(rest) >= 2:
         now = "--now" in rest   # urgent, without the queue: hub or owner (owner decision 2026-10-09)
         fyi = "--fyi" in rest   # for information: does not wake and does not start a turn; arrives with its next turn
@@ -2333,6 +2342,7 @@ def main(argv):
                 print(i18n.t("cli.send.fyi_later", name=got) + redirect)
         elif not own:
             busy_note(seq)
+            broke_note(name, seq)
     elif cmd == "answer" and len(rest) >= 2:
         answer(rest[0], rest[1:])
     elif cmd == "allow" and len(rest) == 1:

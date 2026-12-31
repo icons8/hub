@@ -320,14 +320,14 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
                           task=d["id"], cause=forms.RESULT)
         elif act == "stopped":
             cut = cut_words(ev)
-            ctx["notify"](ev, STOPPED_HUB.format(id=d["id"], name=name, cut=cut), task=d["id"], cause=forms.RESULT)
             up = st["sessions"].get(d.get("for_session") or "") or {}
+            ctx["notify"](ev, brokenoff.hub_line(up, event).format(id=d["id"], name=name, cut=cut), task=d["id"], cause=forms.RESULT)
             if up and up.get("kind") != "hub":   # whoever waits for the result should know there will be none
                 from core import executors
                 # the session is gone (_session_failed): a message cannot be delivered to a crashed one (like reducer:
                 # _received), and does not wake a stopped one: do not suggest "hub send" to it
-                how = (HOW_SEND.format(name=name) if event != "_session_failed" else
-                       HOW_WAKE.format(name=name, wakers=executors.wakers(st["sessions"].get(name) or {}, up["name"]))
+                how = (HOW_SEND.format(name=name, id=d["id"]) if event != "_session_failed" else
+                       HOW_WAKE.format(name=name, id=d["id"], wakers=executors.wakers(st["sessions"].get(name) or {}, up["name"]))
                        if ev.get("type") == "session.stop_requested"
                        or (st["sessions"].get(name) or {}).get("state") == "retired" else
                        HOW_CRASHED.format(name=name, revivers=executors.revivers(
@@ -392,9 +392,9 @@ STOPPED_HUB = T("core.delegations.stopped_hub", "STOPPED {id}: {name} — {cut},
                 shown="{name} — {cut}, no reply to the owner")
 STOPPED_SESSION = T("core.delegations.stopped_session",
                     "STOPPED {id}: {name} — {cut}, no result on the task. What it got done — hub show {name}; {how}")
-HOW_SEND = T("core.delegations.how_send", "continue — hub send {name} \"…\"")
+HOW_SEND = T("core.delegations.how_send", "continue — hub send {name} --about {id} \"…\"")
 HOW_WAKE = T("core.delegations.how_wake",
-             "it fell asleep (stopped, or handed over): wake it — hub session wake {name} {wakers}")
+             "it fell asleep (stopped, or handed over): wake it — hub session wake {name} --about {id} \"…\" {wakers}")
 HOW_CRASHED = T("core.delegations.how_crashed",
                 "it crashed: the task anew — hub task run <name> … --work normal|risky (bring it back with its "
                 "conversation — hub session revive {name} {revivers})")

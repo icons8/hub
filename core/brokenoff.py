@@ -7,12 +7,16 @@ before the core's "continue" is its turn too. A turn nobody asked for (OWN) has 
 
 By a core that says so in core.started (MARK): a journal of an earlier core folds as it was written (the number of a
 STOPPED note already read depends on whether the task was in work)."""
-from core import forms, netcut, taskabout
+from core import executors, forms, i18n, identity, netcut, taskabout
+from core.coretext import T
 from core.machines import DELEGATION, decide
 
 MARK = "broke_back"   # core.started and the state: a broken task is back in work from the start of its executor's turn
 OWN = "own"   # the mark of a task whose turn the session began itself: its background or its `hub run` ended, no one said "go on"
 GONE = (None, "removed", "closed", "failed")
+STOPPED_HUB_GO = T("core.delegations.stopped_hub_go",
+                   "STOPPED {id}: {name} — {cut}, no reply to the owner; continue — hub send {name} --about {id} \"…\"",
+                   shown="{name} — {cut}, no reply to the owner")
 
 
 def started(st, data, seq):
@@ -131,3 +135,23 @@ def _named(st, sess, read):
     if sess.get("role") != "executor" or taskabout._direct(st, sess):
         return None
     return next((d for m in read for d in _waited(st, sess) if _names(st, sess, m, d)), None)
+
+
+def hint(st, me, name, seq):
+    """`hub send`, `hub session wake` of the hub to an executor another session raised, with no `--about`: the line that
+    says which task broke off and how to go on with it (that session got it in STOPPED, the hub did not), or None."""
+    msg, sess = st["messages"].get(f"m{seq}") or {}, st["sessions"].get(identity.resolve(st, name) or "") or {}
+    if (st["sessions"].get(me or "") or {}).get("kind") != "hub" or sess.get("role") != "executor" \
+            or msg.get("about") or msg.get("relayed_for"):   # relayed: to its mini-hub, which goes on with it itself
+        return None
+    ids = [d["id"] for d in _waited(st, sess) if not me == sess.get("raised_by") == d.get("for_session")]
+    return i18n.t("cli.send.broke_off", name=sess["name"], ids=", ".join(ids),
+                  about=ids[0] if len(ids) == 1 else f"<{'|'.join(ids)}>",
+                  how="session wake" if executors.dormant(sess) else "send") if ids else None
+
+
+def hub_line(up, event):
+    """The line about a break to the hub. It has the way to go on when the task is the hub's own or the owner's (another
+    session that set it, up, gets one of its own), and not over a stop or a crash: a stop was somebody's decision."""
+    from core import delegations
+    return STOPPED_HUB_GO if event != "_session_failed" and (not up or up.get("kind") == "hub") else delegations.STOPPED_HUB

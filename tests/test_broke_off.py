@@ -5,7 +5,7 @@ import tests  # noqa: F401 — keep the machine's settings out
 import unittest
 from unittest import mock
 
-from core import brokenoff, daemon, delegations, forms, reducer
+from core import brokenoff, coretext, daemon, delegations, forms, reducer
 from tests import test_minihub
 from tests.test_minihub import OWNER, by
 
@@ -471,6 +471,62 @@ class EarlierCore(BrokeOff):
     def test_the_core_says_so_at_its_start(self):
         said = daemon.Hub.started_data(mock.Mock(host=None, config={}, app_release=lambda: None))
         self.assertTrue(said.get(brokenoff.MARK))
+
+
+class SaysHow(BrokeOff):
+    """Whoever may continue the task reads the command that names it."""
+
+    hub_cli = test_minihub.Review2Cli.hub_cli
+
+    def stopped(self, who):
+        return [m["text"] for m in self.to(who) if m["text"].startswith(f"STOPPED {self.d}")][-1:]
+
+    def test_the_note_of_the_break(self):
+        self.assertIn(f'hub send maps-a --about {self.d} "…"', self.stopped("notes")[0])
+        self.setUp("hub")
+        (text,) = self.stopped("hub")
+        self.assertIn(f'hub send maps-a --about {self.d} "…"', text)
+
+    def test_the_owner_reads_no_command(self):
+        self.setUp("hub")
+        (note,) = [m for m in self.to("hub") if m["text"].startswith(f"STOPPED {self.d}")]
+        self.assertEqual(coretext.shown(note, "en"), "maps-a — the turn broke off with an error, no reply to the owner")
+
+    def test_the_note_of_a_stop(self):
+        self.begins(self.says("notes"))
+        self.assertIsNone(self.ev("session.stop_requested", "maps-a", **OWNER))
+        self.assertIn(f'hub session wake maps-a --about {self.d} "…"', self.stopped("notes")[0])
+
+    def test_the_hub_that_names_no_task_is_told_at_once(self):
+        """`hub send` and `hub session wake` of the hub to another's executor; the words go out all the same."""
+        for args in (("send", "maps-a", "go on"), ("session", "wake", "maps-a", "go on"), ("session", "wake", "maps-a")):
+            r, got = self.hub_cli(*args, me="hub")
+            self.assertEqual((r.returncode, len(got)), (0, 1), r.stderr)
+            (line,) = [x for x in r.stdout.splitlines() if self.d in x]
+            self.assertIn(f'hub send maps-a --about {self.d} "', line)
+        other = self.another()
+        self.breaks()
+        self.assertIn(f"--about <{self.d}|{other}>", self.hub_cli("send", "maps-a", "go on", me="hub")[0].stdout)
+
+    def test_an_executor_put_to_sleep_is_woken_by_the_command(self):
+        self.begins(self.says("notes"))
+        self.assertIsNone(self.ev("session.stop_requested", "maps-a", **OWNER))
+        r, _ = self.hub_cli("send", "maps-a", "go on", me="hub")
+        self.assertIn(f"hub session wake maps-a --about {self.d}", r.stdout)
+        self.comes_back(self.says("hub", about=self.d, wake=True))
+
+    def test_nobody_is_told_what_does_not_concern_them(self):
+        for args, me in ((("send", "maps-a", "--about", self.d, "go on"), "hub"), (("send", "maps-a", "go on"), "notes"),
+                         (("send", "maps-a", "go on"), "api-x"), (("send", "maps-a", "--fyi", "go on"), "hub"),
+                         (("send", "notes", "go on"), "hub")):
+            r, _ = self.hub_cli(*args, me=me)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotIn("broke off", r.stdout, args)
+        self.begins(self.says("notes"))
+        self.hands()
+        self.assertNotIn("broke off", self.hub_cli("send", "maps-a", "go on", me="hub")[0].stdout)
+        self.setUp("hub")   # its own executor: its words continue the task as they are
+        self.assertNotIn("broke off", self.hub_cli("send", "maps-a", "go on", me="hub")[0].stdout)
 
 
 if __name__ == "__main__":
