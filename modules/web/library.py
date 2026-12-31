@@ -18,7 +18,8 @@ import uuid
 from urllib.parse import parse_qs, urlparse
 
 from core import langdata, library
-from modules.files import netpaths
+from modules.files import netpaths, sentcopy
+from modules.files.shows import shows
 from modules.web import attach
 
 PAGE = 60
@@ -140,18 +141,36 @@ class Gate:
         fresh, self.read = not self.read, True
         return self.web.shown_file(p, fresh=fresh)
 
-    def ways(self, path, copy=None):
-        """{"api": the path /api/file serves, "files": whether "Files" opens it} — empty when neither: not listed."""
+    def _sent_opens(self, source, copy):
+        """What the feed's link of a sent file (/open, sentfile.js) shows this client: "source" wherever that opens — a
+        source "Files" cannot show (outgrown, a folder in its place) is None — else "copy", the kept one
+        (modules/files/sentcopy.py), else None."""
+        if source and "\0" not in source and netpaths.reachable(source, lambda: self.files.roots(self.local)) \
+                and self.files.locate(source, self.local):
+            return "source" if self._isfile(source) and shows(source) else None
+        kept = sentcopy.spelled(self.web.state_dir, copy) if self._isfile(copy) else None
+        return "copy" if kept and self._shown(kept) and shows(kept) else None
+
+    def ways(self, path, copy=None, source=None):
+        """{"api": the path /api/file serves, "files": whether "Files" opens it, "source": the source, when that is what it
+        opens} — empty when neither: not listed. source: what a sent file (path is its copy) was made of; a source "Files"
+        cannot show is not named, on the hub's machine the copy opens then."""
         path = os.path.expanduser(str(path))
         out = {}
         for p in (path, copy):
             if p and self._isfile(p) and (self.web.own_file(p) or self._shown(p)):
                 out["api"] = p
                 break
+        return {**out, **self._in_files(path, copy, source)}
+
+    def _in_files(self, path, copy, source):
+        """The part of ways() about "Files": {"files", "source"}, or {} when it opens nothing of the file."""
         here = path if self._isfile(path) else copy if copy and self._isfile(copy) else None
-        if here and self.files.locate(here, self.local):
-            out["files"] = True
-        return out
+        served = here and self.files.locate(here, self.local)
+        by = self._sent_opens(source, copy or path) if source or not served else None
+        if by == "source":
+            return {"files": True, "source": source}
+        return {"files": True} if served or by else {}
 
 
 # --- tiles -------------------------------------------------------------------------------------------------------------
@@ -184,6 +203,11 @@ def _short(path):
     return "~" + path[len(home):] if path == home or path.startswith(home + os.sep) else path
 
 
+def _source(f):
+    """The file a sent one was copied from (its path is the copy, its key the source: core/library._sent), or None."""
+    return f["key"] if f["last"].get("copy") else None
+
+
 def _disk(f, gate, copy, kind):
     """(ways, size, its pixels or None) of the file — what the disk and the gate say, None when it is not listed; kept
     DISK_TTL to twice that (each its own, so they do not all run out at one request) per file as asked (its last path,
@@ -202,7 +226,7 @@ def _disk(f, gate, copy, kind):
         return held[1]
     got = None
     if not (f["how"] == "written" and gate.in_git(os.path.expanduser(f["key"]))):
-        ways = gate.ways(last["path"], copy)
+        ways = gate.ways(last["path"], copy, _source(f))
         if ways:
             try:
                 size = os.path.getsize(ways.get("api") or os.path.expanduser(last["path"]))

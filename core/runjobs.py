@@ -266,7 +266,9 @@ class Runner:
             if r.returncode != 0:
                 return "unit", unit, ("systemd-run: " + (r.stderr or r.stdout or f"code {r.returncode}").strip())[:300]
             return "unit", unit, None
-        self.platform.popen_detached(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        # in the hub's own cgroup, or none (macOS): below the hub's parts, as its sessions. A unit has a cgroup of its own,
+        # where nice says nothing against the hub (measured), so there it is not given
+        self.platform.popen_detached(self.platform.below_hub(argv), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL)
         return "session", None, None
 

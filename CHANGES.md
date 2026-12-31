@@ -7,6 +7,48 @@ attaches to each session's next message only what it has not seen yet; the page 
 
 ## 2026-12-31
 
+- Plugins can take ready-made buttons from the page: `hub.ui.button` and `hub.ui.iconButton` look like the hub's own in light
+  and dark and need no CSS (Plugin API 1.55, EXTENDING.md, "Components"; the catalog "Components" in Settings → Plugins shows
+  every variant). The page looks the same — thanks: @kalimullin (PR #313)
+- EXTENDING.md has a section "The page's design system": which ready controls, classes and tokens the page has, where they are,
+  and a whole example of a plugin's screen built from them — thanks: @kalimullin (PR #318)
+- Files on a phone (or any device but the hub's own machine): a document a session sent you opens when you press it, as it does
+  from the chat; before, it was downloaded and nothing changed on the screen. When the original is gone or lies outside your
+  project folders, the kept copy opens, to read only, from "Files" and from the chat (there it said "did not open"). An html
+  report opens too, whatever its size as a text (up to 64 MB). An archive is still downloaded. Works after `hub restart web files`
+- A message that came in the middle of a session's turn is no longer lost when that turn is cut. If the session's process
+  ended before it read the message (a full restart of the hub, a crash), or the message could not be handed to it at all,
+  the message goes back to the queue and the session gets it with its next turn. Before, it stood as "delivered" though
+  nobody had read it. A message the session did read is not sent again. Nothing to set; works after `hub restart`
+  — thanks: @Eugenius-S (PR #311)
+- A session no longer stands "at work" for good after a hook of its own refused a message, or the notice of a background
+  command that ended. The refused message fails with the hook's reason, as before, a task given with it is told as stopped,
+  and the session is free: the next message goes to it. For those who have a hook on what
+  goes into a session (UserPromptSubmit). Nothing to set; works after `hub restart` — thanks: @Eugenius-S (PR #314)
+- The hub tells of directions and specialists when they are of use. When you come back to a project and its work is
+  answered, one line stands under the answer: "Keep going with shop-site? I'll remember what you decided and what is
+  left." "Make it a direction" keeps the same helper with its whole conversation, puts it under "Directions" by the name of
+  the folder, and it writes down at once what you decided and what is left to do. For the third job in one folder within a
+  week the line offers a specialist, which writes down your rules. Once a day at most for the whole hub, never while a
+  question waits for you or somebody works; "Not needed" is for good for that folder, with "Undo". The folder has to be a git
+  repository with a commit. A hub that has three directions or three specialists already is offered no more of them.
+  Works after `hub restart`
+- "How to work with Hub", a new page at the end of the ☰ menu and under the tasks of a new hub's first screen: five short
+  thoughts with pictures (hand over a job, answer what waits, a direction, a specialist, your voice), each with a button
+  that does it. Works after `hub restart web`
+- A direction remembers after `/clear` too. It was given its backlog (what is decided, what is left) after a compaction of
+  its conversation, but not after `/clear`: asked about the project, it often answered from other notes. Now it gets the
+  backlog both times, on Claude and on Codex. Works after `hub restart`
+- A direction's icon can be picked without you: Settings → General, "A direction's icon is picked by its session", or
+  hub.json `"directions": {"auto_icon": true}`. Off by default: with it on, a word goes to Icons8 that you did not type. The
+  session that leads a direction with no icon names a thing with its next message, and the hub finds its icon. No session is
+  woken for it. An icon you picked is never replaced, and it goes with the direction to another lead; "Pick automatically" asks
+  the session for another one, and the old one stays until it comes. With the setting off you pick the icons yourself, as before.
+  Needs `hub restart` — thanks: @kalimullin (PR #321)
+- The page and the hub itself answer sooner while your sessions build or run tests: on Linux and macOS what sessions start now
+  gives way to them when the processor is short (nice 5), and goes at full speed when it is not. Before, a build
+  took the processor from the page as an equal. Windows had it already. Nothing to set; works after `hub restart`, for a
+  session from its next start
 - A task that broke off is back in work as soon as its executor is. A task whose turn a stop, an error or an account
   limit cut kept reading "broke off" while the executor already worked on it again, till that turn's result; and when the
   hub itself wrote "go on" to a mini-hub's executor, the turn was no task's at all, so the session that had set the task did
@@ -18,6 +60,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   gives the command with the number, and `hub send` or `hub session wake` of the hub that names no task says at once which one
   broke off and how to go on with it. A turn that breaks again or has nothing to continue leaves the task broken off, with no
   second STOPPED, also when it breaks after "waiting for the build". Restart the whole hub — thanks: @kalimullin (PR #324)
+
+### For sessions
+- The core's note "Executor … handed in its task and fell asleep. The lessons …": when there is nothing to record and
+  nothing else to do or say in the turn, end it with a single "—", not with a line that there was nothing to record. The page
+  draws no reply for it, and the owner's list keeps your last real result
 
 ## 2026-12-30
 

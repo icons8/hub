@@ -60,6 +60,8 @@ S = [
     # an "FYI" goes to a free session by itself (core/fyifree.py); off by default: it changes delivery; the core reads
     # it on the fly
     ("fyi_when_free", "hub", "bool", False, SESSIONS, False, "fyi_when_free", True, None),
+    # the lead of a direction names its icon (core/diricon.py); off by default: a word goes to Icons8 with nobody typing it
+    ("directions.auto_icon", "hub", "bool", False, SESSIONS, False, "dir_auto_icon", True, None),
     ("compact_idle.on_wake", "hub", "bool", True, SESSIONS, False, "compact_on_wake", True, None),
     ("compact_idle.after_minutes", "hub", "num", 30, SESSIONS, True, "compact_after_minutes", True, (0, 1440)),
     ("codex.context_window", "hub", "enum", "default", SESSIONS, True, "codex_window", True, ["default", "max", "manual"]),
@@ -217,6 +219,7 @@ def texts(lang):
         "no_card_after_words": (t("web.settings.no_card_after_words"), t("web.settings.no_card_after_words_hint")),
         "board_start_cards": (t("web.settings.board_start_cards"), t("web.settings.board_start_cards_hint")),
         "fyi_when_free": (t("web.settings.fyi_when_free"), t("web.settings.fyi_when_free_hint")),
+        "dir_auto_icon": (t("web.settings.dir_auto_icon"), t("web.settings.dir_auto_icon_hint")),
         "compact_on_wake": (t("web.settings.compact_on_wake"), t("web.settings.compact_on_wake_hint")),
         "compact_after_minutes": (t("web.settings.compact_after_minutes"), t("web.settings.compact_after_minutes_hint")),
         "codex_window": (t("web.settings.codex_window"), t("web.settings.codex_window_hint")),

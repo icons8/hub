@@ -148,6 +148,14 @@ class CompactedDirection(unittest.TestCase):
         self.assertEqual(answer["hookEventName"], "SessionStart")
         return answer["additionalContext"]
 
+    def test_a_direction_gets_its_backlog_after_clear_too(self):
+        stdout, facts = self.hook("lead", "clear")
+        self.assertEqual(facts, ["session.started"])
+        text = self.context(stdout)
+        self.assertIn("This conversation is new", text)
+        self.assertIn(RULE, text)
+        self.assertEqual(self.hook("plain", "clear"), ("", ["session.started"]))
+
     def test_a_lead_taken_off_the_direction_gets_nothing_after_compaction(self):
         # 2026-11-06: a session that had been a lead by mistake kept getting the direction's summary
         self.assertIn("demo", self.context(self.hook("lead")[0]))

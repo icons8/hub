@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Core hook: puts a fact into the spool and always exits 0. Says nothing to the model, with one exception: after context
 compaction a direction's session gets its backlog (`hub direction resume`) and a session with an open task its record
-(`hub task show <id> --full`) as context, see compacted_context.
+(`hub task show <id> --full`) as context, see compacted_context; a direction's session gets it after /clear
+too.
 
 Connected through `claude --settings <state>/hooks-settings.json` only in sessions the core started
 (the session name and the state directory are in HUB_SESSION and HUB_STATE_DIR).
@@ -24,6 +25,9 @@ CONTEXT_CHARS, CONTEXT_LINES, LINE_CHARS, BUDGET = 7800, 190, 1000, 7
 COMPACTED = ("The context has just been compacted. You lead the direction {slug}: its rules and state are in the backlog, "
              "not in the compaction summary. Below is the output of `hub direction resume {slug}`, taken by the core; rely "
              "on it and on the backlog documents.")
+FRESH = ("This conversation is new, the direction is not: you lead the direction {slug}, and what was decided with the owner and what "
+         "is left to do is in its backlog. Below is the output of `hub direction resume {slug}`, taken by the core; answer about "
+         "the project and go on from it and from the backlog documents.")
 CUT = ("The output is longer than fits here and is cut: before you go on, read the whole `hub direction resume {slug}` "
        "and the backlog documents:")
 TASK = ("The context has just been compacted. You are doing the task {did}: the core keeps its record, the brief and the "
@@ -81,11 +85,13 @@ def translate(hook):
     return None
 
 
-def compacted_context(session, state_dir, run=None, start=None):
+def compacted_context(session, state_dir, run=None, start=None, fresh=False):
     """The context for a session whose conversation was just compacted: a direction's session (one with a backlog,
     core/reducer task.backlog) gets `hub direction resume <slug>` within Claude Code's limit, any other session with an
     open task its record (task_context); the hub session, a failure or no answer within BUDGET seconds from start: None. 30.10: the direction skill tells the session to run resume after
-    compaction, it did not, and the rules from the backlog documents fell out of its context."""
+    compaction, it did not, and the rules from the backlog documents fell out of its context. fresh - after /clear
+    (a direction asked what was decided looked into Claude Code's own memory, not into its backlog: 4 of 5): the
+    direction's session alone, its backlog alone."""
     import glob
     import time
     import platforms
@@ -99,7 +105,7 @@ def compacted_context(session, state_dir, run=None, start=None):
     if sess.get("kind") == "hub" or left < 1:
         return None
     if not slug:
-        return task_context(st, session, state_dir)
+        return None if fresh else task_context(st, session, state_dir)
     try:
         r = (run or platforms.current.run)(
             [sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "hub"),
@@ -111,7 +117,7 @@ def compacted_context(session, state_dir, run=None, start=None):
     out = "\n".join(x if len(x) <= LINE_CHARS else x[:LINE_CHARS] + "…" for x in full.split("\n"))
     if r.returncode or not out:
         return None
-    head = COMPACTED.format(slug=slug)
+    head = (FRESH if fresh else COMPACTED).format(slug=slug)
     whole = head + "\n\n" + out
     if out == full and len(whole) <= CONTEXT_CHARS and whole.count("\n") < CONTEXT_LINES:
         return whole
@@ -200,29 +206,30 @@ def main():
         from core import perms, spool
         perms.private()   # the fact and the spool are for the hub's user only (core/perms.py)
         spool.put(os.path.join(state_dir, "spool"), found[0], session, found[1], src="hook")
-    if found and found[0] == "session.compacted":   # after the fact: a failure here must not lose it
-        context = compacted_context(session, state_dir, start=start)
+    fresh = bool(found) and found[0] == "session.started" and found[1].get("source") == "clear"
+    if fresh or found and found[0] == "session.compacted":   # after the fact: a failure here must not lose it
+        context = compacted_context(session, state_dir, start=start, fresh=fresh)
         if context:   # UTF-8 as is: \uXXXX escapes would make the output six times longer
             sys.stdout.buffer.write(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
                                                                        "additionalContext": context}},
                                                ensure_ascii=False).encode("utf-8"))
 
 
-def context_main():
-    """`hub_hook.py --compacted`: only the context after a compaction, on stdout as UTF-8, no fact to the spool — for a
+def context_main(fresh=False):
+    """`hub_hook.py --compacted` (`--cleared`: fresh, after /clear): only the context after a compaction, on stdout as UTF-8, no fact to the spool — for a
     host whose session calls no hooks of the core (Codex app-server, hosts/codex_life.py); the session and the state
     folder are in HUB_SESSION and HUB_STATE_DIR, as for the hook."""
     import time
     start = time.monotonic()
     session, state_dir = os.environ.get("HUB_SESSION"), os.environ.get("HUB_STATE_DIR")
-    context = compacted_context(session, state_dir, start=start) if session and state_dir else None
+    context = compacted_context(session, state_dir, start=start, fresh=fresh) if session and state_dir else None
     if context:
         sys.stdout.buffer.write(context.encode("utf-8"))
 
 
 if __name__ == "__main__":
     try:
-        context_main() if sys.argv[1:] == ["--compacted"] else main()
+        context_main(sys.argv[1] == "--cleared") if sys.argv[1:] in (["--compacted"], ["--cleared"]) else main()
     except Exception as e:  # the hook must not break the session
         try:
             with open(os.path.join(os.environ.get("HUB_STATE_DIR", "/tmp"), "hook-errors.log"), "a") as f:

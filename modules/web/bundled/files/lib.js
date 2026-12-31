@@ -39,15 +39,16 @@ const enc = encodeURIComponent;
 // a preview: /api/file scales a picture and gives a video's frame (?w=); "Files" gives the file itself. The address carries which
 // writing of the file it is: a browser keeps a picture by its address, one written over at the same path stayed the old one
 const version = (it) => `&v=${enc(`${it.ts}-${it.size ?? ""}`)}`;
+const inFiles = (it) => it.source || it.path;   // of a sent file: its source while "Files" shows it (path is the kept copy)
 export const thumbOf = (it, w = 360) => it.api ? `/api/file?path=${enc(it.api)}&w=${w}${version(it)}`
-  : it.files ? `${filesOrigin()}/raw?path=${enc(it.path)}${version(it)}` : null;
-export const fileOf = (it) => it.api ? `/api/file?path=${enc(it.api)}` : `${filesOrigin()}/raw?path=${enc(it.path)}`;
+  : it.files ? `${filesOrigin()}/raw?path=${enc(inFiles(it))}${version(it)}` : null;
+export const fileOf = (it) => it.api ? `/api/file?path=${enc(it.api)}` : `${filesOrigin()}/raw?path=${enc(inFiles(it))}`;
 
 export const filesHome = () => `${filesOrigin()}/?${themeParam()}`;   // "Files" on its list of project folders
 
 // the link a path in the feed has (markdown.js fileLink): the source, and the sent copy when the source is gone
 export function openInFiles(it, session) {
-  const q = [`path=${enc(it.copy && !it.files ? it.copy : it.path)}`];
+  const q = [`path=${enc(it.copy && !it.files ? it.copy : inFiles(it))}`];
   if (it.copy && it.files) q.push(`alt=${enc(it.copy)}`);
   if (session || it.session) q.push(`session=${enc(session || it.session)}`);
   return `${filesOrigin()}/open?${q.join("&")}&${themeParam()}`;
@@ -127,7 +128,7 @@ export function tile(hub, it, { list, row = false, agent = true, onMenu, onOpen 
   txt.append(meta);
   if (row || !pic) head.append(txt); else b.append(txt);
   if (row || !pic) b.prepend(head);
-  b.title = it.path;
+  b.title = inFiles(it);
   on(b, "click", "open", () => (onOpen ? onOpen(it) : open(it, list(), hub)));
   if (onMenu) on(b, "contextmenu", "menu", (n, e) => { e.preventDefault(); onMenu(it, n); });
   return b;

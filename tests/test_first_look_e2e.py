@@ -9,10 +9,8 @@ import threading
 import unittest
 from unittest import mock
 
-from core import i18n
 from tests import test_first_screen_e2e as F
 from tests import test_resume_e2e as R
-from tests import waiting
 
 RECTS = "[...%s.querySelectorAll('h1, .first-sub, .first-do, .first-sign p, .first-sign .btn')].map((n) => { const r = n.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); })"
 # every frame from now on: what `js` gives, kept in window.__seen without repeats
@@ -68,10 +66,6 @@ class Sign(F.First):
         self.assertTrue(got[0]["until"])
         self.assertEqual(*got[1]["eval"])
 
-    def speaks(self, lang):
-        with self.web.tail.reading:
-            return i18n.current() == lang and self.web.tail.ready
-
     def test_a_low_window_shows_the_whole_screen(self):
         fits = "(() => { const n = document.querySelector('main .feed-inner'), b = document.querySelector('.first-load').getBoundingClientRect(), f = n.getBoundingClientRect(); return [n.scrollHeight - n.clientHeight, b.bottom <= f.bottom]; })()"
         cfg = os.path.join(self.state, "hub-lang.json")
@@ -79,8 +73,7 @@ class Sign(F.First):
         for look, lang in itertools.product(("core:clean", "core:classic"), ("en", "ru", "de")):
             with open(cfg, "w", encoding="utf-8") as f:
                 json.dump({"update": {"enabled": False}, "language": lang}, f)
-            # the reader looks at the language every 2 s and reads the journal anew: "Loading" for a moment, not amid the measures
-            self.assertTrue(waiting.until(lambda: self.speaks(lang)), lang)
+            self.hub_speaks(lang)
             heights = (648, 690, 691, 701, 735, 736, 761)
             steps = [x for h in heights for x in ({"size": [1040, h]}, {"sleep": 200}, {"eval": fits})]
             got = self.open(self.until("!!document.querySelector('.first-load')"), {"sleep": 500}, *steps, size=(1040, 900), look=look)

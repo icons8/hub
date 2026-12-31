@@ -32,7 +32,7 @@ from core.coretext import T  # noqa: E402
 from core.reducer import NAME  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from hosts import worktree  # noqa: E402
-from modules.files import corestate, imgthumb, lost, mediacsp, netpaths, paths, signin as filesignin  # noqa: E402
+from modules.files import corestate, imgthumb, lost, mediacsp, netpaths, paths, sentcopy, signin as filesignin  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -670,7 +670,7 @@ class Files:
 
     def read(self, root, rel, local=False, lang=None):
         lang = lang or self.lang
-        real = self.resolve(root, rel, local)
+        real = sentcopy.resolve(self, root, rel, local)
         if not real or not os.path.isfile(real):
             return 404, {"error": say(lang, "files.no_file")}
         size = os.path.getsize(real)
@@ -1230,11 +1230,7 @@ class Files:
                 if url.path == "/open":
                     found = paths.find(q.get("path", ""), files.link_cwd(q),
                                        extra=[os.path.dirname(catalog.config_path(files.state_dir))])
-                    hit = files.locate(found, self.local()) if found else None
-                    if not hit and q.get("alt"):   # the source of a sent file was deleted: its copy is in the attachments (hub send-file)
-                        from modules.web import attach
-                        kept = attach.inside(files.state_dir, q["alt"])
-                        hit = files.locate(kept, self.local()) if kept else None
+                    hit = sentcopy.opened(files, found, q.get("alt"), self.local())
                     if not hit:
                         return self.send(404, *lost.answer(STATIC, self.headers, self.lang(), web_port(), lost.asked(url.query), q.get("embed") == "1"))
                     # to a line; which session it was opened from: file comments go to it
@@ -1254,7 +1250,7 @@ class Files:
                 if url.path == "/api/sessions":
                     return self.send(200, files.sessions(q.get("path", "")))
                 if url.path == "/api/stat":
-                    real = files.resolve(q.get("root", ""), q.get("path", ""), self.local())
+                    real = sentcopy.resolve(files, q.get("root", ""), q.get("path", ""), self.local())
                     if not real or not os.path.isfile(real):
                         return self.send(404, {"error": say(self.lang, "files.no_file")})
                     st = os.stat(real)
@@ -1286,7 +1282,7 @@ class Files:
                         # by full path: an image from a session step on the hub page; permissions as for /open
                         hit = files.locate(q["path"], self.local())
                         q = {**q, "root": hit[0], "path": hit[1]} if hit else {}   # download, as: the same
-                    real = files.resolve(q.get("root", ""), q.get("path", ""), self.local())
+                    real = sentcopy.resolve(files, q.get("root", ""), q.get("path", ""), self.local())
                     if not real or not os.path.isfile(real):
                         return self.send(404, {"error": say(self.lang, "files.no_file")})
                     name, kind = os.path.basename(real), mime_of(real) or "application/octet-stream"
@@ -1308,7 +1304,7 @@ class Files:
                     if mark:   # the page key is on: the report goes to its marked address, its own files follow it there
                         return self.send(303, b"", "text/plain", {"Location": f"/render/~{mark}/{root}/{rel}" + (
                             "?" + url.query if url.query else ""), "Referrer-Policy": "no-referrer"})
-                    real = files.resolve(unquote(root), "/".join(unquote(p) for p in rel.split("/")), self.local())
+                    real = sentcopy.resolve(files, unquote(root), "/".join(unquote(p) for p in rel.split("/")), self.local())
                     if not real or not os.path.isfile(real):
                         return self.send(404, {"error": say(self.lang, "files.no_file")})
                     kind = mime_of(real) or "application/octet-stream"

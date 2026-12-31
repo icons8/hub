@@ -95,6 +95,7 @@ class PasteTile(PageInChrome):
         env.start()
         self.addCleanup(env.stop)
         self.stand([("pasted-6.txt", b"Hello world:")])
+        self.hub_speaks("ar")
         order = """(() => { const at = (n, i) => { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1);
           return r.getBoundingClientRect().left; }, t = document.querySelector('.feed .pt-title').firstChild,
           s = document.querySelector('.feed .pt-size');

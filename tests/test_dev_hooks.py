@@ -268,6 +268,42 @@ class PrePush(Repo):
             self.assertFalse(leak_gate.private(lists, "public", url), url)
 
 
+class RangeInProcesses(Repo):
+    """The commits of a range read by several processes (tools/push_main.py): none is missed, the answer is the same."""
+
+    def dirty(self, n):
+        """n commits, each with a forbidden string of its own and a second branch merged among them -> their range and shas."""
+        base = self.git("rev-parse", "HEAD").stdout.strip()
+        for i in range(n):
+            if i == n // 2:
+                self.git("checkout", "-q", "-b", "side", base)
+                self.put("core/side.py", "S = 'acme-internal'\n")
+                self.commit(verify=False)
+                self.git("checkout", "-q", "main")
+                self.git("merge", "-q", "--no-ff", "--no-verify", "-m", "Merge acme-internal", "side")
+            self.put(f"core/n{i}.py", f"N = 'acme-internal {i}'\n")
+            self.commit(verify=False)
+        tip = self.git("rev-parse", "HEAD").stdout.strip()
+        return [tip, f"^{base}"], self.git("rev-list", *[tip, f"^{base}"]).stdout.split()
+
+    def test_every_commit_is_read_and_the_answer_is_that_of_one_process(self):
+        revs, commits = self.dirty(9)
+        self.assertEqual(len(commits), 11)   # the side branch's and the merge too
+        got = leak_gate.range_problems(self.repo, revs, workers=4)
+        self.assertEqual({c[:12] for c in commits} - {x[:12] for x in got}, set())
+        self.assertEqual(got, leak_gate.range_problems(self.repo, revs))
+
+    def test_a_check_that_breaks_in_a_process_is_never_a_clean_range(self):
+        revs, commits = self.dirty(2)
+        with self.assertRaises(leak_gate.Bad):   # no such commit: git refuses in the process
+            leak_gate.commits_problems(self.repo, [*commits, "f" * 40], leak_gate.Lists(self.repo), frozenset(), 3)
+
+    def test_the_processes_take_only_the_free_cores(self):
+        self.assertEqual([leak_gate.free_workers(16, 5.4), leak_gate.free_workers(8, 4.0), leak_gate.free_workers(8, 30.0)],
+                         [6, 4, 1])
+        self.assertEqual([leak_gate.free_workers(16, 5.4, kept=8), leak_gate.free_workers(8, 1.0, kept=8)], [2, 1])
+
+
 class PreRebase(Repo):
     def test_a_branch_of_another_history_is_not_rebased(self):
         self.git("checkout", "-q", "--orphan", "old")

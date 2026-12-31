@@ -5,7 +5,9 @@ hub-up runs at; sessions and plugin processes stay below normal (their heavy com
 
 macOS: the hub service is Interactive (deploy/mac/app.py — a Standard job's light resource limits slowed the core's loop
 under load until it read the sessions' facts minutes late); its heavy children start under the utility QoS clamp, at
-the level every child of a Standard job had."""
+the level every child of a Standard job had.
+
+Linux and macOS: heavy children start at nice BELOW, or a session's build shares the processor with the page as an equal."""
 import tests  # noqa: F401 — hide the machine's settings
 import os
 import shutil
@@ -16,7 +18,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from platforms import posix, windows, windows_priority
+from platforms import posix, posix_priority, windows, windows_priority
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIN = unittest.skipUnless(os.name == "nt", "priority classes exist only on Windows")
@@ -70,10 +72,74 @@ class Background(unittest.TestCase):
         self.addCleanup(host.kill_server)
         self.assertIn(0x4000, seen)
 
+    def at(self, nice):
+        """This process is at that nice, and the made-up programs can start."""
+        for name, fake in (("_nice_now", lambda: nice), ("_starts", lambda path: True)):
+            p = mock.patch.object(posix_priority, name, fake)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_heavy_work_starts_at_a_higher_nice_and_only_once(self):
+        with mock.patch.dict(os.environ, {posix.INTERACTIVE: "1"}), \
+                mock.patch.object(posix.os.path, "exists", lambda p: p == posix.TASKPOLICY), \
+                mock.patch.object(posix.shutil, "which", lambda c: None if c == "no-such-program" else "/bin/" + c, create=True):
+            self.at(0)
+            self.assertEqual(posix.below_hub(["claude", "-p"], platform="linux"), ["/bin/nice", "-n", "5", "claude", "-p"])
+            self.assertEqual(posix.below_hub(["claude"], platform="darwin"),
+                             ["/bin/nice", "-n", "5", posix.TASKPOLICY, "-c", "utility", "claude"])
+            self.assertEqual(posix.below_hub(["no-such-program"], platform="linux"), ["no-such-program"])   # Popen raises
+            self.at(3)   # a hub started a little below: to the same level, not five more
+            self.assertEqual(posix.below_hub(["claude"], platform="linux"), ["/bin/nice", "-n", "2", "claude"])
+            for there in (posix_priority.BELOW, 19):
+                self.at(there)
+                self.assertEqual(posix.below_hub(["claude"], platform="linux"), ["claude"])
+        self.at(0)
+        with mock.patch.object(posix.shutil, "which", lambda c: None if c == "nice" else "/bin/" + c, create=True):
+            self.assertEqual(posix.below_hub(["claude"], platform="linux"), ["claude"])   # no such program here
+
+    @unittest.skipUnless(hasattr(os, "nice") and shutil.which("nice"), "Windows: background()")
+    def test_a_child_and_its_children_run_below_and_the_pid_is_the_programs(self):
+        here = os.nice(0)
+        child = "import os, subprocess, sys; print(os.getpid(), os.nice(0), subprocess.run([sys.executable, '-c', " \
+                "'import os; print(os.nice(0))'], capture_output=True, text=True).stdout.strip())"
+        p = subprocess.Popen(posix.below_hub([sys.executable, "-c", child]), stdout=subprocess.PIPE, text=True)
+        pid, own, inherited = map(int, p.communicate(timeout=60)[0].split())
+        self.assertEqual((pid, own, inherited), (p.pid, max(here, posix_priority.BELOW), max(here, posix_priority.BELOW)))
+
+    @unittest.skipUnless(os.name == "posix", "shebangs")
+    def test_a_program_that_cannot_start_still_raises(self):
+        # review: under `nice` it was a process that ended with 127, and hub-up said "started" of a plugin whose
+        # interpreter is gone, instead of "did not start: …"
+        d = tempfile.mkdtemp(prefix="prio-start-")
+        self.addCleanup(platforms.current.rmtree, d)
+        path = os.path.join(d, "run")
+        for head, starts in (("#!/no/such/python3 -u\n", False), ("#!/bin/sh\nexit 0\n", True),
+                             ("#! /usr/bin/env sh\nexit 0\n", True)):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(head)
+            os.chmod(path, 0o755)
+            with mock.patch.object(posix_priority, "_nice_now", lambda: 0):
+                cmd = posix.below_hub([path], platform="linux")
+                self.assertEqual(posix.below_hub(["./run"], cwd=d, platform="linux")[-1:], ["./run"])
+            self.assertEqual(cmd != [path], starts, head)
+            if starts:
+                self.assertEqual(subprocess.run(cmd).returncode, 0)
+            else:
+                self.assertRaises(OSError, subprocess.Popen, cmd)
+
+    @unittest.skipUnless(hasattr(os, "nice"), "Windows: background()")
+    def test_a_background_job_started_below_the_hub_gives_way_no_further_than_before(self):
+        # review: the self-check of an update went from nice 10 to 15, against the same time limit
+        code = "import os, sys; sys.path.insert(0, sys.argv[1]); from platforms import posix; posix.give_way(); print(os.nice(0))"
+        out = subprocess.run(posix.below_hub([sys.executable, "-c", code, REPO]), capture_output=True, text=True, timeout=60)
+        here = os.nice(0)
+        self.assertEqual(int(out.stdout), min(19, here + 5 if here >= posix_priority.BELOW else posix.GIVE_WAY), out.stderr)
+
     def test_mac_starts_heavy_work_under_the_utility_clamp(self):
         service = mock.patch.dict(os.environ, {posix.INTERACTIVE: "1"})
         service.start()
         self.addCleanup(service.stop)
+        self.at(posix_priority.BELOW)   # the clamp alone; nice is below
         with mock.patch.object(posix.os.path, "exists", lambda p: p == "/usr/sbin/taskpolicy"), \
                 mock.patch.object(posix.shutil, "which", lambda c: "/bin/" + c, create=True):
             self.assertEqual(posix.below_hub(["claude", "-p"], platform="darwin"),
@@ -89,7 +155,7 @@ class Background(unittest.TestCase):
             # a program relative to the folder it starts in (a plugin's ./run) is looked for there
             self.assertEqual(posix.below_hub(["./run"], cwd="/home/x/ext", platform="darwin"),
                              ["/usr/sbin/taskpolicy", "-c", "utility", "./run"])
-        self.assertEqual(posix.below_hub(["claude"], platform="linux"), ["claude"])
+            self.assertEqual(posix.below_hub(["./run"], cwd="/home/x/ext", platform="linux"), ["./run"])   # no such clamp
         self.assertEqual(windows.below_hub(["claude"]), ["claude"])
 
     def test_without_the_interactive_service_nothing_is_clamped(self):
@@ -97,6 +163,7 @@ class Background(unittest.TestCase):
         # terminal: the children start as they did
         with mock.patch.dict(os.environ), mock.patch.object(posix.os.path, "exists", lambda p: True), \
                 mock.patch.object(posix.shutil, "which", lambda c: "/bin/" + c, create=True):
+            self.at(posix_priority.BELOW)
             os.environ.pop(posix.INTERACTIVE, None)
             self.assertEqual(posix.below_hub(["claude", "-p"], platform="darwin"), ["claude", "-p"])
             os.environ[posix.INTERACTIVE] = "0"
@@ -108,7 +175,7 @@ class Background(unittest.TestCase):
         probe = "import os, sys; print(os.getpid(), sys.argv[1:])"
         with mock.patch.dict(os.environ, {posix.INTERACTIVE: "1"}):
             cmd = posix.below_hub([sys.executable, "-c", probe, "x"], platform="darwin")
-        self.assertEqual(cmd[0], posix.TASKPOLICY)
+        self.assertIn(posix.TASKPOLICY, cmd)
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True)
         out = p.communicate(timeout=60)[0].split(None, 1)
         self.assertEqual(int(out[0]), p.pid)

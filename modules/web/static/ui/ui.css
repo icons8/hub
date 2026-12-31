@@ -1,0 +1,23 @@
+/* hub.ui: what the page's own rules lack for its components, all of them in this one sheet (one request at the start, however many
+   components there are). Only under html.th-clean and only on the ui-… classes, which nothing of the core has */
+
+/* ---- button, iconButton: the page's .btn draws them ---- */
+/* a label is never wider than its place: the longest word breaks. Not `anywhere`: it lets a tight row squeeze "Save" into "Sa/ve" */
+html.th-clean .ui-button:not(.ui-icon-button) { max-width: 100%; overflow-wrap: break-word; }
+html.th-clean .ui-button > .ui-label { min-width: 0; }
+/* while the promise of onClick is pending: the look of :disabled, which itself would take the focus away. :is(…, #ui-button) weighs as
+   an id: the page's rules of :hover differ by tone and by place, and here none of them acts */
+html.th-clean .ui-button.ui-waiting:is(.btn, #ui-button) { background: var(--c-fill); color: var(--c-t3); cursor: not-allowed; transform: none; }
+html.th-clean .ui-button.ui-waiting.quiet:is(.btn, #ui-button) { background: none; }
+/* loading: the spinner over the hidden label, so the button keeps its width */
+html.th-clean .btn.ui-loading { position: relative; cursor: progress; }
+html.th-clean .btn.ui-loading > :not(.spin-dot) { opacity: 0; }
+html.th-clean .btn.ui-loading > .spin-dot { position: absolute; inset: 0; margin: auto; border-width: 1.5px; }
+/* iconButton: a square of the button's height, the colours of the magnifier in a chat's header */
+html.th-clean .btn.ui-icon-button { justify-content: center; width: calc(24px * var(--c-rel)); padding: 0; }
+html.th-clean .btn.ui-icon-button .icon { color: inherit; }
+html.th-clean .btn.ui-icon-button.quiet:not(:disabled) { color: var(--c-t2); }
+html.th-clean .btn.ui-icon-button.quiet:focus-visible { color: var(--c-t1); }
+@media (hover: hover) and (pointer: fine) {
+  html.th-clean .btn.ui-icon-button.quiet:hover:not(:disabled) { background: var(--c-fill); color: var(--c-t1); }
+}

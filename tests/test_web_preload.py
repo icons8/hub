@@ -98,8 +98,8 @@ class Page(WebTest):
         self.assertIn(f"/static/v/{ver}/js/main.js", hinted)
         self.assertEqual(len(hinted), len(set(hinted)))   # the entry is announced once, not by two mechanisms
         self.assertGreater(len(hinted), 30)
-        # the page's modules and the Clean theme's (clean/clean.js, imported by main.js)
-        self.assertTrue(all(u.startswith((f"/static/v/{ver}/js/", f"/static/v/{ver}/clean/")) for u in hinted), hinted)
+        # the page's modules, the Clean theme's (clean/clean.js, imported by main.js) and the components' (ui/index.js, by ext.js)
+        self.assertTrue(all(u.startswith((f"/static/v/{ver}/js/", f"/static/v/{ver}/clean/", f"/static/v/{ver}/ui/")) for u in hinted), hinted)
         # the import map comes first: a hint is resolved through it
         self.assertLess(head.index('type="importmap"'), head.index('rel="modulepreload"'))
         for url in hinted:

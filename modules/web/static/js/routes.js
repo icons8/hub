@@ -32,6 +32,7 @@ export const ROUTES = [
   }, tour: () => sessions().slice(0, 1).map((n) => "#/kit/" + enc(n)) },
   { name: "flow", at: is("#/flow", ":x:flow"), tour: () => [] },   // Flow is a preinstalled plugin (bundled/flow), the old address
   { name: "updates", at: is("#/updates", ":updates"), tour: () => ["#/updates"] },
+  { name: "how", at: is("#/how", ":how"), tour: () => ["#/how"] },   // "How to work with Hub" (how.js)
   { name: "sessions", at: is("#/sessions", ":sessions"), tour: () => ["#/sessions"] },   // phone: the session list sits behind the "All sessions" button; on a wide screen — the hub feed
   // a plugin view; since 1.28 also with the item's params (#/x/<id>?k=v)
   { name: "view", at: (hash) => { const x = routeOf(hash); return x ? ":x:" + x.id : undefined; }, tour: () => viewIds().map((id) => "#/x/" + id) },

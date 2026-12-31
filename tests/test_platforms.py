@@ -1433,8 +1433,16 @@ class WindowsPrivateFiles(unittest.TestCase):
         if not shutil.which("ssh-keygen"):
             self.skipTest("no ssh-keygen (OpenSSH Client)")
         key, enc = os.path.join(self.cfg, "bus", "key"), os.path.join(self.cfg, "bus", "enc.key")
-        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True, stdin=subprocess.DEVNULL,
-                       capture_output=True)
+        err = os.path.join(self.top, "err")
+
+        def keygen(args, stdin):   # stderr into a file: with it in a pipe ssh-keygen on Windows can hang (core/bus.py _keygen)
+            with open(err, "wb") as f:
+                return subprocess.run(["ssh-keygen", *args], stdin=stdin, stdout=subprocess.DEVNULL, stderr=f, timeout=60).returncode
+
+        def said():
+            with open(err, encoding="utf-8", errors="replace") as f:
+                return f.read()
+        self.assertEqual(keygen(["-q", "-t", "ed25519", "-N", "", "-f", key], subprocess.DEVNULL), 0, said())
         with open(enc, "wb") as f:
             f.write(b"\0" * 32)
         data = os.path.join(self.top, "data")
@@ -1443,9 +1451,8 @@ class WindowsPrivateFiles(unittest.TestCase):
 
         def sign():
             with open(data, "rb") as f:
-                r = subprocess.run(["ssh-keygen", "-Y", "sign", "-f", key, "-n", "test"], stdin=f, capture_output=True)
-            return r.returncode
-        self.assertEqual(sign(), 0)
+                return keygen(["-Y", "sign", "-f", key, "-n", "test"], f)
+        self.assertEqual(sign(), 0, said())
         self.icacls(key, "/inheritance:e")   # as the old _reopen did
         self.assertNotEqual(self.inherited(key), [])
         self.assertNotEqual(sign(), 0)   # "Bad permissions": the bus stops
@@ -1453,7 +1460,7 @@ class WindowsPrivateFiles(unittest.TestCase):
         for path in (key, enc):
             self.assertEqual(self.inherited(path), [], path)
             self.assertTrue(windows._closed(windows._dacl(path), windows._user_sid()), path)
-        self.assertEqual(sign(), 0)
+        self.assertEqual(sign(), 0, said())
         self.assertEqual(perms.close_keys(self.cfg), [])   # closed: the next start leaves them
 
 

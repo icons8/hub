@@ -89,7 +89,7 @@ class PageCache(WebTest):
         # module's from /mod/, each marked data-plugin
         tags = re.findall(r'<link rel="stylesheet" href="([^"]+)"([^>]*)>', page)
         links = [h for h, _ in tags if not h.startswith(("/ext/", "/mod/"))]
-        self.assertTrue(links and all(h.startswith((f"/static/v/{ver}/css/", f"/static/v/{ver}/clean/")) for h in links), links)
+        self.assertTrue(links and all(h.startswith((f"/static/v/{ver}/css/", f"/static/v/{ver}/clean/", f"/static/v/{ver}/ui/")) for h in links), links)
         self.assertTrue(all("data-plugin=" in rest for h, rest in tags if h.startswith(("/ext/", "/mod/"))), tags)
         self.assertNotIn('="/static/js/', page)
         self.assertNotIn('="/static/css/', page)
