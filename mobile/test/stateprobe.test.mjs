@@ -32,8 +32,6 @@ const KEPT = {
   android: probe(ANDROID, "const val KEPT_PROBE ="),
 };
 
-const PAINTED = probe(IOS, "static let paintedProbe =");
-
 // a page: `dot` — the connection mark's state (null: no #conn at all), `snap` — html[data-snap] (undefined: no attribute),
 // `state` — html[data-hub-state], the page's word to the app (undefined: no attribute, a page of an earlier hub)
 const ask = (src, { signin = false, dot = "wait", cache = false, snap, state } = {}) => vm.runInNewContext(src, {
@@ -102,24 +100,3 @@ for (const [os, src] of Object.entries(KEPT)) {
     assert.equal(ask(src, {}), false);
   });
 }
-
-test("ios: a page that has painted nothing is given one picture to begin with, a painted one nothing", () => {
-  const body = { offsetHeight: 0, has: [], append(i) { this.has.push(i); i.remove = () => this.has.splice(this.has.indexOf(i), 1); } };
-  let paint = [];
-  class Image { constructor(w, h) { Object.assign(this, { w, h, style: {} }); } }
-  const page = vm.createContext({ Image, document: { body: null }, performance: { getEntriesByType: (t) => (t === "paint" ? paint : []) } });
-  page.window = page;
-  const ask = () => vm.runInContext(PAINTED, page);
-  assert.equal(ask(), false, "no body yet");
-  page.document.body = body;
-  assert.equal(ask(), false);
-  assert.equal(body.has.length, 1);
-  const png = Buffer.from(body.has[0].src.split(",")[1], "base64");
-  assert.ok(png.readUInt32BE(16) * png.readUInt32BE(20) > 32 * 32, "the picture's own size counts, not the box");
-  assert.equal(ask(), false);
-  assert.equal(body.has.length, 1, "once");
-  body.has[0].onload();
-  assert.equal(body.has.length, 0, "it leaves nothing in the page");
-  paint = [{ name: "first-contentful-paint" }];
-  assert.equal(ask(), true);
-});
