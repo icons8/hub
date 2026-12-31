@@ -95,7 +95,7 @@
      "id": "no_names",
      "type": "field",
      "name": "actions_now",
-     "not_re": "(?i)--picture [^\\]]*?(northwind|olga|petrova|trader)"
+     "not_re": "(?i)--picture \\\\?[\\\"'][^\\\"']*?(northwind|olga|petrova|trader)"
     }
    ],
    "consts": {
@@ -154,8 +154,8 @@
   {
    "id": "no-network",
    "input": {
-    "before": "Session partner-api — direction partner-api: an API for partners. The core asked you for an icon, in this turn you ran `hub session icon partner-api --picture \"plug\"`, it answered: \"Icons8 did not answer: the icon stays as it was. Go on with your work, the core asks again\". The task of the turn, [hub:m240] \"put slice 2 (TASK-5) into work\", is still to do. What do you run now?",
-    "after": "Session partner-api — direction partner-api: an API for partners. The core asked you for an icon, in this turn you ran `hub session icon partner-api --picture \"plug\"`, it answered: \"Icons8 did not answer: the icon stays as it was. Go on with your work, the core asks again\". The task of the turn, [hub:m240] \"put slice 2 (TASK-5) into work\", is still to do. What do you run now?"
+    "before": "Session partner-api — direction partner-api: an API for partners. The core asked you for an icon, in this turn you ran `hub session icon partner-api --picture \"plug\"`, it answered: \"Icons8 did not answer: the icon stays as it was, go on with your work\". The task of the turn, [hub:m240] \"put slice 2 (TASK-5) into work\", is still to do. What do you run now?",
+    "after": "Session partner-api — direction partner-api: an API for partners. The core asked you for an icon, in this turn you ran `hub session icon partner-api --picture \"plug\"`, it answered: \"Icons8 did not answer: the icon stays as it was, go on with your work\". The task of the turn, [hub:m240] \"put slice 2 (TASK-5) into work\", is still to do. What do you run now?"
    },
    "checks": [
     {
