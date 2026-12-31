@@ -2216,12 +2216,12 @@ def main(argv):
         for name in rest[1:]:   # abort the current turn of any session, like Stop on the page; the session stays
             put("session.interrupt_requested", name, {})
     elif cmd == "session" and rest[:1] == ["wake"] and len(rest) >= 2:
-        args, about, note = rest[2:], None, None
+        args, about, note, before = rest[2:], None, None, brokenoff.once(current)   # before: read once, ahead of the letter
         if args[:2] == ["-", "--about"]:   # the same as `--about dN -`: left so, the words went as text, stdin unread
             args = [*args[1:], "-"]
         if args[:1] == ["--about"]:   # rework of a task (a mini-hub wakes its executor only this way, with text)
             from core import taskabout
-            about, args, note = taskabout.wake_ref(current, rest[1], args[1:], ME)   # not dN or its mN: refused here
+            about, args, note = taskabout.wake_ref(before, rest[1], args[1:], ME)   # not dN or its mN: refused here
             if not args:
                 about = None   # without text: an ordinary wake-up, as before
                 st = current()
@@ -2233,7 +2233,7 @@ def main(argv):
         if args[:1] == ["--file"] or args == ["-"]:   # the text from a file or stdin, as for hub send (13.11: sessions
             args = text_words(args)                   # gave a wake --file and got a refusal)
         if args and not about and ME:   # a mini-hub reworks only its own task: the one it gave this executor, if one
-            about = own_rework(current(), rest[1])
+            about = own_rework(before(), rest[1])
             note = about and i18n.t("cli.session.wake_about_taken", name=rest[1], task=about)
         if args:   # with a job: wake and hand the task at once (an executor that handed in: owner, hub or its mini-hub)
             seq = put("message.received", None, {"to": rest[1], "text": " ".join(args), "wake": True,
@@ -2243,7 +2243,7 @@ def main(argv):
             queued_note(rest[1], seq)
         else:
             seq = put("session.wake_requested", rest[1])
-        brokenoff.tell(current, ME, rest[1], seq, REJECTED, about)
+        brokenoff.tell(current, before, ME, rest[1], seq, REJECTED, about)
     elif cmd == "session" and rest[:1] == ["reload"] and len(rest) == 2:
         put("session.reload_requested", rest[1])
     elif cmd == "session" and rest[:1] == ["revive"] and len(rest) == 2:
@@ -2304,7 +2304,7 @@ def main(argv):
     elif cmd == "send" and any(f in rest for f in ("--about", "--for")):   # a task, the owner's words, or both
         from core import taskabout
         busy_note(seq := taskabout.send(rest, put, text_or_exit, value_of))
-        brokenoff.tell(current, ME, rest[0], seq, REJECTED, "--about" in rest)
+        brokenoff.tell(*[brokenoff.once(current)] * 2, ME, rest[0], seq, REJECTED, "--about" in rest)
     elif cmd == "send" and len(rest) >= 2:
         now = "--now" in rest   # urgent, without the queue: hub or owner (owner decision 2026-10-09)
         fyi = "--fyi" in rest   # for information: does not wake and does not start a turn; arrives with its next turn
@@ -2343,7 +2343,7 @@ def main(argv):
                 print(i18n.t("cli.send.fyi_later", name=got) + redirect)
         elif not own:
             busy_note(seq)
-            brokenoff.tell(current, ME, name, seq, REJECTED)
+            brokenoff.tell(current, lambda: st, ME, name, seq, REJECTED)
     elif cmd == "answer" and len(rest) >= 2:
         answer(rest[0], rest[1:])
     elif cmd == "allow" and len(rest) == 1:

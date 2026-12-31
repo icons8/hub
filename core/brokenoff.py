@@ -7,9 +7,13 @@ before the core's "continue" is its turn too. A turn nobody asked for (OWN) has 
 
 By a core that says so in core.started (MARK): a journal of an earlier core folds as it was written (the number of a
 STOPPED note already read depends on whether the task was in work)."""
+import functools
+
 from core import executors, forms, i18n, identity, netcut, taskabout
 from core.coretext import T
 from core.machines import DELEGATION, decide
+
+once = functools.cache   # of the state a command reads: once for all that ask for it
 
 MARK = "broke_back"   # core.started and the state: a broken task is back in work from the start of its executor's turn
 OWN = "own"   # the mark of a task whose turn the session began itself: its background or its `hub run` ended, no one said "go on"
@@ -187,9 +191,11 @@ def hint(st, me, name, seq):
                   how="session wake" if executors.dormant(sess) else "send") if ids else None
 
 
-def tell(current, me, name, seq, refused, about=None):
-    """bin/hub prints the hint after the words went out: not over words the core refused or that name the task."""
-    if not about and seq not in refused and (line := hint(current(), me, name, seq)):
+def tell(current, before, me, name, seq, refused, about=None):
+    """bin/hub prints the hint after the words went out: not over words the core refused or that name the task. before: the
+    state the command read ahead of the letter - only the hub is told, others' commands do not read a new one for it."""
+    if me and not about and seq not in refused and (before()["sessions"].get(me) or {}).get("kind") == "hub" \
+            and (line := hint(current(), me, name, seq)):
         print(line)
 
 

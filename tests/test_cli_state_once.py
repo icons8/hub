@@ -45,14 +45,14 @@ class ReadCommandsParseTheStateOnce(unittest.TestCase):
         cls.dir = h.state_dir
         assert journal.read_state_file(cls.dir)["seq"] > 0   # the state file is there
 
-    def opens(self, *args):
+    def opens(self, *args, me=None):
         cfg = os.path.join(self.dir, "config")
         os.makedirs(cfg, exist_ok=True)
         with open(os.path.join(self.dir, "hub.json"), "w") as f:
             json.dump({}, f)
         env = {k: v for k, v in os.environ.items() if k not in ("HUB_LANG", "HUB_SESSION")}   # the owner's terminal:
         env.update(HUB_STATE_DIR=self.dir, HUB_CONFIG=os.path.join(self.dir, "hub.json"),   # its language is looked up
-                   HUB_CONFIG_DIR=cfg, HUB_CLI_WAIT="0")
+                   HUB_CONFIG_DIR=cfg, HUB_CLI_WAIT="0", **({"HUB_SESSION": me} if me else {}))
         p = subprocess.run([sys.executable, "-c", PROBE, HUB, *args], cwd=ROOT, env=env, capture_output=True,
                            text=True, timeout=60)
         # what the command holds is left to the end of the process: the exit does not go over the state to free it
@@ -69,6 +69,15 @@ class ReadCommandsParseTheStateOnce(unittest.TestCase):
 
     def test_task_show(self):
         self.assertEqual(self.opens("task", "show", "d999"), 1)
+
+    def test_a_letter_of_a_session(self):
+        """The hint to the hub about a broken-off task (brokenoff.tell) takes the state the command has read; a letter that
+        names the task reads none for it."""
+        for n, args in ((1, ("send", "s-1", "look again")), (0, ("send", "s-1", "--about", "d1", "look again")),
+                        (1, ("session", "wake", "s-1", "look again")), (0, ("session", "wake", "s-1", "--about", "d1", "look")),
+                        (1, ("session", "wake", "s-1"))):
+            with self.subTest(args=args):
+                self.assertEqual(self.opens(*args, me="s-0"), n)
 
 
 class LanguageFromTheReadState(unittest.TestCase):
