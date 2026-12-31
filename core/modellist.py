@@ -21,7 +21,6 @@ import os
 import queue
 import re
 import subprocess
-import tempfile
 import threading
 import time
 
@@ -195,12 +194,12 @@ def fetch_claude(account=None, spawn=None, timeout=TIMEOUT):
     if spawn is None:
         if os.environ.get("HUB_NO_MODEL"):
             return []
-        from core import realclaude
+        from core import modelcwd, realclaude
         import platforms
         cmd, env = claude_command(realclaude.find()), claude_env(account)
         spawn_now = lambda: subprocess.Popen(  # noqa: E731
             cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-            encoding="utf-8", errors="replace", cwd=tempfile.gettempdir(), env=env, **platforms.current.background())
+            encoding="utf-8", errors="replace", cwd=modelcwd.folder(), env=env, **platforms.current.background())
     else:
         spawn_now = lambda: spawn(claude_command("claude"), {})   # noqa: E731
     try:

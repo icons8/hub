@@ -254,7 +254,7 @@ class Spend:
 
 def ask(system, items, schema, model, effort="low"):
     """One `claude -p` call: (structured answer, USD)."""
-    from core import realclaude
+    from core import modelcwd, realclaude
     if os.environ.get("HUB_NO_MODEL"):   # tests: never the live model
         raise RuntimeError("the model is off (HUB_NO_MODEL)")
     claude = realclaude.find()
@@ -273,7 +273,7 @@ def ask(system, items, schema, model, effort="low"):
                             "--output-format", "json", "--system-prompt-file", path,
                             "--json-schema", json.dumps(schema)],
                            input=json.dumps(items, ensure_ascii=False), capture_output=True, text=True,
-                           encoding="utf-8", timeout=TIMEOUT, cwd=tempfile.gettempdir(),
+                           encoding="utf-8", timeout=TIMEOUT, cwd=modelcwd.folder(),
                            env=env)
     finally:
         os.unlink(path)

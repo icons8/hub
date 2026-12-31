@@ -309,15 +309,14 @@ def _claude(text, prompt, schema, quick=True, account=None, by="watch"):
     if os.environ.get("HUB_NO_MODEL"):   # tests: do not call the live model
         raise ValueError("claude -p: the model is off (HUB_NO_MODEL)")
     import subprocess
-    import tempfile
-    from core import realclaude
+    from core import modelcwd, realclaude
     claude = realclaude.find()   # from a session, "claude" in PATH is its wrapper
     try:
         r = subprocess.run([claude, "-p", "--model", "haiku", *(["--effort", "low"] if quick else []),
                             "--tools", "", "--setting-sources", "",
                             "--strict-mcp-config", "--no-session-persistence", "--output-format", "json",
                             "--system-prompt", prompt, "--json-schema", json.dumps(schema)],
-                           input=text, capture_output=True, text=True, timeout=90, cwd=tempfile.gettempdir(),
+                           input=text, capture_output=True, text=True, timeout=90, cwd=modelcwd.folder(),
                            env={**model_env(account=account), **(QUICK if quick else {})})
     except subprocess.TimeoutExpired as e:
         raise OSError(f"claude -p: no answer within {e.timeout} s") from e

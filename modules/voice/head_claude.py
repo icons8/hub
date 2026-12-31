@@ -7,7 +7,6 @@ import collections
 import json
 import os
 import subprocess
-import tempfile
 import threading
 
 from modules.voice import held
@@ -23,14 +22,14 @@ def command(exe, model, prompt):
 
 
 def _spawn(model, prompt, account):
-    from core import modellist, realclaude
+    from core import modelcwd, modellist, realclaude
     if os.environ.get("HUB_NO_MODEL"):   # tests: no live model
         raise OSError("no model")
     env = {**modellist.claude_env(account), "CLAUDE_CODE_MAX_OUTPUT_TOKENS": TOKENS, "DISABLE_NON_ESSENTIAL_MODEL_CALLS": "1",
            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
     p = subprocess.Popen(command(realclaude.find(), model, prompt), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", bufsize=1,
-                         cwd=tempfile.gettempdir(), env=env)
+                         cwd=modelcwd.folder(), env=env)
     held.go_first(p)   # its answer is waited for; it counts nothing itself, so it takes nothing from the page
     return p
 
