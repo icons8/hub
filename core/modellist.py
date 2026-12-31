@@ -24,7 +24,7 @@ import subprocess
 import threading
 import time
 
-from core import engines
+from core import engines, modelcwd
 
 FRESH = 15 * 60   # s; Codex keeps its own catalog for 5 min, a short process per engine every 15 min while a page is open
 CLAUDE_FILE = "claude-models.json"
@@ -194,7 +194,7 @@ def fetch_claude(account=None, spawn=None, timeout=TIMEOUT):
     if spawn is None:
         if os.environ.get("HUB_NO_MODEL"):
             return []
-        from core import modelcwd, realclaude
+        from core import realclaude
         import platforms
         cmd, env = claude_command(realclaude.find()), claude_env(account)
         spawn_now = lambda: subprocess.Popen(  # noqa: E731

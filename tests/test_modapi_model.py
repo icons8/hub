@@ -163,7 +163,7 @@ class Call(unittest.TestCase):
         return run
 
     def test_the_command_and_its_environment(self):
-        with mock.patch.dict(os.environ, {"HUB_SESSION": "maps", "HUB_STATE_DIR": tempfile.mkdtemp(prefix="modmodel-")}):
+        with mock.patch.dict(os.environ, {"HUB_SESSION": "maps", "HUB_STATE_DIR": "/x"}):
             got = modelcall.call("p", "input", "haiku", None, 512, 30, run=self.run_fake())
         self.assertEqual(got, {"text": "one line", "usd": 0.0021, "model": "claude-haiku-x"})
         cmd, kw = self.calls[0]

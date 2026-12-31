@@ -23,6 +23,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, REPO)
 from core import catalog, coretext, cutturn, forms, journal, langdata, minihub, owner, parking, queuebatch, redact, reducer, restart, spoken, spool  # noqa: E402
 from core import machines  # noqa: E402
+# here, not in _claude: a rollback takes the file from under a running process
+from core import modelcwd  # noqa: E402
 from core.coretext import T  # noqa: E402
 from core.daemon import SLEPT_MIN  # noqa: E402
 from core.machines import COMMAND_CONFIRM_SECONDS  # noqa: E402
@@ -309,7 +311,7 @@ def _claude(text, prompt, schema, quick=True, account=None, by="watch"):
     if os.environ.get("HUB_NO_MODEL"):   # tests: do not call the live model
         raise ValueError("claude -p: the model is off (HUB_NO_MODEL)")
     import subprocess
-    from core import modelcwd, realclaude
+    from core import realclaude
     claude = realclaude.find()   # from a session, "claude" in PATH is its wrapper
     try:
         r = subprocess.run([claude, "-p", "--model", "haiku", *(["--effort", "low"] if quick else []),

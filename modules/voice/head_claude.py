@@ -9,6 +9,7 @@ import os
 import subprocess
 import threading
 
+from core import modelcwd
 from modules.voice import held
 
 MODELS = ("sonnet", "opus")   # Claude Code's names: the latest of the family
@@ -22,7 +23,7 @@ def command(exe, model, prompt):
 
 
 def _spawn(model, prompt, account):
-    from core import modelcwd, modellist, realclaude
+    from core import modellist, realclaude
     if os.environ.get("HUB_NO_MODEL"):   # tests: no live model
         raise OSError("no model")
     env = {**modellist.claude_env(account), "CLAUDE_CODE_MAX_OUTPUT_TOKENS": TOKENS, "DISABLE_NON_ESSENTIAL_MODEL_CALLS": "1",

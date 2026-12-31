@@ -37,8 +37,12 @@ class Base(unittest.TestCase):
         os.makedirs(self.temp)
         with open(os.path.join(self.temp, "left by another program"), "w") as f:
             f.write("x")
+        lexists = os.path.lexists
+
+        def seen(path):   # what lies above this test's root (dotfiles kept in the home folder: a .git) is not its business
+            return lexists(path) and (os.path.basename(path) != ".git" or os.path.commonpath([self.dir, path]) == self.dir)
         for patch in (mock.patch.dict(os.environ, {"HUB_STATE_DIR": self.state, "HUB_NO_MODEL": ""}),
-                      mock.patch.object(tempfile, "tempdir", self.temp)):
+                      mock.patch.object(tempfile, "tempdir", self.temp), mock.patch.object(os.path, "lexists", seen)):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -148,6 +152,21 @@ class Folder(Base):
     def test_a_state_folder_in_a_repository(self):
         os.mkdir(os.path.join(self.dir, ".git"))   # dotfiles kept in the home folder
         self.assertEqual(self.folder(), self.temp)
+        self.assertEqual(os.listdir(self.state), [])
+
+    def test_no_hub_on_the_machine_nothing_is_made(self):
+        home = os.path.join(self.dir, "home")
+        os.mkdir(home)
+        with mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home, "LOCALAPPDATA": home}):
+            os.environ.pop("HUB_STATE_DIR")
+            self.assertEqual(self.folder(), self.temp)
+        self.assertEqual(os.listdir(home), [])
+
+    def test_the_hub_was_uninstalled_under_a_running_process(self):
+        self.folder()
+        platforms.current.rmtree(self.state)
+        self.assertEqual(self.folder(), self.temp)
+        self.assertFalse(os.path.exists(self.state))
 
 
 if __name__ == "__main__":

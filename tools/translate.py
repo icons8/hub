@@ -37,7 +37,7 @@ import time
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.join(REPO, "tools"))
-from core import i18n  # noqa: E402
+from core import i18n, modelcwd  # noqa: E402
 
 import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location("i18n_tool", os.path.join(REPO, "tools", "i18n.py"))
@@ -254,7 +254,7 @@ class Spend:
 
 def ask(system, items, schema, model, effort="low"):
     """One `claude -p` call: (structured answer, USD)."""
-    from core import modelcwd, realclaude
+    from core import realclaude
     if os.environ.get("HUB_NO_MODEL"):   # tests: never the live model
         raise RuntimeError("the model is off (HUB_NO_MODEL)")
     claude = realclaude.find()
