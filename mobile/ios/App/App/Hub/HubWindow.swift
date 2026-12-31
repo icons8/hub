@@ -504,7 +504,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
 
     /// WebKit may give a page no frame until the end of its load: half a minute on a hub that does not answer now, whose kept
     /// page the scripts have long drawn - a white window, its swipe back waiting for frames. A page that itself names what its
-    /// first frame waits for gets it as soon as that is in: an empty sheet, together with the page's own in its head.
+    /// first frame waits for gets it as soon as that is in, here an empty sheet: loaded or turned away by the page's policy, it
+    /// ends the hold at once, and the page's own sheets are waited for as before. (iOS before 18.2 does not know `blocking`: the
+    /// loading screen stays there until the load ends, with its "Back to hubs".)
     static let firstFrame = "(() => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.setAttribute('blocking', 'render');"
         + " l.href = 'data:text/css,'; l.onload = l.onerror = () => l.remove(); document.documentElement.append(l); })()"
 
@@ -649,7 +651,6 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         c.addUserScript(WKUserScript(source: PageRestore.deadMark, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        // in a world of its own: the page's policy allows no sheet but the hub's
         c.addUserScript(WKUserScript(source: Self.firstFrame, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.foldWorld))
         c.addUserScript(WKUserScript(source: Fold.write(fold, guardTop: true), injectionTime: .atDocumentStart,
                                      forMainFrameOnly: true, in: Self.foldWorld))
