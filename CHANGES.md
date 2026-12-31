@@ -5,6 +5,17 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2027-01-01
+
+- An executor no longer stays on "starting" for hours. On a Mac short of memory for pipes, git and the hub could wait for
+  each other for good while the working copy of a big repo was being made, and every next executor of that repo waited
+  behind it. Now git reads its input from a file, so its time limit holds. An executor still waits for the other copies of
+  the same repo that are being made one after another; when none of them moves for 30 minutes, whoever asked for it hears
+  that the repo is busy. Nothing to set; works after `hub restart` — thanks: @Eugenius-S (PR #319)
+- A letter or a rework that wakes a session's own sleeping or parked executor while all its places are taken still goes at
+  once, and the sender is told so: `hub send` and `hub session wake` print how many executors will be working and what the
+  limit is — thanks: @kalimullin (PR #325)
+
 ## 2026-12-31
 
 - Plugins can take ready-made buttons from the page: `hub.ui.button` and `hub.ui.iconButton` look like the hub's own in light
@@ -60,14 +71,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   gives the command with the number, and `hub send` or `hub session wake` of the hub that names no task says at once which one
   broke off and how to go on with it. A turn that breaks again or has nothing to continue leaves the task broken off, with no
   second STOPPED, also when it breaks after "waiting for the build". Restart the whole hub — thanks: @kalimullin (PR #324)
-- An executor no longer stays on "starting" for hours. On a Mac short of memory for pipes, git and the hub could wait for
-  each other for good while the working copy of a big repo was being made, and every next executor of that repo waited
-  behind it. Now git reads its input from a file, so its time limit holds. An executor still waits for the other copies of
-  the same repo that are being made one after another; when none of them moves for 30 minutes, whoever asked for it hears
-  that the repo is busy. Nothing to set; works after `hub restart` — thanks: @Eugenius-S (PR #319)
-- A letter or a rework that wakes a session's own sleeping or parked executor while all its places are taken still goes at
-  once, and the sender is told so: `hub send` and `hub session wake` print how many executors will be working and what the
-  limit is — thanks: @kalimullin (PR #325)
 
 ### For sessions
 - The core's note "Executor … handed in its task and fell asleep. The lessons …": when there is nothing to record and
