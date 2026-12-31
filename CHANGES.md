@@ -45,6 +45,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   woken for it. An icon you picked is never replaced, and it goes with the direction to another lead; "Pick automatically" asks
   the session for another one, and the old one stays until it comes. With the setting off you pick the icons yourself, as before.
   Needs `hub restart` — thanks: @kalimullin (PR #321)
+- The page and the hub itself answer sooner while your sessions build or run tests: on Linux and macOS what sessions start now
+  gives way to them when the processor is short (nice 5), and goes at full speed when it is not. Before, a build
+  took the processor from the page as an equal. Windows had it already. Nothing to set; works after `hub restart`, for a
+  session from its next start
 
 ### For sessions
 - The core's note "Executor … handed in its task and fell asleep. The lessons …": when there is nothing to record and

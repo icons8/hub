@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import platforms
 from core import hubrun, reducer, runjobs
@@ -236,6 +237,16 @@ class Systemd(unittest.TestCase):
         R.returncode, R.stderr = 1, "Failed to connect to bus"
         self.assertEqual(runner._launch_apart(["py"], {"id": "run10", "until_at": time.time() + 60})[2],
                          "systemd-run: Failed to connect to bus")
+
+
+class Apart(unittest.TestCase):
+    def test_a_run_with_no_unit_of_its_own_starts_below_the_hub(self):
+        started = []
+        system = mock.Mock(run_apart_how=lambda env: "session", below_hub=lambda cmd: ["below", *cmd],
+                           popen_detached=lambda cmd, **kw: started.append(cmd))
+        runner = runjobs.Runner(self.enterContext(tempfile.TemporaryDirectory()), lambda *a: None, env={}, platform=system)
+        self.assertEqual(runner._launch_apart(["py", "wrap.py"], {"id": "run11", "until_at": 0}), ("session", None, None))
+        self.assertEqual(started, [["below", "py", "wrap.py"]])
 
 
 class Sweep(unittest.TestCase):

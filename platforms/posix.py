@@ -12,6 +12,8 @@ import sys
 import time
 
 from platforms import TREE_ENV, macapps, real_pid
+from platforms import posix_priority
+from platforms.posix_priority import GIVE_WAY, INTERACTIVE, TASKPOLICY  # noqa: F401
 
 
 # every account of the machine reads the command lines of this account's processes: Linux /proc/<pid>/cmdline (unless
@@ -283,37 +285,14 @@ def background():
     return {}
 
 
-TASKPOLICY = "/usr/sbin/taskpolicy"
-INTERACTIVE = "HUB_SERVICE_INTERACTIVE"   # set by the launchd agent of deploy/mac/app.py (ProcessType Interactive)
-
-
 def below_hub(cmd, cwd=None, platform=sys.platform):
-    """The command of heavy work beside the hub (sessions, plugin processes, archive parses), as it must start so that it
-    does not take the processor from the hub's parts. macOS: the hub service runs as Interactive (deploy/mac/app.py) —
-    a Standard launchd job gets light resource limits, and under load the core's loop got a fraction of a core and read
-    the sessions' facts minutes late; a child would inherit Interactive, so the utility QoS clamp puts it back at the
-    level every job of a Standard service has. Only under that service (its mark INTERACTIVE): a service installed
-    before it, or a hub started from a terminal, keeps its children where they were. taskpolicy execs the command: the
-    pid and the argv stay the program's. cwd: the folder the command starts in (a program path relative to it).
-    Elsewhere unchanged (Linux: give_way for the archive parse; Windows: background())."""
-    if platform != "darwin" or os.environ.get(INTERACTIVE) != "1" or not os.path.exists(TASKPOLICY):
-        return list(cmd)
-    prog = cmd[0] if not cwd or cmd[0].startswith("/") or "/" not in cmd[0] else cwd.rstrip("/") + "/" + cmd[0]
-    if not shutil.which(prog):   # a missing program still raises at Popen, as without the clamp
-        return list(cmd)
-    return [TASKPOLICY, "-c", "utility", *cmd]
-
-
-GIVE_WAY = 10   # the nice increment of a background job that must not slow the hub
+    """The command of heavy work beside the hub, as it must start to give way to the hub's parts (posix_priority)."""
+    return posix_priority.below_hub(cmd, cwd=cwd, platform=platform)
 
 
 def give_way():
-    """This process yields the CPU to the hub: a long background job of the hub itself (the feed's archive parses after
-    a parse version bump — hours of CPU on a big hub). On Windows the priority is given at the start (background())."""
-    try:
-        os.nice(GIVE_WAY)
-    except OSError:   # not allowed here: the job runs as it is
-        pass
+    """This process, a long background job of the hub itself, yields the CPU to the hub (posix_priority)."""
+    posix_priority.give_way()
 
 
 FIRST = 10000   # the most of cgroup v2's cpu.weight; every service and session of the hub together has 100
