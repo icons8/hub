@@ -552,6 +552,9 @@ class Fold(unittest.TestCase):
     def test_the_lessons_note_is_strict_and_names_the_size_and_the_cap(self):
         text = self.lessons_note({"bytes": 238 * 1024, "fixed": 1000, "cap": 250})
         for part in ("only what will change the next decision of a future session",
+                     # 30 of 44 answers in a day said "nothing to record"; only when the turn is about nothing else: the
+                     # page hides every reply of a turn that ends with it, the one to the owner's words too
+                     "nothing to record and nothing else to do or say in this turn — end it with a single \"—\"",
                      "first find the line on that topic — it is there: correct it, do not add one",
                      "one fact — one line, no PR or commit numbers and no dates unless the date is the point",
                      f"with {PIN} at the start of its line", "your CLAUDE.md is 238 KB of the 250 KB cap",

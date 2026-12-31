@@ -3280,7 +3280,7 @@
  "core.msg.lessons_late": "This is not just FYI — record in this turn {where} the lessons from its result: only what will change the next decision of a future session; first find the line on that topic — it is there: correct it, do not add one; one fact — one line, no PR or commit numbers and no dates unless the date is the point ({form}{agent}; the whole result — hub show {name}); no need to answer about it:",
  "core.msg.lessons_no_block": "lessons mentioned without a block",
  "core.msg.lessons_none": "no lessons",
- "core.msg.lessons_take": "The lessons from its result — record {where} only what will change the next decision of a future session: first find the line on that topic — it is there: correct it, do not add one; one fact — one line, no PR or commit numbers and no dates unless the date is the point ({form}{agent}; the whole result — hub show {name}):",
+ "core.msg.lessons_take": "The lessons from its result — record {where} only what will change the next decision of a future session (nothing to record and nothing else to do or say in this turn — end it with a single \"—\"): first find the line on that topic — it is there: correct it, do not add one; one fact — one line, no PR or commit numbers and no dates unless the date is the point ({form}{agent}; the whole result — hub show {name}):",
  "core.msg.lessons_unclear": "It mentioned lessons, but not as a \"Lessons\" block in the result — look yourself (hub show {name}, the task record) and record them {where} ({form}).",
  "core.msg.lessons_unseen": "the core saw no result with lessons",
  "core.msg.lessons_where_agent": "into your CLAUDE.md",

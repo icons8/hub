@@ -4044,11 +4044,11 @@ LESSONS_WHERE_DIRECTION = T("core.msg.lessons_where_direction",
 # what to record of them (owner decision 2026-11-08, "yes, stricter": the profiles grew 0.5-0.7 KB per handed-in
 # executor; on six real notes the text below wrote 92 bytes where "what will be useful" wrote 336 — the lessons were
 # there already, rephrased)
-LESSONS_TAKE = T("core.msg.lessons_take",
-                 "The lessons from its result — record {where} only what will change the next decision of a future "
-                 "session: first find the line on that topic — it is there: correct it, do not add one; one fact — one "
-                 "line, no PR or commit numbers and no dates unless the date is the point ({form}{agent}; the whole "
-                 "result — hub show {name}):")
+LESSONS_TAKE = T("core.msg.lessons_take", "The lessons from its result — record {where} only what will change the next "
+                 "decision of a future session (nothing to record and nothing else to do or say in this turn — end it "
+                 "with a single \"—\"): first find the line on that topic — it is there: correct it, do not add one; "
+                 "one fact — one line, no PR or commit numbers and no dates unless the date is the point "
+                 "({form}{agent}; the whole result — hub show {name}):")
 # a late note rides aside, "FYI": it says this is a job of this turn
 LESSONS_LATE = T("core.msg.lessons_late",
                  "This is not just FYI — record in this turn {where} the lessons from its result: only what will change "

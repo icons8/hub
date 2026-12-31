@@ -40,6 +40,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   its conversation, but not after `/clear`: asked about the project, it often answered from other notes. Now it gets the
   backlog both times, on Claude and on Codex. Works after `hub restart`
 
+### For sessions
+- The core's note "Executor … handed in its task and fell asleep. The lessons …": when there is nothing to record and
+  nothing else to do or say in the turn, end it with a single "—", not with a line that there was nothing to record. The page
+  draws no reply for it, and the owner's list keeps your last real result
+
 ## 2026-12-30
 
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
