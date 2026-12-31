@@ -497,6 +497,18 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     static let keptProbe = "(() => { const r = document.documentElement, h = r.getAttribute('data-hub-state');"
         + " return h !== null ? h === 'cached' || h === 'kept' : r.classList.contains('from-cache'); })()"
 
+    /// The page's first frame is on the screen. WebKit holds it back until the page looks like one: over 200 characters of
+    /// text or 32 x 32 px of pictures, else the end of its load - half a minute for a short chat kept from a hub that does
+    /// not answer now, and until then the window is white. So the first ask gives the page a picture of 64 x 64 that shows
+    /// nothing and leaves at once; the frame follows.
+    static let paintedProbe = "(() => { if (performance.getEntriesByType('paint').length) return true;"
+        + " if (window.__hubPainted || !document.body) return false; window.__hubPainted = true;"
+        + " const i = new Image(64, 64); i.alt = ''; i.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';"
+        + " i.onload = () => { void document.body.offsetHeight; i.remove(); };"
+        + " document.body.append(i); void document.body.offsetHeight; i.src = 'data:image/png;base64,"
+        + "iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQMAAACQp+OdAAAAA1BMVEUAAACnej3aAAAAAXRSTlMAQObYZgAAAA9JREFUeNpjYBgFo4B8AAACQAAB4E0dRAAAAABJRU5ErkJggg==';"
+        + " return false; })()"
+
     /// The page has drawn its first screen: its scripts run (html[data-snap] is on, empty until the first snapshot) and its
     /// list shows something: the list's skeleton on the screen (#sk-list laid out, its ancestors shown too — not a chat
     /// opened by a link or a push over a hidden list — and fully there: an earlier hub fades it in after 300 ms) or, a
@@ -1131,13 +1143,28 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         web.evaluateJavaScript(Self.keptProbe) { [weak self] v, _ in
             guard let self, gen == self.waitGen, self.loading.stage == .loading, !self.restore.emptying else { return }
             if v as? Bool == true {
-                NSLog("HubTiming kept screen %d ms", Int(Date().timeIntervalSince(since) * 1000))
-                self.loading.ready()
-                self.restore.afresh()
-                self.refreshEdge()
+                self.painted(gen: gen, till: Date().addingTimeInterval(Self.paintFor)) { [weak self] in
+                    guard let self else { return }
+                    NSLog("HubTiming kept screen %d ms", Int(Date().timeIntervalSince(since) * 1000))
+                    self.loading.ready()
+                    self.restore.afresh()
+                    self.refreshEdge()
+                }
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.keptShown(gen: gen, since: since) }
             }
+        }
+    }
+
+    /// How long the page's first frame is waited for once its kept screen is drawn: a few frames do.
+    static let paintFor: TimeInterval = 2
+
+    /// The loading screen goes to a page on the screen, not to a white one.
+    private func painted(gen: Int, till: Date, then: @escaping () -> Void) {
+        web.evaluateJavaScript(Self.paintedProbe) { [weak self] v, _ in
+            guard let self, gen == self.waitGen, self.loading.stage == .loading, !self.restore.emptying else { return }
+            if v as? Bool == true || Date() >= till { return then() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.painted(gen: gen, till: till, then: then) }
         }
     }
 

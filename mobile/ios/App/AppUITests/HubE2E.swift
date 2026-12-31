@@ -186,6 +186,22 @@ final class HubE2E: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/shot-\(name).png"))
     }
 
+    /// The page's own area (under the hub's name, over the home bar) shows something: not one colour. The tree has the page's
+    /// address also over a page that has drawn nothing yet.
+    func drawn(_ what: String) {
+        guard let cg = XCUIScreen.main.screenshot().image.cgImage else { return XCTFail("\(what): the screen's picture") }
+        let w = 60, h = 130   // small enough to compare whole, big enough for a line of text to leave its shade
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        c?.interpolationQuality = .high
+        c?.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let area = (h * 15 / 100 * w)..<(h * 95 / 100 * w), first = Array(px[area.lowerBound * 4..<area.lowerBound * 4 + 3])
+        let other = area.filter { i in (0..<3).contains { abs(Int(px[i * 4 + $0]) - Int(first[$0])) > 8 } }.count
+        print("HUBE2E drawn, \(what): \(other) of \(area.count)")
+        XCTAssertGreaterThan(other, 20, "\(what): the page is on the screen, not an empty one")
+    }
+
     func test2WindowProbe() {
         anew()   // the stand's page comes from the stand, not the hub's own that the phone keeps
         launch()
@@ -916,8 +932,8 @@ final class HubE2E: XCTestCase {
         while loading.exists || !app.descendants(matching: .any)["hub-url"].exists, Date().timeIntervalSince(t1) < 20 { Thread.sleep(forTimeInterval: 0.25) }
         print("HUBE2E silent, as last seen: \(String(format: "%.1f", Date().timeIntervalSince(t1))) s")
         seen("opened")
-        Thread.sleep(forTimeInterval: 1)
         shot("silent-kept-1-last-seen")
+        drawn("opened")
         back()
         shot("silent-kept-2-list")
         openHub()

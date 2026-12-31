@@ -14,6 +14,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   and a whole example of a plugin's screen built from them — thanks: @kalimullin (PR #318)
 - Phone app (Android): the app no longer closes by itself when a hub's window is closed at the very moment a connection to
   that hub opens. Comes with the app's next build
+- Phone app (iPhone, iPad): a hub that does not answer opens on what the phone saw last at once. With a short chat on the screen
+  the window could stay white for up to half a minute, and the swipe back did nothing. Comes with the app's next build
 
 ## 2026-12-30
 
