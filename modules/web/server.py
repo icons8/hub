@@ -3142,7 +3142,7 @@ class Web:
                 sprite_tag = f"{zlib.crc32(sprite.encode()):x}-{len(sprite):x}"
                 # the files' version (modules/web/pagecache.py) is in the tag: index.html does not change when a module
                 # does, and a 304 would keep the old version's addresses (and the early hints, derived from the same files)
-                ver, vendor = pagecache.walk(STATIC)[0], pagecache.walk(VENDOR_DIR)[0]
+                (ver, sums), vendor = pagecache.walk(STATIC), pagecache.walk(VENDOR_DIR)[0]
                 links = web.ext_style_links()   # the plugins' stylesheets are part of the page: another set, another tag
                 tag = f'W/"{st.st_mtime_ns:x}-{st.st_size:x}-{sprite_tag}-{i18n.stamp(lang)}-{ver}-{vendor}' \
                       + (f'-{zlib.crc32(links.encode()):x}"' if links else '"')
@@ -3163,9 +3163,8 @@ class Web:
                     # updated also finds them (it serves the new index.html without the inlining); with the inlining
                     # they point to the set in the page
                     page = page.replace('<use href="/static/icons.svg#', '<use href="#')
-                # the early hints (modules/web/preload.py) go by the addresses the page itself uses
-                hints = lambda prefix, html=page: preload.head_hints(STATIC, html, prefix)  # noqa: E731
-                page = pagecache.page(page, ver, vendor, hints)
+                hints = lambda html=page: preload.head_hints(STATIC, html)  # noqa: E731 — the early hints (modules/web/preload.py)
+                page = pagecache.page(page, ver, vendor, hints, sums)
                 # after the core's stylesheets (a plugin's token overrides the core's, as hub.addStyle did) and before the look
                 # script, which finds them in place: a sheet the plugin turned off in this browser stays off from the first frame
                 marker = "<!-- plugin-styles -->\n"
@@ -3303,7 +3302,7 @@ class Web:
 
             def send_versioned(self, folder, path, ctype, ver):
                 """A page file under /static/v/<ver>/ or /vendor/v/<ver>/ (modules/web/pagecache.py): cached for good
-                when the bytes are that version's, otherwise revalidated as send_static. The tag is the content: a 304
+                when the bytes are those its address names, otherwise revalidated as send_static. The tag is the content: a 304
                 never promotes bytes the browser got under another version."""
                 with open(path, "rb") as f:
                     data = f.read()
@@ -3311,7 +3310,7 @@ class Web:
                     rel = os.path.relpath(path, os.path.realpath(folder)).replace(os.sep, "/")
                 except ValueError:   # Windows: another drive — not that version's file, revalidated
                     rel = ""
-                cache, sha = pagecache.cache_for(folder, ver, rel, data)
+                cache, sha = pagecache.cache_for(folder, ver, rel, data, pagecache.own_asked(self.path))
                 data, sha = pagecache.marked(rel, data, cache, sha)
                 tag = f'W/"{sha[:20]}"'   # weak: the same tag for the gzip and the plain body
                 if tag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:

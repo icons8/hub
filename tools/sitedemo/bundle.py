@@ -218,10 +218,12 @@ def pack(recordings, hub, lang):
     return out
 
 
-def page(recording, scripts, work="", lang="en", faces="/demo/faces.css"):
-    """index.html of the recording with the player's scripts first and the CSP with the hashes of its inline scripts."""
+def page(recording, scripts, work="", lang="en", faces="/demo/faces.css", ver=""):
+    """index.html of the recording with the player's scripts first and the CSP with the hashes of its inline scripts. ver —
+    the folder of the page's files here (files()): the files of two builds never lie under one address."""
     from tools.sitedemo import clean
     html = clean.text(first(recording, "/", lang)["resp"], work)
+    html = re.sub(r"/static/v/[0-9a-f]{12}/", f"/static/v/{ver}/", html) if ver else html
     tags = "".join(f'<script src="{s}"></script>\n' for s in scripts)
     html = re.sub(r'(<meta charset="utf-8">\n?)', lambda m: m.group(1) + tags, html, count=1)
     # the page's strings come from the player (it fetches the build's file at once): the page's own preload of
@@ -325,7 +327,7 @@ def write(out, packs, pages):
         where = where_of(out, hub, lang)
         os.makedirs(where, exist_ok=True)
         html = page(rec, [f"{base}/pack-{hub}-{lang}.js", f"{base}/player.js"], rec.get("work", ""), lang,
-                    faces=f"{base}/faces.css")
+                    faces=f"{base}/faces.css", ver=ver)
         with open(os.path.join(where, "index.html"), "w", encoding="utf-8") as f:
             f.write(html)
         man = first(rec, "/manifest.webmanifest")

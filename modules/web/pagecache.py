@@ -1,17 +1,22 @@
 """The page's files without a revalidation on every open.
 
-index.html, as the server sends it, points its stylesheets, scripts and icons at /static/v/<version>/…, where the
-version is the content of the whole static/ folder; relative imports and url(../fonts/…) stay under the same prefix by
-themselves. An import map sends the plain /static/js/… (plugins and tests import page modules by that address) to the
-same versioned modules, so a module is never loaded twice. A file under a version is cached for good (immutable) only
-when the bytes sent are that version's bytes; otherwise (an update in the middle of a load, a version that is not on
-disk) it goes as before, revalidated. The file on disk, index.html, stays with the plain addresses: a page server
-started before an update serves it as it is."""
+index.html, as the server sends it, names a stylesheet or a script as /static/v/<assets>/<file>?v=<sum>: the sum is of
+that file alone, so after an update a browser loads only the files that changed. An import map gives the same address to
+both ways a module is imported — the plain /static/js/… (plugins, tests) and the relative "./x.js" of a module already
+under /static/v/<assets>/ — so a changed module reaches everyone who imports it and none is loaded twice. What the page's
+files name by an address next to their own and no map reaches (the fonts and pictures of a stylesheet, new URL("x.json",
+import.meta.url)) stays under the same prefix by itself: <assets> is the content of exactly those files (assets()), which
+seldom change; when one does, every address is new.
+A file is cached for good (immutable) only when the bytes sent are the bytes its address names; otherwise (an update in the
+middle of a load, a version that is not on disk) it goes as before, revalidated. /static/v/<version>/…, the version of the
+whole folder, was the prefix of every file before: an earlier copy of the page (the phone app's) still asks for it. The
+file on disk, index.html, stays with the plain addresses: a page server started before an update serves it as it is."""
 import base64
 import hashlib
 import html.parser
 import json
 import os
+import posixpath
 import re
 import threading
 import time
@@ -22,10 +27,13 @@ FOREVER = "private, max-age=31536000, immutable"
 MIXED = b"\n;globalThis.hubMixedFiles = true;\n"
 FRESH = 2.0   # seconds a walk is reused by file requests; the page itself always walks anew
 DOTS = re.compile(r"^(/(?:ext|mod)/)(?:\.%2F)+")
+OWN = re.compile(r"[?&]v=([0-9a-f]{12})(?:&|$)")
+NEXT_TO = {".css": re.compile(rb"""url\(\s*["']?([^"')?#]+)"""),   # what a file names by an address next to its own
+           ".js": re.compile(rb"""new URL\(\s*["'`]([^"'`$?#]+)[^)]*?,\s*import\.meta\.url\)""")}
 VERSIONED = re.compile(r"/(?:static|vendor)/v/([0-9a-f]{12})/([^?#]+)")
 
 _lock = threading.Lock()
-_walks = {}   # static folder -> (when the walk began, version, {relative path: ((size, mtime, ctime, inode), sha1)})
+_walks = {}   # static folder -> (when the walk began, version, {relative path: ((size, mtime, ctime, inode), sha1, what it names)})
 
 
 def plugin_path(target):
@@ -35,10 +43,44 @@ def plugin_path(target):
     return DOTS.sub(r"\1", urlsplit(target).path)
 
 
+def _names(rel, data):
+    """The paths in static/ that the file rel names next to itself; one that ends in "/" is a folder."""
+    look = NEXT_TO.get(posixpath.splitext(rel)[1])
+    found = {u.decode(errors="replace") for u in look.findall(data)} if look else ()
+    return tuple(sorted(posixpath.normpath(posixpath.join(posixpath.dirname(rel), u)) + "/" * u.endswith("/")
+                        for u in found if not re.match(r"[a-z]+:|/", u)))
+
+
+def _read(path, rel):
+    """(sha1, what it names next to itself) of a file."""
+    with open(path, "rb") as f:
+        data = f.read()
+    return hashlib.sha1(data).hexdigest(), _names(rel, data)
+
+
+def assets(sums):
+    """(version, the files) of what the page's files name next to themselves."""
+    names = {n for entry in sums.values() for n in entry[2]}
+    folders = tuple(n for n in names if n.endswith("/"))
+    files = sorted(r for r in sums if r in names or r.startswith(folders))
+    return hashlib.sha1("".join(f"{r}:{sums[r][1]}\n" for r in files).encode()).hexdigest()[:12], files
+
+
+def own(sums, rel):
+    """The version of one file, or None."""
+    return sums[rel][1][:12] if rel in sums else None
+
+
+def own_asked(path):
+    """The file's own version in an address (…?v=<sum>), or None."""
+    m = OWN.search(path)
+    return m.group(1) if m else None
+
+
 def walk(static, fresh=None):
-    """(version, sums) of the static folder: sums maps a relative path ("js/main.js") to the sha1 of its content. A
-    file is read again only when its size, times or inode changed. fresh — reuse a walk no older than that many
-    seconds; None — walk now."""
+    """(version, sums) of the static folder: sums maps a relative path ("js/main.js") to (its size, times and
+    inode, the sha1 of its content, what it names next to itself). A file is read again only when the first changed.
+    fresh — reuse a walk no older than that many seconds; None — walk now."""
     with _lock:
         got = _walks.get(static)
     if got and fresh is not None and time.time() - got[0] < fresh:
@@ -58,8 +100,7 @@ def walk(static, fresh=None):
                 key = (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
                 entry = old.get(rel)
                 if not entry or entry[0] != key:
-                    with open(path, "rb") as fh:
-                        entry = (key, hashlib.sha1(fh.read()).hexdigest())
+                    entry = (key, *_read(path, rel))
             except OSError:
                 continue
             sums[rel] = entry
@@ -78,32 +119,37 @@ def forget(static):
         _walks.pop(static, None)
 
 
-TAGS = re.compile(r'(<link rel="stylesheet" href="|<script src=")/static/')
+TAGS = re.compile(r'(<link rel="(?:stylesheet|modulepreload)" href="|<script src=")(/static/[^"?]+)"')
 ENTRY = '<script type="module" src="/static/js/main.js"></script>'
 
 
-def page(html, ver, vendor=None, hints=None):
-    """index.html with its files under the version and the import map first in <head>; without a version — as it is.
-    The entry module is imported by its plain address, through the map: a browser without import maps (Safari before
-    16.4) then loads every module by the plain addresses, as before — never one module twice, under two addresses.
-    vendor — the version of the vendor/ folder, for its scripts. hints — a function of the address prefix of the page's
-    modules ("/static/v/<ver>/" or "/static/") returning the <link> tags that announce the module graph (preload.py):
-    they replace the preload of the entry alone, and in a page without a version they still go before </head>."""
-    if not ver or ENTRY not in html or "<head>" not in html:
-        tags = hints("/static/") if hints else ""   # an entry of another shape: as it was, rather than one module under two addresses
+def page(html, ver, vendor=None, hints=None, sums=None):
+    """index.html with its files at their versions and the import map first in <head>; without a version — as it is.
+    ver, sums — of the static folder (walk); ver goes into <meta name="hub-page-v">: js/api.js compares it with the
+    snapshot's page_v. The entry module is imported by its plain address, through the map: a browser without import maps
+    (Safari before 16.4) then loads every module by the plain addresses, as before — never one module twice, under two
+    addresses. vendor — the version of the vendor/ folder, for its scripts. hints — a function returning the <link> tags
+    that announce the page's module graph (preload.py): they replace the preload of the entry alone, and in a page
+    without a version they still go before </head>."""
+    tags = hints() if hints else ""
+    if not ver or not sums or ENTRY not in html or "<head>" not in html:
+        # an entry of another shape: as it was, rather than one module under two addresses
         return html.replace("</head>", tags + "</head>", 1) if tags else html
-    prefix = f"{PREFIX}{ver}/"
-    imports = json.dumps({"imports": {"/static/js/": f"{prefix}js/"}})
-    tags = (hints(prefix) if hints else "") or f'<link rel="modulepreload" href="{prefix}js/main.js">\n'
+    prefix = f"{PREFIX}{assets(sums)[0]}/"
+    at = {"/static/" + rel: f"{prefix}{rel}?v={own(sums, rel)}" for rel in sums if rel.endswith((".js", ".css"))}
+    imports = {name: to for plain, to in at.items() if plain.endswith(".js") for name in (plain, to.split("?")[0])}
     html = html.replace(ENTRY, '<script type="module">import "/static/js/main.js";</script>', 1)
-    # stylesheets and scripts — what the first screen waits for; icons keep their plain addresses: an installed app's
-    # icon whose address changed with every update would ask the phone to update the app
-    html = TAGS.sub(lambda m: m.group(1) + PREFIX + ver + "/", html)
-    if vendor:
-        html = html.replace('src="/vendor/', f'src="/vendor/v/{vendor}/')
     # the entry by its versioned address for the browser's preload scanner: an inline import is invisible to it, and
     # behind the parser-blocking vendor scripts the modules started a round trip later on an empty cache
-    return html.replace("<head>", f'<head>\n<script type="importmap">{imports}</script>\n' + tags, 1)
+    html = html.replace("<head>", "<head>\n" + (tags or '<link rel="modulepreload" href="/static/js/main.js">\n'), 1)
+    # stylesheets and scripts — what the first screen waits for; icons keep their plain addresses: an installed app's
+    # icon whose address changed with every update would ask the phone to update the app
+    html = TAGS.sub(lambda m: f'{m.group(1)}{at.get(m.group(2), m.group(2))}"', html)
+    if vendor:
+        html = html.replace('src="/vendor/', f'src="/vendor/v/{vendor}/')
+    table = json.dumps({"imports": imports}, separators=(",", ":"))
+    return html.replace("<head>", f'<head>\n<meta name="hub-page-v" content="{ver}">\n'
+                                  f'<script type="importmap">{table}</script>', 1)
 
 
 class _Inline(html.parser.HTMLParser):
@@ -149,15 +195,20 @@ def split(path):
     return (m.group(1), m.group(2)) if m else None
 
 
-def cache_for(folder, ver, rel, data):
-    """Cache-Control for the bytes data of folder/rel sent under version ver: for good only if they are that
-    version's bytes."""
+def cache_for(folder, ver, rel, data, asked=None):
+    """(Cache-Control, sha1) for the bytes data of folder/rel sent under version ver, or under its own one (asked):
+    for good only if they are the bytes that address names."""
     cur, sums = walk(folder, FRESH)
     sha = hashlib.sha1(data).hexdigest()
-    entry = sums.get(rel)
-    if cur == ver and entry and entry[1] == sha:
+    if asked:
+        named, good = asked == own(sums, rel), asked == sha[:12]
+    else:
+        beside, files = assets(sums)
+        named = ver == cur or (ver == beside and rel in files)
+        good = named and own(sums, rel) == sha[:12]
+    if good:
         return FOREVER, sha
-    if cur == ver:
+    if named:
         forget(folder)   # the walk named this version, but the file is already another: walk anew next time
     return "no-cache", sha
 

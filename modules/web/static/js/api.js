@@ -25,9 +25,10 @@ const withClientId = (headers, cid, after) => (!appData || !cid ? headers
   : { ...headers, "X-Hub-Client-Id": cid, "X-Hub-Order": String(nextOrder()), ...(after ? { "X-Hub-After": after } : {}) });
 const unanswered = new Map();   // session -> the number of the latest send to it, on its way
 
-// the version of this page's own files (/static/v/<ver>/js/api.js): the phone app may start a page from its stored
-// document, an earlier copy — the snapshot's page_v says when it is behind (reloadIfUpdated)
-const PAGE_V = new URL(import.meta.url).pathname.match(/\/static\/v\/([^/]+)\//)?.[1] || "";
+// the version of this page's own files, as its document names it (pagecache.py; a server started before the update puts it into
+// the address instead, /static/v/<ver>/js/api.js): the phone app may start a page from its stored document, an earlier copy — the
+// snapshot's page_v says when it is behind (reloadIfUpdated)
+const PAGE_V = document.querySelector("meta[name=hub-page-v]")?.content || new URL(import.meta.url).pathname.match(/\/static\/v\/([^/]+)\//)?.[1] || "";
 
 // html[data-snap] is on from the page's start, empty, and "1" from its first snapshot (take(), below). A page of an
 // earlier hub has no such attribute at all: that is how the phone app's loading screen tells a hub that has not sent
@@ -584,12 +585,13 @@ function unsaved() {
   return false;
 }
 // In the phone app the page may be an earlier copy of the document (the app's store answers it at once and asks the hub
-// beside): its files behind the snapshot's page_v — the same as a new version. Once per version (sessionStorage): a
+// beside): its files behind the snapshot's page_v — the same as a new version. In a browser only when some of the files that came are
+// already another version's (pagecache.py marks them: the hub was updated while the page was loading). Once per version (sessionStorage): a
 // document that is still the old one after the reload is not reloaded in a loop
 const RELOADED = "hub.reloaded_for";
 function behindFiles() {
   const v = S.snap.page_v;
-  if (!appCache || !v || !PAGE_V || v === PAGE_V) return false;
+  if (!v || !PAGE_V || v === PAGE_V || !(appCache || globalThis.hubMixedFiles)) return false;
   try { return sessionStorage.getItem(RELOADED) !== v; } catch { return false; }
 }
 function reloadNow() {

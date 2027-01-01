@@ -91,15 +91,16 @@ class Page(WebTest):
     def test_the_page_announces_its_strings_and_modules_inside_head_at_the_versioned_addresses(self):
         status, page, _ = self.page()
         head = page[:page.index("</head>")]
-        ver = pagecache.walk(server.STATIC)[0]
+        beside = pagecache.assets(pagecache.walk(server.STATIC)[1])[0]
         self.assertEqual(status, 200)
         self.assertEqual(head.count('<link rel="preload" href="/i18n.json" as="fetch" crossorigin>'), 1)
         hinted = re.findall(r'<link rel="modulepreload" href="([^"]+)">', head)
-        self.assertIn(f"/static/v/{ver}/js/main.js", hinted)
+        self.assertRegex(hinted[0], rf"^/static/v/{beside}/js/main\.js\?v=[0-9a-f]{{12}}$")
         self.assertEqual(len(hinted), len(set(hinted)))   # the entry is announced once, not by two mechanisms
         self.assertGreater(len(hinted), 30)
         # the page's modules, the Clean theme's (clean/clean.js, imported by main.js) and the components' (ui/index.js, by ext.js)
-        self.assertTrue(all(u.startswith((f"/static/v/{ver}/js/", f"/static/v/{ver}/clean/", f"/static/v/{ver}/ui/")) for u in hinted), hinted)
+        odd = [u for u in hinted if not re.fullmatch(rf"/static/v/{beside}/(js|clean|ui)/[\w./-]+\.js\?v=[0-9a-f]{{12}}", u)]
+        self.assertEqual(odd, [])
         # the import map comes first: a hint is resolved through it
         self.assertLess(head.index('type="importmap"'), head.index('rel="modulepreload"'))
         for url in hinted:
@@ -111,28 +112,29 @@ class Page(WebTest):
         with mock.patch.object(server, "STATIC", root):
             _, page, before = self.page()
             self.assertEqual(self.page(before)[0], 304)
-            self.assertRegex(page, r'href="/static/v/[0-9a-f]{12}/js/main\.js"')
-            self.assertNotIn("new.js", page)
+            self.assertRegex(page, r'href="/static/v/[0-9a-f]{12}/js/main\.js\?v=[0-9a-f]{12}"')
+            self.assertNotIn('"modulepreload" href="/static/js/new.js', re.sub(r"v/[0-9a-f]{12}/", "", page))
             with open(os.path.join(root, "js", "main.js"), "w", encoding="utf-8") as f:
                 f.write('import "./new.js";')
             status, changed, after = self.page(before)
             self.assertEqual(status, 200)   # the index.html file itself did not change: only the module did
             self.assertNotEqual(after, before)
-            self.assertRegex(changed, r'href="/static/v/[0-9a-f]{12}/js/new\.js"')
+            self.assertRegex(changed, r'href="/static/v/[0-9a-f]{12}/js/new\.js\?v=[0-9a-f]{12}"')
 
     def test_a_page_with_no_version_keeps_the_plain_addresses_and_still_gets_the_hints(self):
         root = tree({"js/main.js": 'import "./a.js";', "js/a.js": ""})
         self.addCleanup(platforms.current.rmtree, root)
-        hints = lambda prefix: preload.head_hints(root, ENTRY, prefix)   # noqa: E731
+        hints = lambda: preload.head_hints(root, ENTRY)   # noqa: E731
+        ver, sums = pagecache.walk(root)
         plain = pagecache.page(ENTRY, None, None, hints)
         self.assertIn('<link rel="modulepreload" href="/static/js/a.js">\n</head>', plain)
         self.assertIn('<script type="module" src="/static/js/main.js">', plain)   # the entry is as it was
         self.assertNotIn("importmap", plain)
-        versioned = pagecache.page(ENTRY, "abcdef012345", None, hints)
+        versioned = pagecache.page(ENTRY, ver, None, hints, sums)
         self.assertEqual(versioned.count('rel="modulepreload"'), 2)
-        self.assertIn('<link rel="modulepreload" href="/static/v/abcdef012345/js/a.js">', versioned)
+        self.assertRegex(versioned, r'<link rel="modulepreload" href="/static/v/[0-9a-f]{12}/js/a\.js\?v=' + pagecache.own(sums, "js/a.js") + '">')
         # no module found: the entry alone is announced, as without the hints
-        self.assertEqual(pagecache.page(ENTRY, "abcdef012345", None, lambda prefix: "").count('rel="modulepreload"'), 1)
+        self.assertEqual(pagecache.page(ENTRY, ver, None, lambda: "", sums).count('rel="modulepreload"'), 1)
 
 
 class Requests(PageInChrome):

@@ -1,5 +1,6 @@
-"""The page opens without revalidating its files: index.html points them at /static/v/<version>/…, and a file there is
-cached for good only when the bytes sent are the bytes of that version. Before, every open revalidated ~70 files
+"""The page opens without revalidating its files: index.html names a script or a stylesheet with the sum of its content
+(/static/v/<assets>/js/x.js?v=<sum>), so an update asks for what changed only, and a file is cached for good only when the
+bytes sent are the bytes its address names. Before, every open revalidated ~70 files
 (304 each): over a phone's ~100 ms round trip that was most of the first screen."""
 import tests  # noqa: F401
 import hashlib
@@ -13,7 +14,7 @@ from unittest import mock
 
 import platforms
 
-from modules.web import server
+from modules.web import pagecache, server
 from tests.test_web import WebTest
 from tests.test_web_e2e import PageInChrome
 
@@ -38,16 +39,24 @@ class PageCache(WebTest):
         self.addCleanup(patch.stop)
         return static
 
+    def change(self, static, rel, tail=b"\n// changed\n"):
+        with open(os.path.join(static, *rel.split("/")), "ab") as f:
+            f.write(tail)
+
+    def table(self, page):
+        """{plain address: the address with a version} of the page's import map, its stylesheets and plain scripts."""
+        got = json.loads(re.search(r'<script type="importmap">(.*?)</script>', page, re.S).group(1))["imports"]
+        named = re.findall(r'<(?:link rel="stylesheet" href|script src)="(/static/v/[0-9a-f]{12}/([^"?]+)\?[^"]*)"', page)
+        return {**{k: v for k, v in got.items() if not k.startswith("/static/v/")}, **{"/static/" + rel: at for at, rel in named}}
+
     def versioned(self):
-        """The version the page points its files at, and the page."""
+        """The version of the whole folder, as an earlier page named its files, and the page."""
         code, page, _ = self.get("/")
         self.assertEqual(code, 200)
         page = page.decode()
-        m = re.search(r'<script type="importmap">(.*?)</script>', page, re.S)
-        self.assertTrue(m, "no import map")
-        got = json.loads(m.group(1))["imports"]["/static/js/"]
-        self.assertRegex(got, r"^/static/v/[0-9a-f]{12}/js/$")
-        return got.split("/")[3], page
+        m = re.search(r'<meta name="hub-page-v" content="([0-9a-f]{12})">', page)
+        self.assertTrue(m, "no version of the page")
+        return m.group(1), page
 
     def test_the_heads_of_clean_are_kept_for_a_day_not_asked_about_on_every_open(self):
         # the page names a head by /static/clean/a/<file> in its inline styles, so it cannot be under a version; with no-cache each of
@@ -83,30 +92,44 @@ class PageCache(WebTest):
         self.assertEqual(sorted(set(listed) - set(have)), [], "a head that was served is gone: an old page may still ask for it, "
                                                               "keep the file or take it off tests/golden/clean_heads.json knowingly")
 
-    def test_the_page_points_every_file_at_its_version_and_maps_absolute_imports(self):
+    def test_the_page_names_every_file_by_its_own_sum_and_maps_both_ways_of_an_import(self):
         ver, page = self.versioned()
+        self.assertEqual(ver, pagecache.walk(server.STATIC)[0])
+        sums = pagecache.walk(server.STATIC)[1]
+        prefix = f"/static/v/{pagecache.assets(sums)[0]}/"
         # the core's own sheets by the address; a plugin's (a bundled one's too: Flow names flow.css) comes from /ext/, a
         # module's from /mod/, each marked data-plugin
         tags = re.findall(r'<link rel="stylesheet" href="([^"]+)"([^>]*)>', page)
         links = [h for h, _ in tags if not h.startswith(("/ext/", "/mod/"))]
-        self.assertTrue(links and all(h.startswith((f"/static/v/{ver}/css/", f"/static/v/{ver}/clean/", f"/static/v/{ver}/ui/")) for h in links), links)
+        self.assertGreater(len(links), 15)
         self.assertTrue(all("data-plugin=" in rest for h, rest in tags if h.startswith(("/ext/", "/mod/"))), tags)
+        for at in links:
+            rel = at[len(prefix):].split("?")[0]
+            self.assertEqual(at, f"{prefix}{rel}?v={pagecache.own(sums, rel)}")
         self.assertNotIn('="/static/js/', page)
         self.assertNotIn('="/static/css/', page)
-        m = re.search(r'<script type="importmap">(.*?)</script>', page, re.S)
-        self.assertEqual(json.loads(m.group(1)), {"imports": {"/static/js/": f"/static/v/{ver}/js/"}})
+        # every script under both addresses an import comes by: the plain one (a plugin, a test) and the one a relative import
+        # of a versioned module gives — one file, one address, whoever asks
+        table = json.loads(re.search(r'<script type="importmap">(.*?)</script>', page, re.S).group(1))
+        want = {}
+        for rel in sums:
+            if rel.endswith(".js"):
+                want[f"/static/{rel}"] = want[prefix + rel] = f"{prefix}{rel}?v={pagecache.own(sums, rel)}"
+        self.assertEqual(table, {"imports": want})
         # the entry goes through the map: a browser without import maps loads all modules by the plain addresses
         # (as before), never one module under two addresses — a plugin importing /static/js/dom.js shares its state
         self.assertIn('<script type="module">import "/static/js/main.js";</script>', page)
         self.assertEqual(page.count('type="module"'), 1)
         # an empty cache: the entry starts loading at once, not after the vendor scripts (the scanner does not read
         # an inline import)
-        self.assertIn(f'<link rel="modulepreload" href="/static/v/{ver}/js/main.js">', page)
+        hinted = re.findall(r'<link rel="modulepreload" href="([^"]+)">', page)
+        self.assertEqual(hinted[0], want["/static/js/main.js"])
+        self.assertTrue(set(hinted) <= set(want.values()), "a hint of another address is a second request")
         self.assertLess(page.index('type="importmap"'), page.index('rel="modulepreload"'))
         plain = re.findall(r'<script src="([^"]+)"></script>', page)
         # first the chosen look, in <head> before the first paint (js/first-paint.js, not a module), then the vendor ones
-        self.assertEqual(plain[0], f"/static/v/{ver}/js/first-paint.js", plain)
-        self.assertLess(page.index("first-paint.js"), page.index("<body"))
+        self.assertEqual(plain[0], want["/static/js/first-paint.js"], plain)
+        self.assertLess(page.index("first-paint.js?v="), page.index("<body"))
         vendor = plain[1:]
         self.assertEqual(len(vendor), 3, vendor)
         self.assertTrue(all(re.fullmatch(r"/vendor/v/[0-9a-f]{12}/\w+\.min\.js", v) for v in vendor), vendor)
@@ -115,6 +138,73 @@ class PageCache(WebTest):
         # the map comes before anything that loads a module
         self.assertLess(page.index('type="importmap"'), page.index('type="module"'))
         self.assertLess(page.index('type="importmap"'), page.index('<link rel="stylesheet"'))
+
+    def test_after_an_update_only_the_changed_files_have_new_addresses(self):
+        static = self.copy_static()
+        ver, page = self.versioned()
+        before = self.table(page)
+        self.change(static, "js/state.js")
+        self.change(static, "css/dock.css", b"\n/* changed */\n")
+        self.change(static, "clean/icons8.json", b"\n")   # no page file names it
+        new, page = self.versioned()
+        after = self.table(page)
+        self.assertNotEqual(new, ver)   # the page is another version: the phone app's line "updated"
+        self.assertEqual({k for k in before if before[k] != after[k]}, {"/static/js/state.js", "/static/css/dock.css"})
+        self.assertEqual(set(before), set(after))
+        # what was kept for the files that did not change is still good, and the changed one comes anew for everyone
+        code, body, h = self.get(before["/static/js/feed.js"])
+        self.assertEqual((code, IMMUTABLE in h["cache-control"]), (200, True))
+        code, body, h = self.get(after["/static/js/state.js"])
+        self.assertEqual((code, IMMUTABLE in h["cache-control"], body.endswith(b"// changed\n")), (200, True, True))
+
+    def test_a_changed_font_or_picture_of_a_stylesheet_is_asked_for_anew(self):
+        # a stylesheet names it by an address next to its own, without a sum: the folder in the address is another one then
+        static = self.copy_static()
+        before = self.table(self.versioned()[1])
+        self.change(static, "clean/now.svg", b"<!-- changed -->")
+        after = self.table(self.versioned()[1])
+        self.assertEqual([k for k in before if before[k] == after[k]], [])
+        at = after["/static/clean/clean.css"].rsplit("/", 1)[0] + "/now.svg"
+        code, body, h = self.get(at)
+        self.assertEqual((code, IMMUTABLE in h["cache-control"], body.endswith(b"changed -->")), (200, True, True))
+        # the address of the page before it gets the picture of today for this load only
+        old = before["/static/clean/clean.css"].rsplit("/", 1)[0] + "/now.svg"
+        self.assertEqual(self.get(old)[2]["cache-control"], "no-cache")
+
+    def test_whatever_a_page_file_names_next_to_itself_is_cached_for_good(self):
+        sums = pagecache.walk(server.STATIC)[1]
+        beside, files = pagecache.assets(sums)
+        for rel in ("clean/f/GeistVariable.woff2", "clean/lora-700-latin.woff2", "fonts/onest-latin.woff2", "clean/faces.json",
+                    "clean/i/clock.svg", "emoji/en.json", "js/mictap-worklet.js", "clean/dir-icons/home.png"):
+            self.assertIn(rel, files)
+            self.assertIn(IMMUTABLE, self.get(f"/static/v/{beside}/{rel}")[2]["cache-control"], rel)
+        # every address made of import.meta.url is of a shape the list understands: another one is asked about on every open
+        for rel in sums:
+            if rel.endswith(".js"):
+                with open(os.path.join(server.STATIC, *rel.split("/")), encoding="utf-8") as f:
+                    text = f.read()
+                made = len(re.findall(r"new URL\([^;\n]*?, import\.meta\.url\)", text))
+                self.assertEqual(len(pagecache._names(rel, text.encode())), made, rel)
+        # not among them: a file no page file names so; it goes revalidated
+        self.assertNotIn("clean/icons8.json", files)
+        self.assertEqual(self.get(f"/static/v/{beside}/clean/icons8.json")[2]["cache-control"], "no-cache")
+
+    def test_the_document_of_an_earlier_version_gets_the_right_files_or_marked_ones(self):
+        # the phone app starts the document it kept; what its cache lost comes from the hub of today: a file that did not
+        # change is that document's own, a changed one says that the page is made of two versions (js/api.js loads it anew)
+        static = self.copy_static()
+        kept = self.table(self.versioned()[1])
+        self.change(static, "js/state.js")
+        self.versioned()
+        _, body, h = self.get(kept["/static/js/dom.js"])
+        self.assertEqual((IMMUTABLE in h["cache-control"], server.pagecache.MIXED in body), (True, False))
+        _, body, h = self.get(kept["/static/js/state.js"])
+        self.assertEqual(h["cache-control"], "no-cache")
+        self.assertTrue(body.endswith(b"// changed\n" + server.pagecache.MIXED))
+        # back at that version: the same address is for good again, and a 304 does not promote the marked bytes
+        shutil.copy(os.path.join(os.path.dirname(server.__file__), "static", "js", "state.js"), os.path.join(static, "js", "state.js"))
+        code, body, h2 = self.get(kept["/static/js/state.js"], {"If-None-Match": h["etag"]})
+        self.assertEqual((code, IMMUTABLE in h2["cache-control"], server.pagecache.MIXED in body), (200, True, False))
 
     def test_a_file_of_the_current_version_is_cached_for_good(self):
         ver, _ = self.versioned()
@@ -287,38 +377,95 @@ class PageCache(WebTest):
         self.assertEqual(h["etag"], 'W/"%s"' % hashlib.sha1(body).hexdigest()[:20])
 
 
+PLAIN = "performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\\/static\\/.*\\.js$/.test(n.split('?')[0]))"
+
+
 class PageCacheInChrome(PageInChrome):
-    def test_a_second_open_asks_the_server_for_no_page_file_and_plain_imports_share_the_modules(self):
-        asked = []
+    def setUp(self):
+        super().setUp()
+        self.asked = []
         handler = self.server.RequestHandlerClass
         get = handler.do_GET
 
         def note(request):
-            asked.append(request.path)
+            self.asked.append(request.path)
             return get(request)
 
+        self.enterContext(mock.patch.object(handler, "do_GET", note))
+        self.url = f"http://127.0.0.1:{self.port}/"
+
+    def files(self):
+        """The page's files asked for since the last call. Icons (manifest, the home screen) keep plain, revalidated addresses."""
+        got = [p for p in self.asked if p.startswith(("/static/js/", "/static/css/", "/static/fonts/", "/static/ui/", "/static/v/", "/vendor/"))]
+        del self.asked[:]
+        return got
+
+    def copy_static(self):
+        static = tempfile.mkdtemp(prefix="page-cache-")
+        self.addCleanup(platforms.current.rmtree, static)
+        shutil.copytree(server.STATIC, static, dirs_exist_ok=True)
+        self.enterContext(mock.patch.object(server, "STATIC", static))
+        return static
+
+    def test_a_second_open_asks_the_server_for_no_page_file_and_plain_imports_share_the_modules(self):
         self.seed()
-        url = f"http://127.0.0.1:{self.port}/"
-        # a module imported by its plain address (plugins, tests) is the page's own: the state it reads is filled
-        same = ("(async () => { const m = await import('/static/js/state.js'); window.__same = {"
-                " snap: !!(m.S.snap && m.S.snap.sessions), plain: performance.getEntriesByType('resource')"
-                ".filter((e) => e.name.includes('/static/js/')).length,"
-                " versioned: performance.getEntriesByType('resource').filter((e) => /\\/static\\/v\\/[0-9a-f]{12}\\/js\\//.test(e.name)).length }; })(), 1")
-        with mock.patch.object(handler, "do_GET", note):
-            first = self.page({"go": url}, {"until": "!!document.querySelector('#list li')"},
-                              {"eval": same}, {"until": "!!window.__same"}, {"eval": "window.__same"})
-            self.assertTrue(first[1]["until"] and first[3]["until"], first)
-            self.assertEqual(first[4]["eval"]["snap"], True)
-            self.assertEqual(first[4]["eval"]["plain"], 0)
-            self.assertGreater(first[4]["eval"]["versioned"], 40)
-            self.assertTrue(any(p.startswith("/static/v/") for p in asked), asked)
-            self.assertTrue(any(p.startswith("/vendor/v/") for p in asked), asked)
-            del asked[:]
-            again = self.page({"go": "about:blank"}, {"go": url}, {"until": "!!document.querySelector('#list li')"})
-            self.assertTrue(again[2]["until"], again)
-        # what the first screen waits for; icons (manifest, the home screen) keep plain, revalidated addresses
-        self.assertEqual([p for p in asked if p.startswith(("/static/js/", "/static/css/", "/static/fonts/", "/static/v/",
-                                                             "/vendor/"))], [])
+        # a module imported by its plain address (plugins, tests) is the page's own: the state it reads is filled. So is one under
+        # ui/ (the bundled "components" names /static/ui/stories.js): before, it came with a second copy of all it imports
+        same = ("(async () => { const m = await import('/static/js/state.js'); await import('/static/ui/stories.js'); const all = " + PLAIN + ";"
+                " window.__same = { snap: !!(m.S.snap && m.S.snap.sessions), plain: all.filter((n) => !n.includes('?v=')),"
+                " all: all.length, files: new Set(all.map((n) => n.split('?')[0].replace(/\\/v\\/[0-9a-f]{12}/, ''))).size }; })(), 1")
+        first = self.page({"go": self.url}, {"until": "!!document.querySelector('#list li')"},
+                          {"eval": same}, {"until": "!!window.__same"}, {"eval": "window.__same"})
+        self.assertTrue(first[1]["until"] and first[3]["until"], first)
+        got = first[4]["eval"]
+        self.assertEqual((got["snap"], got["plain"]), (True, []))
+        self.assertGreater(got["all"], 40)
+        self.assertEqual(got["all"], got["files"], "a module under two addresses")
+        asked = self.files()
+        self.assertTrue(any(p.startswith("/static/v/") for p in asked), asked)
+        self.assertTrue(any(p.startswith("/vendor/v/") for p in asked), asked)
+        self.assertEqual(sorted(set(asked)), sorted(asked), "asked for twice")   # a hint, a font of first-paint.js: the address the page uses
+        again = self.page({"go": "about:blank"}, {"go": self.url}, {"until": "!!document.querySelector('#list li')"})
+        self.assertTrue(again[2]["until"], again)
+        self.assertEqual(self.files(), [])
+
+    def test_after_an_update_the_page_asks_for_the_changed_files_only(self):
+        static = self.copy_static()
+        self.seed()
+        drawn = {"until": "!!document.querySelector('#list li')"}
+        self.assertTrue(self.page({"go": self.url}, drawn)[1]["until"])
+        self.assertGreater(len(self.files()), 100)
+        with open(os.path.join(static, "js", "who.js"), "ab") as f:
+            f.write(b"\nexport const fresh = 'of the update';\n")
+        with open(os.path.join(static, "css", "dock.css"), "ab") as f:
+            f.write(b"\n:root { --fresh: 1; }\n")
+        got = self.page({"go": "about:blank"}, {"go": self.url}, drawn,
+                        {"eval": "import('/static/js/who.js').then((m) => { window.__fresh = [m.fresh, getComputedStyle(document.documentElement).getPropertyValue('--fresh')]; }), 1"},
+                        {"until": "!!window.__fresh"}, {"eval": "window.__fresh"})
+        self.assertEqual([got[2]["until"], got[5]["eval"]], [True, ["of the update", "1"]])
+        self.assertEqual(sorted(re.sub(r"^/static/v/\w+/|\?v=\w+$", "", p) for p in self.files()), ["css/dock.css", "js/who.js"])
+
+    def test_a_page_loaded_while_the_hub_was_updated_is_loaded_anew_once(self):
+        # its document is of before the update and a file that came later is of after it: in a browser such a page stayed as it was
+        static = self.copy_static()
+        self.seed()
+        real = pagecache.page
+
+        def update(*a, **k):
+            html = real(*a, **k)
+            if not self.updated:
+                self.updated = True
+                with open(os.path.join(static, "js", "who.js"), "ab") as f:
+                    f.write(b"\nexport const fresh = 1;\n")
+            return html
+
+        self.updated = False
+        nav = "performance.getEntriesByType('navigation')[0].type"
+        with mock.patch.object(pagecache, "page", update):
+            got = self.page({"go": self.url}, {"until": f"{nav} === 'reload' && !!document.querySelector('#list li')", "ms": 15000},
+                            {"sleep": 1500}, {"eval": "[performance.timeOrigin < Date.now() - 1400, !!globalThis.hubMixedFiles]"})
+        self.assertTrue(got[1]["until"], "left as it is, half old and half new")
+        self.assertEqual(got[3]["eval"], [True, False])
 
 
 def load_tests(loader, standard, pattern):
