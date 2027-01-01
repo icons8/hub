@@ -32,8 +32,9 @@ class InTheQueue(test_economy.Core):
         why = self.wake(sub)
         self.assertIn("already in the queue", why)
         self.assertIn("limit economy", why)                       # why it waits
-        self.assertIn("its own schedule job tick", why)           # and that it is not the raiser's words
+        self.assertIn("the schedule job tick, not a message", why)   # and what it is: a job's firing (the raiser's job too)
         self.assertIn("goes at once", why)
+        self.assertIn("text is dropped", why)
         self.assertIsNone(self.ev("task.run_cancelled", "notes-ci", **by("notes")))
         mark = self.seq
         self.assertIsNone(self.wake(sub))                         # and so it does

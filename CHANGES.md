@@ -27,7 +27,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   still a long one and says how far it is. Nothing to set — thanks: @Serjiios
 - A rework of an executor that already waits in the queue no longer stands there without a reason. `hub session wake` used to
   answer only "already in the queue, wait or cancel". Now it says what the queued one waits for (the limit economy, a
-  place), whether it is a schedule job of the executor itself, and whether the new one would go at once after
+  place), whether it is a firing of a schedule job and not a message, and whether the new one would go at once after
   `hub task cancel`, as a rework on your own task does under the limit economy. Works after `hub restart`
 
 ## 2026-12-31

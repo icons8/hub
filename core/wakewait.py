@@ -4,8 +4,8 @@ It said only "already in the queue, wait or cancel". A colleague's case of 31.12
 of its own set; it fired under the limit economy, and its wake took a place in the queue (reducer._job_wakes) with no word
 to the raiser. The raiser's wake, on a task of the owner's word, which the economy lets through, was refused twice; the
 work stood for two hours, and after a cancel the same wake went at once. So the refusal says why the queued wake waits,
-that it is the executor's own job (the raiser's words are not in it), and that the new wake would go at once. Only the
-text: who waits and who goes is as before."""
+that it is a job's firing and not a message, and that the new wake would go at once. Only the text: who waits and who goes
+is as before."""
 from core import coretext, executors
 from core.coretext import T
 
@@ -15,8 +15,9 @@ QUEUED = T("core.reducer.wake_queued",
 REWORK = T("core.reducer.kind_rework", "a rework")   # the kinds of a wake (minihub.wake_kind) in this sentence
 WAKE = T("core.reducer.kind_wake", "a wake-up")
 WHY = T("core.wakewait.why", ". It waits: {why}")
-JOB = T("core.wakewait.job", ". What waits is its own schedule job {id}, not your words")
-FREE = T("core.wakewait.free", ". Your wake does not have to wait now: cancel the queued one, and yours goes at once")
+JOB = T("core.wakewait.job", ". What waits is a firing of the schedule job {id}, not a message")   # the executor's job or the raiser's
+FREE = T("core.wakewait.free", ". Your wake does not have to wait now: cancel the queued one, and yours goes at once (the "
+         "cancelled text is dropped: repeat what is still needed)")
 
 
 def refusal(st, name, run, wait):
