@@ -685,6 +685,7 @@
  "cli.coach.kind_retrain": "réentraîner",
  "cli.coach.none": "Rien à suggérer.",
  "cli.coach.outgrown": "a dépassé son rôle : {why}",
+ "cli.coach.reading": "Lecture des archives du journal : {n} sur {total}",
  "cli.coach.why_agent": "{n} exécutants cette semaine dans {repo} : {names} — aucun spécialiste",
  "cli.coach.why_bypass": "dans le domaine du spécialiste {agent}, {n} exécutants cette semaine non lancés par lui : {names}",
  "cli.coach.why_compact": ", compactages du contexte : {n}",

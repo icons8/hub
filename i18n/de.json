@@ -684,6 +684,7 @@
  "cli.coach.kind_retrain": "neu anlernen",
  "cli.coach.none": "Keine Vorschläge.",
  "cli.coach.outgrown": "aus seiner Rolle herausgewachsen: {why}",
+ "cli.coach.reading": "Journal-Archive werden gelesen: {n} von {total}",
  "cli.coach.why_agent": "{n} Executors diese Woche in {repo}: {names} – kein Fachagent",
  "cli.coach.why_bypass": "im Bereich des Fachagenten {agent} diese Woche {n} Executors, die er nicht gestartet hat: {names}",
  "cli.coach.why_compact": ", Kontext-Komprimierungen {n}",

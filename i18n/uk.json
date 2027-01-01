@@ -688,6 +688,7 @@
  "cli.coach.kind_retrain": "перенавчити",
  "cli.coach.none": "Пропонувати нічого.",
  "cli.coach.outgrown": "переріс свою роль: {why}",
+ "cli.coach.reading": "Читаю архіви журналу: {n} з {total}",
  "cli.coach.why_agent": "виконавців за тиждень у {repo}: {n} ({names}) — спеціаліста немає",
  "cli.coach.why_bypass": "у зоні спеціаліста {agent} за тиждень виконавців, піднятих не ним: {n} ({names})",
  "cli.coach.why_compact": ", стиснень контексту: {n}",

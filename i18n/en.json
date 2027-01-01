@@ -845,6 +845,7 @@
  "cli.coach.kind_retrain": "retrain",
  "cli.coach.none": "Nothing to suggest.",
  "cli.coach.outgrown": "outgrown its role: {why}",
+ "cli.coach.reading": "Reading the journal archives: {n} of {total}",
  "cli.coach.why_agent": "{n} executors this week in {repo}: {names} — no specialist",
  "cli.coach.why_bypass": "in the zone of the specialist {agent} this week {n} executors not raised by it: {names}",
  "cli.coach.why_compact": ", context compactions {n}",

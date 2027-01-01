@@ -682,6 +682,7 @@
  "cli.coach.kind_retrain": "重新训练",
  "cli.coach.none": "暂无建议。",
  "cli.coach.outgrown": "超出角色范围：{why}",
+ "cli.coach.reading": "正在读取日志归档：{n}/{total}",
  "cli.coach.why_agent": "本周 {repo} 中有 {n} 个执行者：{names}——没有专家",
  "cli.coach.why_bypass": "本周在专家 {agent} 的领域内有 {n} 个执行者不是由它创建的：{names}",
  "cli.coach.why_compact": "，上下文压缩 {n} 次",

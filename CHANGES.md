@@ -22,6 +22,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   stays instead, with "Back to hubs" on it. Comes with the app's next build
 - Phone app (iPhone, iPad): the question about the microphone names all it is for: voice messages and dictation, held or
   tapped, and voice control. Comes with the app's next build
+- `hub coach` answers in seconds on a hub with a long history. It read the whole journal archive on every run, up to 13
+  minutes without a word. Now it reads each archive once and keeps what it needs in a small file next to it. The first run is
+  still a long one and says how far it is. Nothing to set — thanks: @Serjiios
 
 ## 2026-12-31
 

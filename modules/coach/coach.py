@@ -12,10 +12,10 @@ Counters over the hub journal (archive and current), no model. It only suggests 
 
     hub coach                report: what it would suggest now
 """
-import json
 import os
 
-from core import archivefile, i18n, journal, reducer, trouble
+from core import i18n, reducer, trouble
+from modules.coach import facts
 
 WEEK = 7 * 86400
 GROWN_SPAN = 24 * 3600      # an executor stays on a task longer: a direction candidate
@@ -37,28 +37,6 @@ def _account_fault(*texts):
     return bool(reducer.AUTH_TEXT.search(text) or reducer.LIMIT_TEXT.search(text) or trouble.PLAN.search(text))
 
 
-def _events(state_dir):
-    """Events of all journals in order, without repeats (the archive tail is carried over into the new journal)."""
-    paths = journal.archives(state_dir) + [os.path.join(state_dir, "journal.jsonl")]
-    seen = 0
-    for p in paths:
-        try:
-            f = archivefile.open_archive(p)   # an archive plain or compressed, the live journal
-        except FileNotFoundError:
-            continue
-        with f:
-            for line in f:
-                if not line.startswith(b"{"):
-                    continue
-                try:
-                    e = json.loads(line)
-                except ValueError:
-                    continue
-                if e.get("seq", 0) > seen:
-                    seen = e["seq"]
-                    yield e
-
-
 def repo(cwd):
     from hosts import worktree
     return (worktree.repo_of(cwd) or cwd or "").rstrip("/")
@@ -78,7 +56,7 @@ def _sessions(state_dir, now):
         if now - e["ts"] < WEEK:
             get(name)[key].append(e["seq"])
             counted[e["seq"]] = (name, key)
-    for e in _events(state_dir):
+    for e in facts.events(state_dir):   # a type or a field read below is listed in facts.KEEP
         t, n, d, ts = e["type"], e.get("entity"), e.get("data") or {}, e["ts"]
         if t == "core.rejected":
             name, key = counted.pop(d.get("of"), (None, None))

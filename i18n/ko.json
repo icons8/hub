@@ -682,6 +682,7 @@
  "cli.coach.kind_retrain": "재훈련",
  "cli.coach.none": "제안할 것이 없습니다.",
  "cli.coach.outgrown": "역할을 넘어섬: {why}",
+ "cli.coach.reading": "저널 아카이브 읽는 중: {total}개 중 {n}개",
  "cli.coach.why_agent": "이번 주 {repo}의 실행자 {n}개: {names} — 전문가 없음",
  "cli.coach.why_bypass": "이번 주 전문가 {agent}의 영역에서 해당 전문가가 만들지 않은 실행자 {n}개: {names}",
  "cli.coach.why_compact": ", 컨텍스트 압축 {n}회",

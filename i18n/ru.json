@@ -855,6 +855,7 @@
  "cli.coach.kind_retrain": "переобучить",
  "cli.coach.none": "Предлагать нечего.",
  "cli.coach.outgrown": "разросся: {why}",
+ "cli.coach.reading": "Читаю архивы журнала: {n} из {total}",
  "cli.coach.why_agent": "{n} исполнителей за неделю в {repo}: {names} — специалиста нет",
  "cli.coach.why_bypass": "в зоне специалиста {agent} за неделю {n} исполнителей не от него: {names}",
  "cli.coach.why_compact": ", сжатий контекста {n}",

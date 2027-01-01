@@ -684,6 +684,7 @@
  "cli.coach.kind_retrain": "yeniden eğit",
  "cli.coach.none": "Önerilecek bir şey yok.",
  "cli.coach.outgrown": "rolünü aştı: {why}",
+ "cli.coach.reading": "Günlük arşivleri okunuyor: {n}/{total}",
  "cli.coach.why_agent": "bu hafta {repo} içinde {n} yürütücü: {names} — uzman yok",
  "cli.coach.why_bypass": "bu hafta {agent} uzmanının alanında onun başlatmadığı {n} yürütücü: {names}",
  "cli.coach.why_compact": ", bağlam sıkıştırmaları {n}",

@@ -387,7 +387,7 @@ class EveryReader(Archives):
 
     def answers(self):
         from core import corewrite, scrub, shown, spool, usage, uses
-        from modules.coach import coach
+        from modules.coach import facts
         flow._archive.clear()
         flow._current.clear()
         usage._archives.clear()
@@ -398,7 +398,7 @@ class EveryReader(Archives):
         return {"feed": self.feed("w"), "flow": flow.history(self.dir, 0), "usage": usage.facts(self.dir),
                 "uses": [{k: v for k, v in uses.build(p, floors.get(p, 0)).items()} for p in paths],
                 "shown": [shown.of_file(p) for p in paths], "scrub": [scrub.count(p) for p in paths],
-                "coach": list(coach._events(self.dir)), "spool": spool.recorded([live, *paths], self.spool),
+                "coach": list(facts.events(self.dir)), "spool": spool.recorded([live, *paths], self.spool),
                 "touched": corewrite.touched(self.dir, "watcher", {"sessions": {}, "messages": {}}, days=10 ** 5),
                 "events_at": journal.events_at(self.dir, [6, 7, 12])}
 

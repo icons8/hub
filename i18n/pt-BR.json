@@ -684,6 +684,7 @@
  "cli.coach.kind_retrain": "retreinar",
  "cli.coach.none": "Nada a sugerir.",
  "cli.coach.outgrown": "cresceu além do papel: {why}",
+ "cli.coach.reading": "Lendo os arquivos do diário: {n} de {total}",
  "cli.coach.why_agent": "{n} executores nesta semana em {repo}: {names} — nenhum especialista",
  "cli.coach.why_bypass": "na área do especialista {agent}, nesta semana {n} executores não criados por ele: {names}",
  "cli.coach.why_compact": ", compactações de contexto {n}",

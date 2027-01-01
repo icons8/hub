@@ -685,6 +685,7 @@
  "cli.coach.kind_retrain": "reentrenar",
  "cli.coach.none": "Nada que sugerir.",
  "cli.coach.outgrown": "ha superado su rol: {why}",
+ "cli.coach.reading": "Leyendo los archivos del registro: {n} de {total}",
  "cli.coach.why_agent": "{n} ejecutores esta semana en {repo}: {names}; sin especialista",
  "cli.coach.why_bypass": "en el ámbito del especialista {agent}, esta semana {n} ejecutores no lanzados por él: {names}",
  "cli.coach.why_compact": ", compactaciones de contexto {n}",

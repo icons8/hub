@@ -682,6 +682,7 @@
  "cli.coach.kind_retrain": "再訓練",
  "cli.coach.none": "提案はありません。",
  "cli.coach.outgrown": "役割を超えて肥大化: {why}",
+ "cli.coach.reading": "ジャーナルのアーカイブを読み込み中: {n} / {total}",
  "cli.coach.why_agent": "今週 {repo} で実行役 {n}件: {names} — 専門エージェントなし",
  "cli.coach.why_bypass": "今週、専門エージェント {agent} の担当範囲で、それが起動していない実行役 {n}件: {names}",
  "cli.coach.why_compact": "、コンテキスト圧縮 {n}回",

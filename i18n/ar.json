@@ -692,6 +692,7 @@
  "cli.coach.kind_retrain": "إعادة تدريب",
  "cli.coach.none": "لا اقتراحات.",
  "cli.coach.outgrown": "تجاوز دوره: {why}",
+ "cli.coach.reading": "جارٍ قراءة أرشيفات السجل: {n} من {total}",
  "cli.coach.why_agent": "منفّذون هذا الأسبوع في {repo}: {n} ({names}) — بلا متخصص",
  "cli.coach.why_bypass": "في نطاق المتخصص {agent} هذا الأسبوع منفّذون لم يُطلقهم: {n} ({names})",
  "cli.coach.why_compact": "، عمليات ضغط السياق: {n}",

@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import unittest
 
+from core import journal
 from modules.coach import coach
 
 H = 3600
@@ -37,7 +38,7 @@ class Coach(unittest.TestCase):
 
     def report(self, directions=()):
         with open(os.path.join(self.dir, "journal.jsonl"), "w") as f:
-            f.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in self.lines))
+            f.write("".join(journal._line(x) for x in self.lines))
         return coach.analyze(self.dir, now=NOW, directions=set(directions))
 
     def kinds(self, rep):

@@ -684,6 +684,7 @@
  "cli.coach.kind_retrain": "फिर से प्रशिक्षित करें",
  "cli.coach.none": "सुझाने को कुछ नहीं।",
  "cli.coach.outgrown": "अपनी भूमिका से बड़ा हो गया: {why}",
+ "cli.coach.reading": "जर्नल के आर्काइव पढ़े जा रहे हैं: {total} में से {n}",
  "cli.coach.why_agent": "इस सप्ताह {repo} में {n} निष्पादक: {names} — कोई विशेषज्ञ नहीं",
  "cli.coach.why_bypass": "इस सप्ताह विशेषज्ञ {agent} के क्षेत्र में {n} निष्पादक जो उसने नहीं बनाए: {names}",
  "cli.coach.why_compact": ", संदर्भ संक्षेपण {n}",
