@@ -582,7 +582,7 @@ def cut_script(d, line):
     if which and re.match(rb"^GET /(\?\S*)? HTTP", line):
         os.remove(cut)
         return False
-    if not re.match(rb"^GET /static/(v/[^/ ]+/)?js/main\.js ", line):
+    if not re.match(rb"^GET /static/(v/[^/ ]+/)?js/main\.js(\?\S*)? ", line):
         return False
     if not which:
         with open(cut, "w") as f:

@@ -257,7 +257,7 @@ class Run:
         self.log("\n".join([l for l in lg.stdout.splitlines() if "Hub" in l][-15:]))
         asked = [l for l in self.read("requests.log").splitlines()[self.asked:] if l]
         self.log(f"the stand since the step began: {len(asked)} asked, the page's document {sum(' GET / ' in l for l in asked)}, "
-                 f"its scripts {sum(' GET /static/' in l and '.js ' in l for l in asked)}; the last:\n  " + "\n  ".join(asked[-15:]))
+                 f"its scripts {sum(bool(re.search(r" GET /static/[^ ?]*[.]js[ ?]", l)) for l in asked)}; the last:\n  " + "\n  ".join(asked[-15:]))
         self.sh(["xcrun", "simctl", "io", self.udid, "screenshot", os.path.join(self.out, f"{test}.png")])
 
     def read(self, name):

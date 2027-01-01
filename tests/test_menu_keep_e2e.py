@@ -22,8 +22,8 @@ WATCH = """(() => { const sel = %s, first = document.querySelector(sel), bg = (n
   const step = () => { const n = document.querySelector(sel); r.frames++; if (n !== first) r.swapped++; if (!n || bg(n) !== r.want) r.off++;
     if (!window.__stop) requestAnimationFrame(step); }; requestAnimationFrame(step); return 1; })()"""
 # a menu of the test's own, by the page's module: draw(names) — the page asks for it with these items, each says which draw it is of
-OWN = """(() => { window.__did = []; const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.endsWith('/js/menu.js'));
-  import(url).then((m) => { let turn = 0; const host = document.createElement('div'); host.style.cssText = 'position:fixed;top:120px;left:420px;z-index:9999';
+OWN = """(() => { window.__did = [];
+  import('/static/js/menu.js').then((m) => { let turn = 0; const host = document.createElement('div'); host.style.cssText = 'position:fixed;top:120px;left:420px;z-index:9999';
     document.body.append(host);
     window.__draw = (names) => { const n = ++turn, w = m.moreMenu('probe', names.map((label) => ({ label, onClick: () => __did.push(label + ' ' + n) })), 'Probe');
       if (w.parentNode !== host) host.replaceChildren(w); return 1; };

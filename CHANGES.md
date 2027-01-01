@@ -34,6 +34,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   failed" no longer unfolds for a chat opened from a link or a notification, and folds again when a chat is opened from it: its
   hundreds of rows slowed down every move after that. A chat opened before with something new in it opens on its "New" line.
   The page on a computer is as it was. Nothing to set; no new build of the app is needed
+- After an update of the hub the page loads only the files that changed. Before, one changed file made a browser and the phone app
+  load all of the page's files anew, about 200 of them: the first start with the new version took long on a slow connection.
+  The first update that brings this still loads everything once. A page that was loading at the very moment of an update loads
+  itself anew once. Plugins need no change. Works after `hub restart web`
+- Phone app: an answer of the hub that goes through the connect server no longer waits a round trip for its last piece. Works
+  after `hub restart`
 
 ## 2026-12-31
 

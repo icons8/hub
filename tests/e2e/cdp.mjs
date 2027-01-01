@@ -104,6 +104,9 @@ const send = (method, params = {}) => new Promise((r) => {
 await send("Page.setDownloadBehavior", { behavior: "deny" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // an error of CDP itself (the document changed under the call: "back" loaded the page anew) is "no value yet", not a crash
+// the page's modules are imported by their plain addresses through its import map: an import that runs before the browser has read
+// the map gets a module of its own beside the page's. No code of the page runs that early, a step right after "go" does
+const mapRead = "document.readyState !== 'loading' || !!document.querySelector('script[type=importmap] + *')";
 const js = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true })).result?.result?.value;
 // the system theme is light, as the tests expect: headless Chrome on Windows follows the machine's dark mode ({"shot",
 // "theme"} still sets its own). The override ends with each run, so on a dark machine the page is dark here again: wait
@@ -132,6 +135,7 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     await send("Emulation.setTimezoneOverride", { timezoneId: s.tz });
     out.push({ tz: s.tz });
   } else if (s.eval) {
+    if (/import\(\s*['"`]\/static\//.test(s.eval)) for (let i = 0; i < 250 && !(await js(mapRead)); i += 1) await new Promise((r) => setTimeout(r, 20));
     out.push({ eval: await js(s.eval) });
   } else if (s.until) {
     const end = Date.now() + (s.ms || 5000);

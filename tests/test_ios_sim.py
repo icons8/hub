@@ -197,7 +197,7 @@ class LostScript(unittest.TestCase):
     def test_the_entry_is_lost_until_the_document_is_asked_again(self):
         with tempfile.TemporaryDirectory() as d:
             mark = os.path.join(d, "cut-script")
-            entry, other = b"GET /static/v/ab12/js/main.js HTTP/1.1", b"GET /static/v/ab12/js/first-paint.js HTTP/1.1"
+            entry, other = b"GET /static/v/ab12/js/main.js?v=0123456789ab HTTP/1.1", b"GET /static/v/ab12/js/first-paint.js?v=0123456789ab HTTP/1.1"
             page = b"GET / HTTP/1.1"
             self.assertFalse(fakehub.cut_script(d, entry))   # no mark
             open(mark, "w").close()
@@ -209,7 +209,7 @@ class LostScript(unittest.TestCase):
             self.assertTrue(fakehub.cut_script(d, b"GET /static/js/main.js HTTP/1.1"))   # the import beside the preload
             self.assertFalse(fakehub.cut_script(d, other))
             with open(mark) as f:
-                self.assertEqual(f.read(), "/static/v/ab12/js/main.js")
+                self.assertEqual(f.read(), "/static/v/ab12/js/main.js?v=0123456789ab")
             self.assertFalse(fakehub.cut_script(d, page))
             self.assertFalse(os.path.exists(mark))
             self.assertFalse(fakehub.cut_script(d, entry))

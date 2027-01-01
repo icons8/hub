@@ -122,7 +122,7 @@ class Card(R.Continue):
         stood over the card then, and the feed went back to its top."""
         self.read(deals=self.LONG)
         got = self.open(self.until("!!document.querySelector('.ask-card')"), {"sleep": 700},
-                        {"eval": "import(performance.getEntriesByType('resource').map((r) => r.name).find((n) => n.endsWith('/js/state.js'))).then(({ S, render }) => {"
+                        {"eval": "import('/static/js/state.js').then(({ S, render }) => {"
                                  " S.snap = { ...S.snap, timelines: { ...S.snap.timelines, hub: [] } }; render();"
                                  " window.__bare = [document.querySelectorAll('.first-start').length, document.querySelectorAll('.row.mine').length, document.querySelectorAll('.ask-card').length]; }), 1"},
                         self.until("!!window.__bare"), {"eval": "window.__bare"})

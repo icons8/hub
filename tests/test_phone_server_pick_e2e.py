@@ -23,8 +23,7 @@ FAKE = """{ window.srv = { use: 's1', keep: false, held: [], asked: 0 };
 LIST = "document.querySelector('.phone-server select')"
 # the page's own look at the state, as a snapshot more than ten seconds later makes it (an "eval" does not wait for a promise)
 LOOK = ({"eval": "window.looked = false, (async () => { const now = Date.now; Date.now = () => now() + 11000 * (srv.asked + 1);"
-                 " const m = performance.getEntriesByType('resource').find((e) => e.name.endsWith('/js/phone.js')).name;"
-                 " const phone = await import(m); phone.refreshPhone(); Date.now = now; window.looked = true; })(), 0"},
+                 " const phone = await import('/static/js/phone.js'); phone.refreshPhone(); Date.now = now; window.looked = true; })(), 0"},
         {"until": "window.looked", "ms": 3000})
 KEEP = {"eval": "srv.keep = true, 0"}
 CHOOSE = {"eval": f"(() => {{ const p = {LIST}; p.value = 'e1'; p.dispatchEvent(new Event('change', {{ bubbles: true }})); return 0; }})()"}

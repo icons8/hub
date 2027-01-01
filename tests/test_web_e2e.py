@@ -1756,7 +1756,22 @@ class PageInChrome(test_web.WebTest):
             got = self.page({"go": "about:blank"}, {"go": url}, {"until": "document.querySelector('#conn .dot')?.dataset.s === 'ok'", "ms": 15000},
                             {"sleep": 1500}, {"eval": nav})
             self.assertEqual(got[-1]["eval"], "navigate", "a browser: no reload")
-        with mock.patch.object(web_server.pagecache, "walk", lambda d, fresh=None: ("0" * 12, {}) if fresh else walk(d, fresh)):
+        # the app's half: a file of its document has changed since the document was made
+        static = os.path.join(self.state, "static")
+        shutil.copytree(web_server.STATIC, static)
+        who, made, left = os.path.join(static, "js", "who.js"), web_server.pagecache.page, [b"\n// 2\n"]
+
+        def page(*a, **k):
+            html = made(*a, **k)
+            if left:
+                with open(who, "ab") as f:
+                    f.write(left.pop())
+            return html
+
+        with open(who, "ab") as f:
+            f.write(b"\n// 1\n")
+        with mock.patch.object(web_server, "STATIC", static), mock.patch.object(web_server.pagecache, "page", page), \
+                mock.patch.object(web_server.pagecache, "walk", lambda d, fresh=None: ("0" * 12, {}) if fresh == 5 else walk(d, fresh)):
             got = self.page({"go": "about:blank"}, {"go": url, "init": self.APP_CACHE},
                             {"until": "performance.getEntriesByType('navigation')[0].type === 'reload'", "ms": 15000},
                             {"until": "document.querySelector('#conn .dot')?.dataset.s === 'ok'", "ms": 15000}, {"sleep": 2500},
@@ -32646,7 +32661,7 @@ class PageInChrome(test_web.WebTest):
 
     def check_flat(self, clean):
         self.fold_feed()   # settled turns only: no clock ticking in the feed between two prints
-        sheet = "document.querySelector('link[href$=\"hinge.css\"]')"
+        sheet = "document.querySelector('link[href*=\"/css/hinge.css\"]')"
         look = {"look": None} if clean else {}
         # nothing moves while the page is measured: no animation, no blinking caret
         freeze = ("document.head.append(Object.assign(document.createElement('style'), "
