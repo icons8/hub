@@ -62,7 +62,7 @@ class CleanInCore(unittest.TestCase):
     def test_the_page_carries_clean(self):
         page = self.h.req("GET", "/")[1].decode()
         for path in ("clean/palette.css", "clean/clean.css"):   # always linked: they act only under html.th-clean
-            self.assertRegex(page, r'href="/static/(v/[0-9a-f]{12}/)?%s"' % path)
+            self.assertRegex(page, r'href="/static/v/[0-9a-f]{12}/%s\?v=[0-9a-f]{12}"' % path)
         for path, kind in (("clean/clean.js", "text/javascript"), ("clean/palette.css", "text/css"),
                            ("clean/f/GeistVariable.woff2", "font/woff2"), ("clean/i/send.svg", "image/svg+xml"),
                            ("clean/a/clay-plum-crown.png", "image/png"),
