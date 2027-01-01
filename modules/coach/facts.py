@@ -56,16 +56,24 @@ def _load(path):
     return None
 
 
-def _save(path, size, rows):
-    """Atomic; a folder that cannot be written — the archive is read again next time."""
+def _version(st):
+    return st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def _save(path, opened, rows):
+    """Atomic; a folder that cannot be written — the archive is read again next time. opened — the stat of the archive that
+    was read: another file lies there now (`hub journal scrub` cleaned it and dropped its parses) — what was read of the old
+    one is not written."""
     tmp = None
     try:
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=os.path.basename(path) + SIDE + ".", suffix=".tmp")
         with open(fd, "w", encoding="utf-8") as f:
-            json.dump({"format": FORMAT, "types": KINDS, "size": size, "facts": rows}, f, ensure_ascii=False,
+            json.dump({"format": FORMAT, "types": KINDS, "size": opened.st_size, "facts": rows}, f, ensure_ascii=False,
                       separators=(",", ":"))
-        platforms.current.replace(tmp, path + SIDE)
-        tmp = None
+        with archivefile.replacing(path):
+            if _version(archivefile.stat(path)) == _version(opened):
+                platforms.current.replace(tmp, path + SIDE)
+                tmp = None
     except (OSError, ValueError):
         pass
     finally:
@@ -80,9 +88,9 @@ def _read(path):
     """The archive read whole; its rows are written next to it."""
     rows = []
     with archivefile.open_archive(path) as f:
-        size = archivefile.stat_of(f).st_size   # of the version opened, as it lies decompressed
+        opened = archivefile.stat_of(f)   # the size is the content's: the same once the archive is compressed
         usage._scan(f, rows.append, TYPES, _row)
-    _save(path, size, rows)
+    _save(path, opened, rows)
     return rows
 
 

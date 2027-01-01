@@ -6,12 +6,13 @@ import gzip
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from unittest import mock
 
 import platforms
-from core import archivefile, journal, scrub
+from core import archivefile, journal, scrub, usage
 from modules.coach import coach
 
 H = 3600
@@ -148,6 +149,23 @@ class Facts(unittest.TestCase):
         self.assertTrue(os.path.isfile(one + SIDE))
         scrub.drop_parses(one)
         self.assertFalse(os.path.exists(one + SIDE))
+
+    def test_an_archive_cleaned_while_it_was_read_leaves_no_digest_of_the_old_one(self):
+        one, _ = self.fleet()
+        real = usage._scan
+
+        def scan(f, *rest):
+            got = real(f, *rest)
+            if getattr(f, "name", "") == one and not os.path.exists(one + ".new"):   # the scrub: a new file in its place
+                shutil.copy2(one, one + ".new")
+                os.replace(one + ".new", one)
+                scrub.drop_parses(one)
+            return got
+        with mock.patch.object(usage, "_scan", scan):
+            want = self.analyze()
+        self.assertFalse(os.path.exists(one + SIDE))
+        self.assertEqual(self.analyze(), want)
+        self.assertTrue(os.path.exists(one + SIDE))
 
     def test_a_long_reading_tells_how_far_it_is(self):
         from modules.coach import facts
