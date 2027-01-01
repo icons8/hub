@@ -651,6 +651,31 @@ class Daemon(unittest.TestCase):
                              (12, 140, "turn.result", "a", {"text": "Your yes to the merge is needed. " * 4})])
         self.assertEqual(len(self.needs(141)), 1)
 
+    def test_the_open_cards_of_a_session_the_result_names_go_to_the_model(self):
+        # "the session hub asked the owner whether to ..." without the card's id: the model did not see the card and made
+        # a mark with the card's own question, next to the card
+        seen = []
+        self.w.needs = lambda text: seen.append(text) or {"needs": True, "ask": "Say yes to the merge"}
+        self.ask_card(6, "hub", "Switch the notices back to the old path?")
+        self.result("The session hub asked whether to switch the notices back. Your yes to the merge is needed too. " * 2, seq=7)
+        (ev,) = self.needs(131)
+        self.assertEqual(ev["data"]["ask"], "Say yes to the merge")   # the model decides, the card alone holds nothing back
+        self.assertIn(watch.CARDS_HEAD + "- q6 (session hub): Switch the notices back to the old path?\n\nSESSIONS: hub", seen[0])
+        self.result("The notices go the old way, the github link works. Your yes to the merge is needed. " * 2, seq=8, ts=140)
+        self.assertEqual(len(self.needs(141)), 1)
+        self.assertNotIn("OPEN CARDS", seen[1])                 # a part of another word is not the session's name
+
+    def test_the_cards_named_by_id_come_first_and_a_removed_session_has_none(self):
+        def sess(name, *ids, **more):
+            return {"name": name, "asks": [{"id": i, "since": 100, "tool": "AskUserQuestion", "input": {"questions": [{"question": i}]}} for i in ids], **more}
+        many = [f"q{i}" for i in range(20, 20 + watch.CARDS_MAX)]
+        st = {"sessions": {s["name"]: s for s in (sess("a", "q1"), sess("maps", *many), sess("shop", "q40", "q41"),
+                                                  sess("office", "q50", state="removed"))}}
+        rows = watch.open_cards(st, "a", "maps waits, so does q41; office has left", 110).splitlines()[1:-1]
+        self.assertEqual(rows[0], "- q41 (session shop): q41")
+        self.assertEqual([r.split()[1] for r in rows[1:]], many[:watch.CARDS_MAX - 1])
+        self.assertEqual(watch.open_cards(st, "a", "office has left, a works", 110), "")
+
     def test_no_block_without_open_cards_and_a_stale_card_is_not_open(self):
         from core import owner
         seen = []

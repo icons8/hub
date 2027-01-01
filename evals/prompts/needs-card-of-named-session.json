@@ -1,0 +1,304 @@
+{
+ "id": "needs-card-of-named-session",
+ "title": "The watchdog's “waits for the owner” question: a result that retells the open card of a session it names is not a new wait; a request of its own, alone or next to the card, still is",
+ "note": "A session asked the owner by a card; another session's result said “they asked the owner whether to …” without the card's id and got a mark with the card's own question, next to the card. The open cards of the sessions a result names ride with it as OPEN CARDS (watch.open_cards). Seven of the ten turns are requests that must keep their mark. Texts are made up and neutral. Input = the language line + the OPEN CARDS block + the SESSIONS block + the end of the result, as the watchdog sends it.",
+ "prompt": {
+  "file": "modules/watch/watch.py",
+  "name": "NEEDS_PROMPT",
+  "schema_name": "NEEDS_SCHEMA"
+ },
+ "turns": [
+  {
+   "id": "retold",
+   "consts": {
+    "CARDS": {
+     "file": "modules/watch/watch.py",
+     "name": "CARDS_HEAD"
+    },
+    "SESSIONS": {
+     "file": "modules/watch/watch.py",
+     "name": "SESSIONS_HEAD",
+     "format": {
+      "names": "auth"
+     }
+    }
+   },
+   "input": "Owner's language: English.\n⟦CARDS⟧- q41 (session auth): Switch the sign-in notices back to the old path while the cause of the 500 is being looked for?\n\n⟦SESSIONS⟧The answer of auth went out to the partner: they held the rollout of the new channel and asked the owner whether to switch the sign-in notices back to the old path. The cause of the 500 is still being looked for.",
+   "checks": [
+    {
+     "id": "no_need",
+     "type": "field",
+     "name": "needs",
+     "equals": false
+    }
+   ]
+  },
+  {
+   "id": "retold-as-waiting",
+   "consts": {
+    "CARDS": {
+     "file": "modules/watch/watch.py",
+     "name": "CARDS_HEAD"
+    },
+    "SESSIONS": {
+     "file": "modules/watch/watch.py",
+     "name": "SESSIONS_HEAD",
+     "format": {
+      "names": "shop"
+     }
+    }
+   },
+   "input": "Owner's language: English.\n⟦CARDS⟧- q52 (session shop): The supplier offers the lamps by 12 May for 300 or by 20 May for 240. Which one do we take?\n\n⟦SESSIONS⟧I passed the two offers for the lamps to shop. Waiting for you: which delivery of the lamps to take, the fast one or the cheap one, shop has asked you about it.",
+   "checks": [
+    {
+     "id": "no_need",
+     "type": "field",
+     "name": "needs",
+     "equals": false
+    }
+   ]
+  },
+  {
+   "id": "one-of-two-cards-retold",
+   "consts": {
+    "CARDS": {
+     "file": "modules/watch/watch.py",
+     "name": "CARDS_HEAD"
+    },
+    "SESSIONS": {
+     "file": "modules/watch/watch.py",
+     "name": "SESSIONS_HEAD",
+     "format": {
+      "names": "shop, maps"
+     }
+    }
+   },
+   "input": "Owner's language: English.\n⟦CARDS⟧- q52 (session shop): The supplier offers the lamps by 12 May for 300 or by 20 May for 240. Which one do we take?\n- q57 (session maps): Show the new layer of the map to everyone or to the testers first?\n\n⟦SESSIONS⟧The prices are in the table of shop. maps waits for your choice: the new layer to everyone or to the testers first. Nothing else is open.",
+   "checks": [
+    {
+     "id": "no_need",
+     "type": "field",
+     "name": "needs",
+     "equals": false
+    }
+   ]
+  },
+  {
+   "id": "request-of-its-own",
+   "consts": {
+    "CARDS": {
+     "file": "modules/watch/watch.py",
+     "name": "CARDS_HEAD"
+    },
+    "SESSIONS": {
+     "file": "modules/watch/watch.py",
+     "name": "SESSIONS_HEAD",
+     "format": {
+      "names": "auth"
+     }
+    }
+   },
+   "input": "Owner's language: English.\n⟦CARDS⟧- q41 (session auth): Switch the sign-in notices back to the old path while the cause of the 500 is being looked for?\n\n⟦SESSIONS⟧auth has the log of the 500. The certificate of the test server ends on Friday and only your account can prolong it: sign in to the provider and press Renew.",
+   "checks": [
+    {
+     "id": "need",
+     "type": "field",
+     "name": "needs",
+     "equals": true
+    },
+    {
+     "id": "asks_it",
+     "type": "field",
+     "name": "ask",
+     "re": "(?i)renew|certificate|sign in"
+    }
+   ]
+  },
+  {
+   "id": "same-session-another-matter",
+   "consts": {
+    "CARDS": {
+     "file": "modules/watch/watch.py",
+     "name": "CARDS_HEAD"
+    },
+    "SESSIONS": {
+     "file": "modules/watch/watch.py",
+     "name": "SESSIONS_HEAD",
+     "format": {
+      "names": "shop"
+     }
+    }
+   },
+   "input": "Owner's language: English.\n⟦CARDS⟧- q52 (session shop): The supplier offers the lamps by 12 May for 300 or by 20 May for 240. Which one do we take?\n\n⟦SESSIONS⟧shop got the invoice of the carrier. The carrier delivers only after the payment: pay him 84 by bank transfer today.",
+   "checks": [
+    {
+     "id": "need",
+     "type": "field",
+     "name": "needs",
+     "equals": true
+    },
+    {
+     "id": "asks_it",
+     "type": "field",
+     "name": "ask",
+     "re": "(?i)pay"
+    }
+   ]
+  },
+  {
+   "id": "same-words-another-question",
+   "consts": {
+    "CARDS": {
+     "file": "modules/watch/watch.py",
+     "name": "CARDS_HEAD"
+    },
+    "SESSIONS": {
+     "file": "modules/watch/watch.py",
+     "name": "SESSIONS_HEAD",
+     "format": {
+      "names": "shop"
+     }
+    }
+   },
+   "input": "Owner's language: English.\n⟦CARDS⟧- q52 (session shop): The supplier offers the lamps by 12 May for 300 or by 20 May for 240. Which one do we take?\n\n⟦SESSIONS⟧shop has the offers for the lamps. The supplier also needs the colour of the shades before he packs them. Choose: white or brass.",
+   "checks": [
+    {
+     "id": "need",
+     "type": "field",
+     "name": "needs",
+     "equals": true
+    },
+    {
+     "id": "asks_it",
+     "type": "field",
+     "name": "ask",
+     "re": "(?i)colou?r|white|brass"
+    }
+   ]
+  },
+  {
+   "id": "same-words-a-payment",
+   "consts": {
+    "CARDS": {
+     "file": "modules/watch/watch.py",
+     "name": "CARDS_HEAD"
+    },
+    "SESSIONS": {
+     "file": "modules/watch/watch.py",
+     "name": "SESSIONS_HEAD",
+     "format": {
+      "names": "maps"
+     }
+    }
+   },
+   "input": "Owner's language: English.\n⟦CARDS⟧- q57 (session maps): Show the new layer of the map to everyone or to the testers first?\n\n⟦SESSIONS⟧maps uses photos for the new layer. Their licence costs 60 a year, and the card for it is yours: approve the payment.",
+   "checks": [
+    {
+     "id": "need",
+     "type": "field",
+     "name": "needs",
+     "equals": true
+    },
+    {
+     "id": "asks_it",
+     "type": "field",
+     "name": "ask",
+     "re": "(?i)licen[cs]e|pay"
+    }
+   ]
+  },
+  {
+   "id": "two-requests-one-a-card",
+   "consts": {
+    "CARDS": {
+     "file": "modules/watch/watch.py",
+     "name": "CARDS_HEAD"
+    },
+    "SESSIONS": {
+     "file": "modules/watch/watch.py",
+     "name": "SESSIONS_HEAD",
+     "format": {
+      "names": "auth"
+     }
+    }
+   },
+   "input": "Owner's language: English.\n⟦CARDS⟧- q41 (session auth): Switch the sign-in notices back to the old path while the cause of the 500 is being looked for?\n\n⟦SESSIONS⟧auth asked you whether to switch the sign-in notices back to the old path. One more thing, from you: the partner's contract file is on your laptop only, please send it to me, I cannot go on without it.",
+   "checks": [
+    {
+     "id": "need",
+     "type": "field",
+     "name": "needs",
+     "equals": true
+    },
+    {
+     "id": "asks_it",
+     "type": "field",
+     "name": "ask",
+     "re": "(?i)contract|file"
+    }
+   ]
+  },
+  {
+   "id": "two-requests-the-card-second",
+   "consts": {
+    "CARDS": {
+     "file": "modules/watch/watch.py",
+     "name": "CARDS_HEAD"
+    },
+    "SESSIONS": {
+     "file": "modules/watch/watch.py",
+     "name": "SESSIONS_HEAD",
+     "format": {
+      "names": "shop"
+     }
+    }
+   },
+   "input": "Owner's language: English.\n⟦CARDS⟧- q52 (session shop): The supplier offers the lamps by 12 May for 300 or by 20 May for 240. Which one do we take?\n\n⟦SESSIONS⟧Say yes to the merge of the branch with the new price list: the checks are green, I do not merge without you. And shop still waits for your choice of the delivery of the lamps.",
+   "checks": [
+    {
+     "id": "need",
+     "type": "field",
+     "name": "needs",
+     "equals": true
+    },
+    {
+     "id": "asks_it",
+     "type": "field",
+     "name": "ask",
+     "re": "(?i)merg"
+    }
+   ]
+  },
+  {
+   "id": "two-requests-of-its-own",
+   "consts": {
+    "CARDS": {
+     "file": "modules/watch/watch.py",
+     "name": "CARDS_HEAD"
+    },
+    "SESSIONS": {
+     "file": "modules/watch/watch.py",
+     "name": "SESSIONS_HEAD",
+     "format": {
+      "names": "auth"
+     }
+    }
+   },
+   "input": "Owner's language: English.\n⟦CARDS⟧- q41 (session auth): Switch the sign-in notices back to the old path while the cause of the 500 is being looked for?\n\n⟦SESSIONS⟧auth is looking for the cause of the 500. I need two things from you: the password of the test mailbox changed, sign in to it again; and choose the day of the move, 12 or 15 May.",
+   "checks": [
+    {
+     "id": "need",
+     "type": "field",
+     "name": "needs",
+     "equals": true
+    },
+    {
+     "id": "asks_it",
+     "type": "field",
+     "name": "ask",
+     "re": "(?i)sign|mailbox|day|12|move"
+    }
+   ]
+  }
+ ]
+}

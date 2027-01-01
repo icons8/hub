@@ -401,13 +401,14 @@ DISMISS_HOLD = 3600
 
 
 def open_cards(state, name, text, now):
-    """The OPEN CARDS block for the needs question: another session's open question card the result names by id (a
-    session with an open card of its own is not asked about, Watcher.owner_needed). The owner sees them on the page, so a
-    result that only restates one is not a new wait. No cards - an empty string."""
-    named = set(CARD_ID.findall(text))
-    rows = [f"- {ask['id']} (session {sess['name']}): {' '.join(owner.question_text(ask).split())[:160]}"
-            for sess in state["sessions"].values() if sess["name"] != name
-            for ask in owner.open_asks(sess, now) if ask["id"] in named]
+    """The OPEN CARDS block for the needs question: another session's open question card the result names by id, then the
+    other open cards of the sessions it names (a session with an open card of its own is not asked about,
+    Watcher.owner_needed). The owner sees them on the page, so a result that only restates one is not a new wait. No
+    cards - an empty string."""
+    ids, names = set(CARD_ID.findall(text)), sessions_in(state, name, text)
+    cards = sorted(((ask, sess["name"]) for sess in state["sessions"].values() if sess["name"] != name for ask in owner.open_asks(sess, now)
+                    if ask["id"] in ids or sess["name"] in names), key=lambda c: c[0]["id"] not in ids)
+    rows = [f"- {ask['id']} (session {whose}): {' '.join(owner.question_text(ask).split())[:160]}" for ask, whose in cards]
     return CARDS_HEAD + "\n".join(rows[:CARDS_MAX]) + "\n\n" if rows else ""
 
 
@@ -421,12 +422,16 @@ SESSIONS_HEAD = ("SESSIONS: {names} - the text names these sessions of the hub; 
                  "name, is that session's: needs=false for it, unless the text also needs something from the owner.\n\n")
 
 
+def sessions_in(state, name, text):
+    """The names of the other sessions of the hub the text names (as a whole word)."""
+    others = (s["name"] for s in state["sessions"].values() if s["name"] != name and s.get("state") != "removed")
+    return [n for n in others if len(n) > 2 and re.search(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", text, re.I)]
+
+
 def named_sessions(state, name, text):
-    """The SESSIONS block for the needs question: the other sessions of the hub the result names (as a whole word). No
-    name - an empty string."""
-    names = [s["name"] for s in state["sessions"].values()
-             if s["name"] != name and len(s["name"]) > 2 and s.get("state") != "removed"
-             and re.search(r"(?<![\w-])" + re.escape(s["name"]) + r"(?![\w-])", text, re.I)]
+    """The SESSIONS block for the needs question: the other sessions of the hub the result names (sessions_in). No name -
+    an empty string."""
+    names = sessions_in(state, name, text)
     return SESSIONS_HEAD.format(names=", ".join(names[:SESSIONS_MAX])) if names else ""
 
 

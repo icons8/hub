@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2027-01-02
+
+- "Waits for you" repeats less often what a question card already asks. When a session wrote "the session shop asked you which
+  delivery to take" without the card's number, it got a mark with the card's own question, next to the card. Now the model that
+  sets the mark sees the open cards of the sessions a result names, not only the cards named by number. A request of the
+  session's own, next to such a card too, still gets its mark. Nothing to set; works after `hub restart`
+
 ## 2027-01-01
 
 - An executor no longer stays on "starting" for hours. On a Mac short of memory for pipes, git and the hub could wait for
