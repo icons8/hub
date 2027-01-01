@@ -936,7 +936,7 @@ function buildList() {
   const restKids = kidsOfAll(rested, forks);
   const list = $("list");
   const spot = placeOf(list);   // before anything in it changes
-  const wasOpen = restOpen(!!list.querySelector("details")?.open, q ? "?" + q : rested.concat(restKids).some((s) => s.name === S.selected) ? S.selected : null);
+  const wasOpen = restOpen(!!list.querySelector("details")?.open, q, rested.concat(restKids).some((s) => s.name === S.selected) ? S.selected : null);
   // the hub goes first among rows outside groups, until it is moved
   const free = (by[NONE.id] || []).sort((a, b) => (b.kind === "hub") - (a.kind === "hub"));
   const nodes = smart() ? sections(top, forks.filter(awake)) : [group(NONE, rank(arrange(NONE.id, free, lay)), forks)];

@@ -31,7 +31,7 @@ import { extView, extHead, extToolbar, extHide, extHold, extLoading, focusSearch
 import { applySavedTheme, reconcileSavedTheme, themeFromLink } from "./themes.js";
 import { applySavedTextScale } from "./textscale.js";
 import { updatesView } from "./updates.js";
-import { failed, loaded, nextTry, olderKnown, retry, sync } from "./timeline.js";
+import { behind, failed, loaded, nextTry, olderKnown, retry, sync } from "./timeline.js";
 import { restore as firstScreen } from "./appcache.js";
 import { waiting as waitingOut } from "./outgoing.js";
 import { showWait } from "./backoff.js";
@@ -49,7 +49,8 @@ import "./quotesel.js";   // the panel by a selection in the feed: reply, reacti
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
 import { V as voiceNow } from "./recorder.js";   // the microphone stream Clean's live recording wave listens to
-import { initSwipeBack, syncSwipeBack, comeIn } from "./swipeback.js";   // the phone app: back by the edge swipe and by "‹", the screen follows the finger; a chat comes in over the list
+import { initSwipeBack, syncSwipeBack } from "./swipeback.js";   // the phone app: back by the edge swipe and by "‹", the screen follows the finger
+import { openOver } from "./chatopen.js"; import { onPhone } from "./inphone.js";   // the phone app: a chat comes in over the list
 
 const readHash = () => { S.card = null; themeFromLink(); return readRoute(location.hash); };
 
@@ -414,7 +415,7 @@ function markNew(name, nodes, items) {
       return d;
     }));
     m.shown = true;
-  } else if (loaded(name)) {
+  } else if (loaded(name) && !behind(name)) {
     const o = older[name];
     if (cut === 0 && m.reveal && !S.feedAtEnd && hasOlder(name) && m.pages < SEEK_PAGES) {   // at the end (Appearance) the past is not loaded for a line nobody is taken to
       if (!o?.loading && !o?.building)
@@ -1063,10 +1064,11 @@ function renderMain0() {
   if (back) away[s.name] = true;
   // a scroll up that the scroll event has not delivered yet (PageUp, Home, the scrollbar): the pin is stale. A scroll
   // that hit the bottom (the feed became shorter for a moment) does not count
-  const gapNow = old ? old.scrollHeight - old.scrollTop - old.clientHeight : 0;
-  const jumpedUp = !!old && old.__top != null && old.scrollTop < old.__top - 1 && gapNow > 1 && !layoutMoved();   // (the window changed its size: the browser lowered it, not the reader)
+  const stays = main.dataset.for === s.name || !onPhone();   // the phone: the chat being left is not laid out once more for a place nobody asks of it
+  const gapNow = old && stays ? old.scrollHeight - old.scrollTop - old.clientHeight : 0;
+  const jumpedUp = !!old && stays && old.__top != null && old.scrollTop < old.__top - 1 && gapNow > 1 && !layoutMoved();   // (the window changed its size: the browser lowered it, not the reader)
   const stick = !back && resume == null && (!old || main.dataset.for !== s.name || (!away[s.name] && !jumpedUp && (old.__pinned || gapNow < NEAR)));
-  const prevTop = old ? old.scrollTop : 0;
+  const prevTop = old && stays ? old.scrollTop : 0;
   const hadFocus = document.activeElement?.tagName === "TEXTAREA";
   // the cursor is in a question card ("own answer") or in a plugin field in the session header: the node moves into the
   // new feed (a plugin's header field stays in the kept header, chathead.js) — restore focus and the caret position
@@ -1181,14 +1183,10 @@ window.addEventListener("hub-kit", () => { if (S.snap && S.selected === ":kit") 
 // pane swap when moving between sessions: the built-in View Transition, opacity only (css/base.css);
 // without support, with "reduce motion", or if the address did not change — immediately, as before. A new transition replaces the previous one
 function swap(fn, changed) {
-  // the phone app opening a chat from the list: the chat comes in over it from the trailing edge (swipeback.js comeIn), the
+  // the phone app opening a chat from the list: the chat comes in over it from the trailing edge (chatopen.js), the
   // mirror of its "back"; nothing dissolves. Other pages opened from the list: as before
   if (changed && narrow.matches && document.documentElement.classList.contains("in-app") && $("app").dataset.view === "list"
-      && location.hash.startsWith("#/s/")) {
-    fn();
-    if ($("app").dataset.view === "session") comeIn();
-    return;
-  }
+      && location.hash.startsWith("#/s/")) return openOver(fn);
   // (a "back" that has just moved the screen away: the list comes in the same step, there is nothing to dissolve)
   if (!changed || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches
       || document.documentElement.classList.contains("sb")) return fn();
@@ -1213,10 +1211,10 @@ window.addEventListener("hashchange", () => {
   lastHash = location.hash;   // after readHash: a #/theme/<id> link has become #/settings/theme there
   // the Settings frame (the side column, the widths) changes in the same step as the pane: a view transition runs its callback
   // a few frames later, and with the frame switched first the column stood empty (only the foot) until the page came
-  swap(() => {
+  swap((draw = render) => {
     inSettings();
     if ((prev === ":settings") !== (S.selected === ":settings")) applyWidths();
-    render(); sync(S.cur?.name || S.selected);
+    draw(); sync(S.cur?.name || S.selected);
   }, prev !== S.selected);
 });
 S.selected = readHash();

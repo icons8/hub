@@ -43,7 +43,7 @@ let target = () => null;   // set by init: the address of the screen to go back 
 let stripHere = () => true;   // set by init: does a finger's strip stand over this screen (a plugin's view has none)
 let hold = () => {};       // set by init: (on, dropped) the page keeps the view being left alive while its copy is pulled
 let g = null;              // the finger: { x0, y0, id, rtl, W, samples, mode: "wait"|"drag"|"no" }
-let run = null;            // what moves now: { top, below, ghost, dim, to, W, dir, p, app, undo, pending, kept, enter }
+let run = null;            // what moves now: { top, below, ghost, dim, to, W, dir, p, app, undo, pending, kept, enter, rest }
 let busy = false;          // the screen is settling: a new touch waits
 let later = null;          // a "back" asked (ctx.close(), "‹") while the screen was held: made when it is let go, if it stays
 
@@ -144,15 +144,19 @@ const landing = (to) => new Promise((resolve) => {
   addEventListener("hashchange", seen);
 });
 
-function start(dir = sign()) {
-  const { app, main, aside } = parts(), to = target();
+// the width the screens move by and the way they go
+export const room = () => { const { app } = parts(); return { W: app?.clientWidth || innerWidth, dir: sign() }; };
+
+// at — room(), read by the caller before it changed the page (comeIn): read here, after the changes, it is one more layout
+function start(at = room()) {
+  const { app, main, aside } = parts(), to = target(), { W, dir } = at;
   if (!app || !main || !aside || !to) return null;
   const dim = document.createElement("div");
   dim.className = "sb-dim";
   app.append(dim);
   root.classList.add("sb");
   root.classList.toggle("sb-rev", dir < 0);   // the screen goes toward the left: its shadow is on the other side
-  const r = { top: main, below: aside, ghost: null, dim, to, W: app.clientWidth || innerWidth, dir };
+  const r = { top: main, below: aside, ghost: null, dim, to, W, dir };
   if (!sideScreen(to)) {
     r.kept = noteOf(main);
     r.ghost = r.top = ghostOf(main, app);
@@ -187,12 +191,14 @@ function place(p) {
 
 function clear() {
   if (!run) return;
+  const { rest } = run;
   for (const n of [run.top, run.below]) n.style.transform = "";
   run.dim.remove();
   run.ghost?.remove();
   root.classList.remove("sb", "sb-rev", "sb-m", "sb-in");
   run = null;
   busy = false;
+  rest?.();
 }
 
 // the rest of the way from p to the end (1 — going back, 0 — staying)
@@ -217,10 +223,12 @@ function settle(from, end, done, ms = Math.round(MIN + (SETTLE - MIN) * Math.abs
 
 // a chat opened from the list, already drawn by the page: it comes in from the trailing edge, the list under it shifts and
 // dims — the back run backward. Taps reach the chat on its way (html.sb-in): "‹" sends it back from where it is. Only a screen
-// that lies over the list (its back leads there): one drawn over another screen of main's has no copy to come in over
-export function comeIn() {
-  if (busy || run || reduced.matches || !usable() || !sideScreen(target()) || !start()) return false;
+// that lies over the list (its back leads there): one drawn over another screen of main's has no copy to come in over.
+// at — room() from before the page drew the chat; rest() — called once, when nothing moves any more, wherever the chat ended up
+export function comeIn(at, rest) {
+  if (busy || run || reduced.matches || !usable() || !sideScreen(target()) || !start(at)) return false;
   run.enter = true;
+  run.rest = rest;
   root.classList.add("sb-in");
   place(1);
   settle(1, 0, null, ENTER);
@@ -494,7 +502,7 @@ window.__hubBack = {
     if (catchable()) { run.base = stopEnter(); run.app = true; return true; }
     if (busy || run) { ignoring = true; return true; }
     if (!usable() || reduced.matches) return false;
-    if (!start(side < 0 ? -1 : side > 0 ? 1 : sign())) return false;
+    if (!start({ ...room(), dir: side < 0 ? -1 : side > 0 ? 1 : sign() })) return false;
     run.app = true;
     place(0);
     return true;

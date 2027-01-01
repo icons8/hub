@@ -5,6 +5,7 @@
 import { S, renderLive, renderSoon, keepMsgs, msgOf } from "./state.js";
 import { failedOnce } from "./backoff.js";
 import { feedSkeletonDone } from "./skeleton.js";
+import { onPhone } from "./inphone.js";
 
 const LIMIT = 400;   // feed rows kept in page memory per session; older ones load on scroll (/api/history)
 // the feeds of this many sessions stay in the page's memory (a conversation is not kept in a browser's storage; only the phone
@@ -13,7 +14,10 @@ const LIMIT = 400;   // feed rows kept in page memory per session; older ones lo
 // the chat opened a moment ago, or gone back to, is drawn at once and asks the core only for what is new; the one that has not
 // been looked at for the longest goes when an eleventh is opened
 const KEEP = 10;
-const tl = Object.create(null); // session -> {key, epoch, rev, items, busy, again}
+// Feeds asked for before their chat is opened (sync ahead: a finger came down on its row) are kept beside those, the newest
+// AHEAD of them: they push out no feed that was looked at, in the page's memory and on the phone alike
+const AHEAD = 3;
+const tl = Object.create(null); // session -> {key, epoch, rev, items, busy, again, ahead}
 // whose feed it is: the page server run (epoch) plus the conversation itself (session_id) — a session with the same name
 // but a different conversation, or a new server run, gets its feed anew; a late reply to an earlier fetch is dropped
 const identity = (snap, name) => {
@@ -23,8 +27,8 @@ const identity = (snap, name) => {
 const current = (name, t, snap = S.snap) => !!t && t.key === identity(snap, name);
 // the feeds held beyond KEEP: the longest unseen go (never the open one, nor one being fetched)
 function evict(keep) {
-  const names = Object.keys(tl);
-  const gone = names.filter((n) => n !== keep && !tl[n].busy && !shown(n)).sort((a, b) => tl[a].used - tl[b].used).slice(0, Math.max(0, names.length - KEEP));
+  const beyond = (names, most) => names.filter((n) => n !== keep && !tl[n].busy && !shown(n)).sort((a, b) => tl[a].used - tl[b].used).slice(0, Math.max(0, names.length - most));
+  const all = Object.keys(tl), gone = [...beyond(all.filter((n) => !tl[n].ahead), KEEP), ...beyond(all.filter((n) => tl[n].ahead), AHEAD)];
   for (const n of gone) { discard(n); S.trimmed?.(n); if (S.snap?.timelines) delete S.snap.timelines[n]; }   // trimmed: the earlier rows loaded on top of it no longer join up
 }
 function discard(name, snap = S.snap) {
@@ -49,7 +53,7 @@ function carry(name, t, snap) {
   if (!t?.items.length || !t.epoch || !sameTalk(t.key, snap, name)) return false;
   clearTimeout(t.timer);
   t.cancel?.();
-  tl[name] = { key: id, epoch: t.epoch, rev: t.rev, items: t.items, older: t.older, used: t.used };
+  tl[name] = { key: id, epoch: t.epoch, rev: t.rev, items: t.items, older: t.older, used: t.used, ahead: t.ahead };
   return true;
 }
 
@@ -58,6 +62,9 @@ function carry(name, t, snap) {
 const oldServer = () => !!(S.snap && !S.snap.epoch);
 
 export const loaded = (name) => oldServer() || !!(current(name, tl[name]) && tl[name].epoch === S.snap.epoch);
+// the phone app: the rows held are of an earlier moment than the snapshot, what is new is on its way: a chat opened now is not
+// yet known to have nothing unread in its feed (main.js markNew)
+export const behind = (name) => onPhone() && !!tl[name] && tl[name].rev < (S.snap.timeline_rev?.[name] || 0);
 // the last feed fetch failed (network, non-200 reply): the feed shows the connection status (main.js feed)
 // (a hub that has just started and reads its journal says "later" (503): the feed is loading, nothing failed)
 export const failed = (name) => !!(current(name, tl[name]) && tl[name].error &&
@@ -98,7 +105,7 @@ export const olderKnown = (name) => current(name, tl[name]) ? tl[name].older : u
 // the page server, is drawn until its whole feed comes (carry). Each with its rows' delivery records (messages): the
 // snapshot carries only the newest delivered, and the feed asked after the kept revision brings no record of a kept row
 export function keptFeeds(most, rows) {
-  return Object.entries(tl).filter(([, t]) => t.epoch && t.items.length && !t.error).sort((a, b) => b[1].used - a[1].used)
+  return Object.entries(tl).filter(([, t]) => t.epoch && t.items.length && !t.error && !t.ahead).sort((a, b) => b[1].used - a[1].used)
     .slice(0, most).map(([name, t]) => {
       const items = t.items.slice(-rows);
       return { name, key: t.key, epoch: t.epoch, rev: t.rev, older: t.older || t.items.length > rows, items, messages: delivered(items) };
@@ -163,19 +170,23 @@ function whole(t, items, name) {
 }
 
 // bring the feed of `name` to the revision from the snapshot; one fetch per session at a time, revisions that arrive
-// during it wait for the next one
-export async function sync(name) {
+// during it wait for the next one.
+// ahead — the chat is not open, it may be in a moment (chatopen.js): the feed is taken without counting as looked at, nothing
+// is redrawn for it, and a failure is not kept: the opening asks anew at once. If the chat is open by the answer, it is an
+// ordinary fetch
+export async function sync(name, ahead = false) {
   // a first screen kept on the phone (appcache.js) names an earlier run: the feed is asked with the live snapshot
   if (!S.snap || S.fromCache || !name || name.startsWith(":") || oldServer()) return;
   const key = identity(S.snap, name);
   if (tl[name] && !current(name, tl[name]) && !carry(name, tl[name], S.snap)) discard(name);
   if (!key) return;
   const want = (S.snap.timeline_rev || {})[name] || 0;
-  const t = tl[name] || (tl[name] = { key, epoch: null, rev: 0, items: [], used: 0 });
-  t.used = performance.now();
+  const t = tl[name] || (tl[name] = { key, epoch: null, rev: 0, items: [], used: 0, ahead });
+  if (!ahead) t.ahead = false;
+  if (!ahead || t.ahead) t.used = performance.now();
   evict(name);
   if (t.epoch === S.snap.epoch && t.rev >= want) return;
-  if (t.busy) { t.again = true; return; }
+  if (t.busy) { t.again ||= !ahead; return; }
   if (paused(t)) return;   // the pause timer, retryFailed and a press end it
   clearTimeout(t.timer);
   t.timer = null;
@@ -183,7 +194,7 @@ export async function sync(name) {
   t.press = false;
   let later = false;
   const epoch = S.snap.epoch, controller = new AbortController();
-  const valid = () => tl[name] === t && current(name, t);
+  const valid = () => tl[name] === t && current(name, t), unasked = () => ahead && !shown(name);
   let rejectRead;
   const cancelled = new Promise((_, reject) => { rejectRead = reject; });
   t.cancel = () => { controller.abort(); rejectRead(new Error("Timeline read cancelled")); };
@@ -223,7 +234,7 @@ export async function sync(name) {
     // or at once when the connection is back or the status is pressed, not in a loop: the earlier retry after 300 ms
     // hammered the server endlessly while the feed hung on "Loading feed…". t.again is left alone: a press in the
     // middle of this fetch is one more fetch
-    if (valid()) {
+    if (valid() && !unasked()) {
       t.error = true;
       if ((t.later = later)) t.fails = 0;   // asked again at an even pace: a pause that grew would outlast the read
       if (t.epoch !== epoch) failedOnce(t, () => { if (valid() && shown(name)) sync(name); });
@@ -241,5 +252,5 @@ export async function sync(name) {
       }
     }
   }
-  if (valid()) renderSoon();
+  if (valid() && !unasked()) renderSoon();
 }

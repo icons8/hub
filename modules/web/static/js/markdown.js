@@ -7,6 +7,7 @@ import { filesOrigin, themeParam } from "./origin.js";
 import { highlightMd } from "./code.js";
 import { t, bare } from "./i18n.js";
 import { onlyDoubleTilde } from "./mdtilde.js";
+import { afterShown, onPhone } from "./inphone.js";
 
 /* global marked, DOMPurify, hljs */
 const ok = typeof marked !== "undefined" && typeof DOMPurify !== "undefined";
@@ -583,7 +584,7 @@ function mermaidBlocks(b) {
     box.append(el("pre", "mermaid-src", src));
     again(b, 10000);   // the library may not load: tried anew until the diagram is there
     const id = `mmd${++mermaidId}`;
-    loadMermaid().then(async (m) => {
+    (onPhone() ? afterShown().then(loadMermaid) : loadMermaid()).then(async (m) => {   // the phone: the chat is shown first, the library alone is a third of a second there
       // the page's scheme, not the system's: tokens.css follows the system, a theme sets its own (Clean light on a dark system)
       const dark = /dark/.test(getComputedStyle(document.documentElement).colorScheme || "");
       // no error picture: mermaid used to draw it (a "bomb") into a temporary node in body and leave it at the bottom of the page

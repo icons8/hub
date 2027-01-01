@@ -157,7 +157,7 @@ test("the status stands beside the plate by the plate's measured width, and the 
 
 test("clean.js measures the plate and the status of a phone row before any edit of the pass, writes a width only when it changed, and clears them with the row", () => {
   assert.match(js, /const MARK = /);
-  assert.match(js, /const ends = phone\(\) \? new Map\(\[\.\.\.rows\]\.map\(\(r\) => \[r, endWidths\(r\)\]\)\) : null;\n    for \(const r of rows\) \{/);   // all the reads, then the edits
+  assert.match(js, /const ends = phone\(\) && !document\.querySelector\('html\.in-app:is\(:not\(\.sb\), \.sb-in\) \.app\[data-view="session"\]'\) \? new Map\(\[\.\.\.rows\]\.map\(\(r\) => \[r, endWidths\(r\)\]\)\) : null;\n    for \(const r of rows\) \{/);   // all the reads, then the edits; in the app, none while a chat is open: the list is not on the screen
   assert.match(js, /"--clean-plate-w"/);
   assert.match(js, /"--clean-mark-w"/);
   assert.match(js, /r\.style\.getPropertyValue\(name\) !== v/);   // a style write wakes the list's observer: not twice the same
