@@ -2,7 +2,12 @@
 // --composer-wrap: 1 and style .composer-stacked; 0 keeps responsive observation
 // while disabling stacking. An absent property leaves the default core untouched.
 // The owner calls measure from its normal grow path; no DOM discovery or mutation observer.
+import { onPhone } from "./inphone.js";
+
 let probe;
+// The phone app: the last field that read the property found no opt-in, so the field of the next chat starts with that answer and
+// looks after the frame (recheck). Its first read came in the middle of drawing the chat: the styles of the whole page once more
+let none = false;
 const number = value => parseFloat(value) || 0;
 function textHeight(text, style, width) {
   if (!probe?.isConnected) {
@@ -23,7 +28,7 @@ function textHeight(text, style, width) {
 }
 
 export function composerLayout(form, textarea, attach, bar) {
-  let latched = false, observer = null, observed = false, width = 0, frame = 0, opted = null, check = 0;
+  let latched = false, observer = null, observed = false, width = 0, frame = 0, opted = none && onPhone() ? false : null, check = 0;
   const unwatch = () => { observer?.disconnect(); observed = false; cancelAnimationFrame(frame); frame = 0; };
   const modeOf = (fs) => fs.getPropertyValue("--composer-wrap").trim();
   // no opt-in: the owner draws on every snapshot right after the feed is rebuilt, and reading the property there made the
@@ -35,7 +40,7 @@ export function composerLayout(form, textarea, attach, bar) {
       check = 0;
       if (opted !== false || !form.isConnected) return;
       const mode = modeOf(getComputedStyle(form));
-      if (mode === "1" || mode === "0") { opted = null; grow(); }
+      if (mode === "1" || mode === "0") { opted = null; none = false; grow(); }
     }));
   };
   return {
@@ -48,6 +53,7 @@ export function composerLayout(form, textarea, attach, bar) {
       const fs = getComputedStyle(form);
       const mode = modeOf(fs);
       opted = mode === "1" || mode === "0";
+      none = !opted;
       if (!opted) {
         form.classList.toggle("composer-stacked", false); latched = false; unwatch(); return null;
       }

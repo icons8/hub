@@ -224,7 +224,8 @@ export default function register(hub, core = {}) {
       if (tab && tab.offsetHeight) top = Math.min(top, tab.getBoundingClientRect().top);
       d = Math.ceil(f.bottom - top);
     }
-    const moved = lgVar(main, "--lg-head", h) | lgVar(main, "--lg-dock", d);
+    // (a chat that is not on the screen, the list is: what it had stays for the next one, each write restyles the whole chat)
+    const moved = (!feed || h || d) && (lgVar(main, "--lg-head", h) | lgVar(main, "--lg-dock", d));
     if (moved && feed?.__pinned) lgPin(feed);
   };
   // the field's own states (focus brings the tab over the card, an ease ends) change what the dock covers without a redraw of the page
@@ -779,8 +780,8 @@ export default function register(hub, core = {}) {
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
   // The right column of a phone row (clean.css, "Rows of the list on a phone"): the executors plate holds a number of 1 to 3 digits and the
   // status mark a counter of "1" to "99+", so each takes the width it has; the status stands beside the plate and the preview stops short of
-  // both. Read before any edit of the pass (one layout, not one per row). A list that is not on the screen (a chat is open) measures 0:
-  // the old widths stay, and the list measures again when it comes back (the resize observer in keepList)
+  // both. Read before any edit of the pass (one layout, not one per row). A list that is not on the screen (a chat is open) is not
+  // measured: the old widths stay, and the list measures again when it comes back (the resize observer in keepList)
   const MARK = ":scope > :is(.tag, .dot, .glyph:not([data-s=\"idle\"], [data-s=\"dialog\"], [data-task]))";
   const endWidths = (r) => {
     const plate = r.parentElement?.querySelector(":scope > .fork-toggle"), mark = r.querySelector(MARK);
@@ -796,7 +797,7 @@ export default function register(hub, core = {}) {
     if (!detail) { for (const r of document.querySelectorAll("#list .srow[data-clean-d]")) clearDetail(r); dropAgoProbe(); return; }
     agoFont();
     const ix = sessions(), now = Date.now() / 1000, firstRow = document.querySelector("#list .sgroup.bare .srow");
-    const ends = phone() ? new Map([...rows].map((r) => [r, endWidths(r)])) : null;
+    const ends = phone() && !document.querySelector('html.in-app .app[data-view="session"]') ? new Map([...rows].map((r) => [r, endWidths(r)])) : null;
     for (const r of rows) {
       const s = rowSession(r, ix, firstRow);
       const d = detailOf(s, now, WORDS, liveLine(s, captionOf(r)), phone());

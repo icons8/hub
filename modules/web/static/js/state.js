@@ -217,6 +217,7 @@ export function render() {
   dropFeedSelection();
   notSoon();
   noParts();
+  restWaits = false;
   renderer();
 }
 // An action that only changes the open chat (a menu, a fold, a step, a quote, the send button) redraws the chat and not
@@ -229,6 +230,25 @@ export function renderPane() {
   const cut = noParts();
   paneRenderer();
   if (cut) renderSoon();   // the hub's redraw was under way: the list is still to be drawn
+}
+// Another chat opened over the list in the phone app (chatopen.js): the chat now; the list, which the chat covers, waits for
+// renderRest(). Meanwhile what the hub sends redraws the chat alone; a whole redraw draws the list with it
+let restWaits = false;
+export function renderChat() {
+  if (!S.snap || !live) return render();
+  S.anew++;
+  S.acts++;
+  dropFeedSelection();
+  notSoon();
+  noParts();
+  restWaits = true;
+  releasedAt = 0;   // the press that opened the chat has had its click: its feed, on the way, does not wait for one (pressing)
+  live.chat();
+}
+export function renderRest() {
+  if (!restWaits) return;
+  restWaits = false;
+  if (busy) more = true; else unheld(() => live.rest());   // parts under way: the redraw after them brings the list
 }
 function dropFeedSelection() {
   // a text field has a selection of its own (a radio or a box in a card has not)
@@ -302,7 +322,7 @@ document.addEventListener("pointerup", released, true);
 document.addEventListener("pointercancel", released, true);
 addEventListener("blur", released);
 export function renderLive() { S.anew++; S.acts++; drawLive(); }
-function drawLive() { unheld(() => { noParts(); renderer(); }); }
+function drawLive() { unheld(() => { noParts(); restWaits = false; renderer(); }); }
 function unheld(draw) {
   if (!S.snap || unseen(renderSoon)) return;
   if (pressing()) {
@@ -360,7 +380,7 @@ function inParts() {
   const chat = () => part(() => {
     withRows(live.chat);
     nextTask(() => part(() => {
-      live.rest();
+      if (!restWaits) live.rest();
       busy = false;
       if (more) renderSoon();
     }));
