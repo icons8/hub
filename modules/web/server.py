@@ -3163,7 +3163,7 @@ class Web:
                     # updated also finds them (it serves the new index.html without the inlining); with the inlining
                     # they point to the set in the page
                     page = page.replace('<use href="/static/icons.svg#', '<use href="#')
-                hints = lambda html=page: preload.head_hints(STATIC, html)  # noqa: E731 — the early hints (modules/web/preload.py)
+                hints = lambda prefix, html=page: preload.head_hints(STATIC, html, prefix)  # noqa: E731 — modules/web/preload.py
                 page = pagecache.page(page, ver, vendor, hints, sums)
                 # after the core's stylesheets (a plugin's token overrides the core's, as hub.addStyle did) and before the look
                 # script, which finds them in place: a sheet the plugin turned off in this browser stays off from the first frame

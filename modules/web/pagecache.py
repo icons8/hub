@@ -128,12 +128,13 @@ def page(html, ver, vendor=None, hints=None, sums=None):
     ver, sums — of the static folder (walk); ver goes into <meta name="hub-page-v">: js/api.js compares it with the
     snapshot's page_v. The entry module is imported by its plain address, through the map: a browser without import maps
     (Safari before 16.4) then loads every module by the plain addresses, as before — never one module twice, under two
-    addresses. vendor — the version of the vendor/ folder, for its scripts. hints — a function returning the <link> tags
-    that announce the page's module graph (preload.py): they replace the preload of the entry alone, and in a page
-    without a version they still go before </head>."""
-    tags = hints() if hints else ""
+    addresses. vendor — the version of the vendor/ folder, for its scripts. hints — a function of the address prefix
+    ("/static/": the versions are put in here) returning the <link> tags that announce the page's module graph
+    (preload.py): they replace the preload of the entry alone, and in a page without a version they still go before </head>."""
+    tags = hints("/static/") if hints else ""
     if not ver or not sums or ENTRY not in html or "<head>" not in html:
-        # an entry of another shape: as it was, rather than one module under two addresses
+        # an entry of another shape, or a page server of before the sums over this file: plain addresses, rather than one
+        # module under two
         return html.replace("</head>", tags + "</head>", 1) if tags else html
     prefix = f"{PREFIX}{assets(sums)[0]}/"
     at = {"/static/" + rel: f"{prefix}{rel}?v={own(sums, rel)}" for rel in sums if rel.endswith((".js", ".css"))}

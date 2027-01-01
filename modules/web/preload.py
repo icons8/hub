@@ -51,13 +51,13 @@ def module_urls(static, html):
     return urls
 
 
-def head_hints(static, html):
-    """The <link> tags to put into <head>: the strings of the page and its module graph, at their plain addresses
-    (pagecache.page gives them the versions the page itself uses, so the hint and the import are one request); "" when
-    there is no module."""
+def head_hints(static, html, prefix="/static/"):
+    """The <link> tags to put into <head>: the strings of the page and its module graph, at the addresses under prefix
+    ("/static/", or the versioned "/static/v/<ver>/" that the page itself uses, so the hint and the import are one
+    request); "" when there is no module."""
     urls = module_urls(static, html)
     if not urls:
         return ""
     tags = ['<link rel="preload" href="/i18n.json" as="fetch" crossorigin>']   # the fetch in i18n.js: same URL, same credentials
-    tags += [f'<link rel="modulepreload" href="{u}">' for u in urls]
+    tags += [f'<link rel="modulepreload" href="{prefix}{u[len("/static/"):]}">' for u in urls]
     return "\n".join(tags) + "\n"

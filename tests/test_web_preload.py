@@ -124,7 +124,7 @@ class Page(WebTest):
     def test_a_page_with_no_version_keeps_the_plain_addresses_and_still_gets_the_hints(self):
         root = tree({"js/main.js": 'import "./a.js";', "js/a.js": ""})
         self.addCleanup(platforms.current.rmtree, root)
-        hints = lambda: preload.head_hints(root, ENTRY)   # noqa: E731
+        hints = lambda prefix: preload.head_hints(root, ENTRY, prefix)   # noqa: E731
         ver, sums = pagecache.walk(root)
         plain = pagecache.page(ENTRY, None, None, hints)
         self.assertIn('<link rel="modulepreload" href="/static/js/a.js">\n</head>', plain)
@@ -134,7 +134,7 @@ class Page(WebTest):
         self.assertEqual(versioned.count('rel="modulepreload"'), 2)
         self.assertRegex(versioned, r'<link rel="modulepreload" href="/static/v/[0-9a-f]{12}/js/a\.js\?v=' + pagecache.own(sums, "js/a.js") + '">')
         # no module found: the entry alone is announced, as without the hints
-        self.assertEqual(pagecache.page(ENTRY, ver, None, lambda: "", sums).count('rel="modulepreload"'), 1)
+        self.assertEqual(pagecache.page(ENTRY, ver, None, lambda prefix: "", sums).count('rel="modulepreload"'), 1)
 
 
 class Requests(PageInChrome):
