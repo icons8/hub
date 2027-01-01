@@ -4968,7 +4968,7 @@
  "mobile.native.loading_page": "허브 불러오는 중…",
  "mobile.native.loading_retry": "다시 시도",
  "mobile.native.local_network_why": "집에서는 Hub가 서버를 거치지 않고 Wi-Fi로 허브를 직접 엽니다",
- "mobile.native.mic_why": "마이크 버튼을 누르고 있는 동안 허브 페이지가 음성 메시지를 녹음합니다",
+ "mobile.native.mic_why": "마이크 버튼을 길게 누르거나 탭하면 허브 페이지에서 음성 메시지를 녹음하고 받아쓰기를 하며, 음성 제어가 켜져 있는 동안에는 음성을 듣습니다",
  "mobile.native.push_channel": "응답 대기 중",
  "mobile.native.push_new": "허브의 새 소식",
  "mobile.native.switch_hubs": "허브 전환",

@@ -5106,7 +5106,7 @@
  "mobile.native.loading_page": "Завантажуємо хаб…",
  "mobile.native.loading_retry": "Повторити",
  "mobile.native.local_network_why": "Удома Hub відкриває ваш хаб напряму через Wi-Fi, без шляху через сервер",
- "mobile.native.mic_why": "Сторінка хаба записує голосові повідомлення, поки ви тримаєте кнопку мікрофона",
+ "mobile.native.mic_why": "Сторінка хаба записує голосові повідомлення й диктування, коли ви утримуєте або натискаєте кнопку мікрофона, і слухає, поки ввімкнено голосове керування",
  "mobile.native.push_channel": "Чекають на вас",
  "mobile.native.push_new": "Нове в хабі",
  "mobile.native.switch_hubs": "Змінити хаб",

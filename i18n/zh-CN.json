@@ -4968,7 +4968,7 @@
  "mobile.native.loading_page": "正在加载 Hub…",
  "mobile.native.loading_retry": "重试",
  "mobile.native.local_network_why": "在家时，Hub 通过 Wi-Fi 直接打开您的 Hub，无需经过服务器",
- "mobile.native.mic_why": "按住麦克风按钮时，Hub 页面会录制您的语音消息",
+ "mobile.native.mic_why": "按住或点按麦克风按钮时，Hub 页面会录制语音消息或进行听写；开启语音控制后，页面会持续收听",
  "mobile.native.push_channel": "等待您处理",
  "mobile.native.push_new": "Hub 有新动态",
  "mobile.native.switch_hubs": "切换 Hub",

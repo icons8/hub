@@ -5014,7 +5014,7 @@
  "mobile.native.loading_page": "हब लोड हो रहा है…",
  "mobile.native.loading_retry": "फिर कोशिश करें",
  "mobile.native.local_network_why": "घर पर Hub आपका हब Wi-Fi से सीधे खोलता है, सर्वर से होकर गए बिना",
- "mobile.native.mic_why": "जब आप माइक्रोफ़ोन बटन दबाए रखते हैं, हब का पेज आपके वॉइस संदेश रिकॉर्ड करता है",
+ "mobile.native.mic_why": "जब आप माइक्रोफ़ोन बटन दबाकर रखते हैं या उस पर टैप करते हैं, तो हब का पेज वॉइस संदेश और डिक्टेशन रिकॉर्ड करता है, और वॉइस कंट्रोल चालू रहने पर सुनता रहता है",
  "mobile.native.push_channel": "आपका इंतज़ार",
  "mobile.native.push_new": "हब में नया",
  "mobile.native.switch_hubs": "हब बदलें",

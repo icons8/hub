@@ -4968,7 +4968,7 @@
  "mobile.native.loading_page": "ハブを読み込み中…",
  "mobile.native.loading_retry": "再試行",
  "mobile.native.local_network_why": "自宅では、Hub はサーバーを経由せず Wi-Fi でハブを直接開きます",
- "mobile.native.mic_why": "マイクボタンを押している間、ハブのページが音声メッセージを録音します",
+ "mobile.native.mic_why": "ハブのページは、マイクボタンを長押しまたはタップしたときにボイスメッセージと音声入力を録音し、音声操作がオンの間は音声を聞き取ります",
  "mobile.native.push_channel": "あなたの対応待ち",
  "mobile.native.push_new": "ハブの新着",
  "mobile.native.switch_hubs": "ハブを切り替え",

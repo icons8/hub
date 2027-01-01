@@ -5014,7 +5014,7 @@
  "mobile.native.loading_page": "Hub wird geladen…",
  "mobile.native.loading_retry": "Erneut versuchen",
  "mobile.native.local_network_why": "Zu Hause öffnet Hub Ihren Hub direkt über das WLAN, ohne Umweg über den Server",
- "mobile.native.mic_why": "Die Seite des Hubs nimmt Ihre Sprachnachrichten auf, solange Sie die Mikrofontaste halten",
+ "mobile.native.mic_why": "Die Seite des Hubs nimmt Sprachnachrichten und Diktate auf, wenn Sie die Mikrofontaste halten oder antippen, und hört zu, solange die Sprachsteuerung aktiv ist",
  "mobile.native.push_channel": "Wartet auf Sie",
  "mobile.native.push_new": "Neu im Hub",
  "mobile.native.switch_hubs": "Hub wechseln",

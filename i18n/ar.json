@@ -5198,7 +5198,7 @@
  "mobile.native.loading_page": "جارٍ تحميل المركز…",
  "mobile.native.loading_retry": "إعادة المحاولة",
  "mobile.native.local_network_why": "في المنزل، يفتح Hub مركزك مباشرةً عبر Wi-Fi دون المرور بالخادم",
- "mobile.native.mic_why": "تسجّل صفحة المركز رسائلك الصوتية أثناء الضغط المستمر على زر الميكروفون",
+ "mobile.native.mic_why": "تسجّل صفحة المركز الرسائل الصوتية والإملاء عند الضغط مطولًا على زر الميكروفون أو النقر عليه، وتستمع أثناء تشغيل التحكم الصوتي",
  "mobile.native.push_channel": "بانتظارك",
  "mobile.native.push_new": "جديد في المركز",
  "mobile.native.switch_hubs": "تبديل المركز",

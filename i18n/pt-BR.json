@@ -5019,7 +5019,7 @@
  "mobile.native.loading_page": "Carregando o hub…",
  "mobile.native.loading_retry": "Tentar de novo",
  "mobile.native.local_network_why": "Em casa, o Hub abre seu hub diretamente pelo Wi-Fi, sem passar pelo servidor",
- "mobile.native.mic_why": "A página do hub grava suas mensagens de voz enquanto você segura o botão do microfone",
+ "mobile.native.mic_why": "A página do hub grava mensagens de voz e ditado quando você segura ou toca no botão do microfone, e escuta enquanto o controle por voz está ativado",
  "mobile.native.push_channel": "Aguardando você",
  "mobile.native.push_new": "Novidade no hub",
  "mobile.native.switch_hubs": "Trocar de hub",
