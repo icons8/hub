@@ -12,7 +12,7 @@ import traceback
 
 from core import (appcode, appwatch, askexpired, askshow, backbone, board, brokenoff, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, diricon, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, insertback, journal, layout,
                   keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, fyistep, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
-                  taskabout, teach, tools, toolsuggest)
+                  taskabout, teach, tools, toolsuggest, wakewait)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
 from core.dispatch import NEXT, Chain
@@ -9528,12 +9528,7 @@ WAKE_REWORK = T("core.reducer.wake_rework",
                 "a new executor (hub task run)")
 WAKE_NO_TASK = T("core.reducer.wake_no_task",
                  "{name} has no task from you to rework — a new job goes to a new executor (hub task run)")
-WAKE_QUEUED = T("core.reducer.wake_queued",
-                "{name} is already in the queue, No. {n}, for {kind} — wait or cancel: hub task cancel {name}, then "
-                "hub session wake {name} … again")
-KIND_REWORK = T("core.reducer.kind_rework", "a rework")   # the kinds of a wake (minihub.wake_kind) in these sentences
-KIND_WAKE = T("core.reducer.kind_wake", "a wake-up")
-KIND_REWORK_CAP = T("core.msg.kind_rework_cap", "The rework")
+KIND_REWORK_CAP = T("core.msg.kind_rework_cap", "The rework")   # the kinds of a wake (minihub.wake_kind) in these sentences
 KIND_WAKE_CAP = T("core.msg.kind_wake_cap", "The wake-up")
 WAKE_GONE = T("core.msg.wake_gone",
               "{what} of {name} cannot be handed over — it is gone: {task}. If needed — a new executor (hub task run).")
@@ -9635,10 +9630,6 @@ def _raiser_terms(st, ev, data, sleeper):
     if (mini or about) and about not in mine:
         raise Rejected((WAKE_MINI_ABOUT.format(name=name) if mini and not about else "")
                        + (WAKE_REWORK.format(name=name, ids="|".join(mine[-3:])) if mine else WAKE_NO_TASK.format(name=name)))
-    queued = (st.get("runs") or {}).get(name)
-    if queued:
-        raise Rejected(WAKE_QUEUED.format(name=name, n=executors.position(st, name),
-                                          kind=KIND_REWORK if (queued.get("wake") or {}).get("about") else KIND_WAKE))
     d = st["delegations"].get(about) or {}
     # the budget is the limit economy mode (core/budget.py; those waiting on it go in one card to the owner, not as a line
     # to the hub): a rework on the owner's live word, or the raiser's turn on it, goes at once
@@ -9646,7 +9637,11 @@ def _raiser_terms(st, ev, data, sleeper):
     eng = _engine(st, sleeper)
     live = bool(budget.mode(st, budget.run_engine(st, me, own=eng)) and (_live(st, me) or chain.task_root(d)
                                                                           and not d.get("via_schedule")))
-    return about, mini, live, executors.waits(st, me, now=ev["ts"], live=live, engine=eng)
+    wait = executors.waits(st, me, now=ev["ts"], live=live, engine=eng)
+    queued = (st.get("runs") or {}).get(name)
+    if queued:
+        raise Rejected(wakewait.refusal(st, name, queued, wait))
+    return about, mini, live, wait
 
 
 def _free(st, name):

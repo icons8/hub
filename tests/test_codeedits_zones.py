@@ -26,7 +26,7 @@ PLAIN = {
     "core/oldlayout.py", "core/owner.py", "core/packaged.py", "core/parking.py", "core/pluginicon.py", "core/pluginicons/default.svg", "core/pluginicons/palette.json", "core/pluginicons/tile.svg", "core/pluginstyle.py", "core/pluginver.py", "core/poolbusy.py", "core/questions.py", "core/reader_cache.py",
     "core/refusals.py", "core/restart.py", "core/runtime.py", "core/schedcli.py", "core/schedran.py", "core/schedspan.py", "core/schedule.py", "core/sessionrows.py", "core/shortcut.py", "core/shown.py", "core/tailstart.py", "core/tailwait.py", "core/readskip.py", "core/snapcut.py", "core/spool.py", "core/statemark.py",
     "core/subagents.py", "core/system.py", "core/tail.py", "core/tailfold.py", "core/taskcarry.py", "core/taskrec.py", "core/uninstall.py", "core/usage.py", "core/uses.py",
-    "core/version.py", "core/views.py", "core/workspace.py", "core/zones.py", "hosts/__init__.py", "hosts/codex.py",
+    "core/version.py", "core/views.py", "core/wakewait.py", "core/workspace.py", "core/zones.py", "hosts/__init__.py", "hosts/codex.py",
     "hosts/codex_cmds.py", "hosts/codex_defaults.py", "hosts/codex_items.py", "hosts/codex_life.py", "hosts/codex_limits.py",
     "hosts/codex_set.py", "hosts/copyfolder.py", "hosts/gitinput.py", "hosts/orphancopy.py", "hosts/tmux.py", "hosts/worktree.py", "modules/files/__init__.py",
     "modules/files/corestate.py", "modules/files/lost.py", "modules/files/mediacsp.py", "modules/files/netpaths.py", "modules/files/paths.py", "modules/web/__init__.py", "modules/web/apphello.py", "modules/web/attach.py", "modules/web/busweb.py", "modules/web/catalogicon.py", "modules/web/instancesweb.py", "modules/web/library.py",
