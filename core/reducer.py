@@ -5727,7 +5727,7 @@ def _received(st, ev, data, actions=None, queued=None):
             d["state"], d["since"] = step(DELEGATION, "done", "_reopened")[0], ev["ts"]
         delegations.continued(st, name, msg["id"], ev, reopen)
     if tools.from_owner(data):
-        ownerlang.note(st, spoken.words(data))   # the owner's language goes to sessions at launch (09.10: after a compact they wrote English)
+        ownerlang.note(st, spoken.words(data), ev["ts"])   # the owner's language goes to sessions at launch (09.10: after a compact they wrote English)
     if word and msg["session"] == name:
         _relayed_answer(st, msg, word, ev, data.get("card"))
     if not data.get("now") and data.get("channel") == "session" and minihub.boss(st, st["sessions"].get(name)) == data.get("sender") \

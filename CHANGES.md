@@ -5,6 +5,15 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2027-01-02
+
+- The hub no longer takes you for an English speaker after a few messages in English. Three in a row used to be enough: a
+  Russian-speaking owner wrote three about a picture at night, and until the next morning every session that started was told
+  "the owner's language is English" and wrote in it, and so did the "waits for you" lines. Now another language becomes yours
+  only when most of your latest 15 messages are in it, it stays so for a day and you still write in it. A session still
+  answers a message in the language of that message. A new hub learns your language from the first messages as before.
+  Nothing to set; needs `hub restart`
+
 ## 2027-01-01
 
 - An executor no longer stays on "starting" for hours. On a Mac short of memory for pipes, git and the hub could wait for

@@ -531,7 +531,7 @@ class Language(unittest.TestCase):
         self.assertEqual(ownerlang.detect("Please check the build, it fails again"), "latin")
         st = reducer.empty()
         st["owner"].update(lang=RU_WORD, langs=[RU_WORD, EN_WORD, RU_WORD])
-        ownerlang.note(st, "Please check the build, it fails again")
+        ownerlang.note(st, "Please check the build, it fails again", 100)
         self.assertEqual(st["owner"]["langs"], ["ru", "latin", "ru", "latin"])
         self.assertEqual(st["owner"]["lang"], "latin")   # a tie — the last one, as before
         st = reducer.empty()
