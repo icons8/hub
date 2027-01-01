@@ -2,8 +2,9 @@
 whether the new one would go at once and what a cancel drops (core/wakewait.py)."""
 import tests  # noqa: F401 — hide the machine's settings
 import unittest
+from unittest import mock
 
-from core import coretext, wakewait
+from core import coretext, executors, wakewait
 from tests import test_economy
 from tests.test_minihub import by
 
@@ -61,6 +62,17 @@ class InTheQueue(test_economy.Core):
         self.assertIn("it will come up by itself", why)
         self.assertNotIn("limit economy", why)
         self.assertNotIn("goes at once", why)
+
+    def test_room_that_an_earlier_request_takes_is_not_promised(self):
+        # review: one place came free, an older request of the same raiser goes first
+        sub, _ = self.asleep()
+        self.mode("economy")
+        self.assertIsNone(self.run_task("notes-first"))           # the older one in the queue
+        self.assertIsNone(self.wake(sub))
+        self.st["budget"]["mode"] = "normal"
+        with mock.patch.object(executors, "LIMIT_OTHER", 1), mock.patch("core.minihub.limit", lambda *a: 1):
+            self.assertEqual(executors.promotable(self.st, self.events[-1]["ts"]), ["notes-first"])
+            self.assertNotIn("come up by itself", self.wake(sub, "one more thing"))
 
     def test_a_long_text_is_shown_cut(self):
         sub = self.job_waits(live=True)

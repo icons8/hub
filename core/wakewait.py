@@ -21,12 +21,14 @@ FREE = T("core.wakewait.free", ". Your wake does not have to wait now: cancel th
 SHOWN = 1000   # characters of the queued text in the refusal
 
 
-def _still(st, run, now):
-    """Why the queued wake waits at this moment (the reason it keeps is of when it was queued), None when it is about to go."""
-    if run.get("held"):   # a module's hold: no room lifts it
-        return coretext.got(run, "why")
-    return executors.waits(st, run.get("by"), run.get("owner_ok"), run.get("force"), now=now, live=run.get("live"),
-                           model=run.get("model"), engine=run.get("engine"))
+def _still(st, name, run, now):
+    """Why the queued wake waits at this moment (the reason it keeps is of when it was queued), None when it is about to go.
+    The kept one — a module's hold, and the room that came free is an earlier request's."""
+    if name in executors.promotable(st, now):
+        return None
+    return not run.get("held") and executors.waits(
+        st, run.get("by"), run.get("owner_ok"), run.get("force"), now=now, live=run.get("live"), model=run.get("model"),
+        engine=run.get("engine")) or coretext.got(run, "why")
 
 
 def _text(wake):
@@ -38,7 +40,7 @@ def refusal(st, name, run, wait, now):
     """The phrase for the raiser of executor name; run — its wake in the queue, wait — why the new one would wait too
     (executors.waits), None when it would go."""
     wake = run.get("wake") or {}
-    still = _still(st, run, now)
+    still = _still(st, name, run, now)
     return coretext.join(
         QUEUED.format(name=name, n=executors.position(st, name), kind=REWORK if wake.get("about") else WAKE),
         WHY.format(why=still or forms.READY_TO_RISE),
