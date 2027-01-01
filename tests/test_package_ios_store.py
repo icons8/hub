@@ -121,11 +121,12 @@ class Version(unittest.TestCase):
 class Kit(unittest.TestCase):
     """mobile.py ios-kit, Xcode faked by a build that makes the bundles it is told to."""
 
-    def kit(self, version=None, without=None, other=None):
+    def kit(self, version=None, without=None, other=None, counted=None):
         work = self.enterContext(tempfile.TemporaryDirectory())
         version = version or mobile.ios_version()
 
         def run(cmd, cwd, env, quiet=False):
+            self.ran.append(cmd)
             if cmd[0] == "xcodebuild":
                 config = cmd[cmd.index("-configuration") + 1]
                 app = os.path.join(cmd[cmd.index("-derivedDataPath") + 1], "Build", "Products", f"{config}-iphoneos", "App.app")
@@ -135,6 +136,8 @@ class Kit(unittest.TestCase):
                     with open(os.path.join(root, "Info.plist"), "wb") as f:
                         plistlib.dump({"CFBundleIdentifier": b["id"], "HubKeychainGroup": mobile.IOS_GROUP,
                                        "CFBundleShortVersionString": version}, f)
+                    with open(os.path.join(root, "Program"), "wb") as f:
+                        f.write(b"\xcf\xfa\xed\xfe" + bytes(28) + (b"__llvm_prf_cnts\0" if name == counted else b""))
                     if name != without:
                         with open(os.path.join(root, PRIVACY), "wb") as f:
                             plistlib.dump({} if name == other else manifest({"app": APP, "push": PUSH}[name]), f)
@@ -143,7 +146,7 @@ class Kit(unittest.TestCase):
                     f.write(b"zip")
             return ""
 
-        out = os.path.join(work, "kit")
+        out, self.ran = os.path.join(work, "kit"), []
         fakes = {"run": run, "tools_env": lambda: {}, "clean_tree": lambda: True, "version_code": lambda: 7,
                  "out": lambda *a, **k: "0" * 40}
         with mock.patch.multiple(mobile, **fakes):
@@ -165,6 +168,15 @@ class Kit(unittest.TestCase):
 
     def test_a_build_of_another_version_is_refused(self):
         self.assertEqual(self.kit(version="0.0.9")[0], 1)
+
+    def test_no_program_is_built_with_coverage_counters(self):
+        """Xcode puts them into every build of a scheme with tests, Release too, and the App Store refuses the app."""
+        self.assertEqual(self.kit()[0], 0)
+        self.assertIn("ENABLE_CODE_COVERAGE=NO", next(c for c in self.ran if c[0] == "xcodebuild"))
+        for name in ("app", "push"):
+            with self.subTest(name):
+                code, out = self.kit(counted=name)
+                self.assertEqual((code, os.path.exists(out)), (1, False))
 
 
 class InternalOnly(unittest.TestCase):

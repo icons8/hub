@@ -319,9 +319,20 @@ def ios_version():
     return found[0]
 
 
+def uninstrumented(app):
+    """No program with the compiler's coverage counters: the App Store turns such a build away ("Disallowed LLVM
+    instrumentation", Apple's QA1964)."""
+    programs = [os.path.join(d, n) for d, _, fs in os.walk(app) for n in fs if macho(os.path.join(d, n))]
+    for path in programs:
+        with open(path, "rb") as f:
+            if b"__llvm_prf_cnts" in f.read():
+                raise Refused(f"{os.path.relpath(path, app)}: built with code coverage, the App Store refuses it")
+
+
 def built_bundles(app, bundles, version):
     """The built app is what the source says: each bundle's id, the keychain group's place, the version, and its privacy
-    manifest at the bundle's root."""
+    manifest at the bundle's root; no program of it counts its own runs."""
+    uninstrumented(app)
     for name, b in bundles.items():
         with open(os.path.join(app, b["path"], "Info.plist"), "rb") as f:
             info = plistlib.load(f)
@@ -417,7 +428,8 @@ def ios_kit(args):
          # one program per bundle: a debug build's stub with App.debug.dylib and __preview.dylib beside it is Xcode's
          # own signing's to sign — signed outside, a dylib left with the linker's signature is refused by the phone
          # (another team than the app's) and the app dies at its start
-         "ENABLE_DEBUG_DYLIB=NO", f"HUB_KEYCHAIN_GROUP={IOS_GROUP}",
+         # no coverage counters: Xcode builds them into every build of a scheme with tests, Release too (uninstrumented)
+         "ENABLE_DEBUG_DYLIB=NO", "ENABLE_CODE_COVERAGE=NO", f"HUB_KEYCHAIN_GROUP={IOS_GROUP}",
          # the store wants every upload's build number higher than the last: the commits up to this one, as Android's
          f"CURRENT_PROJECT_VERSION={version_code()}", "build"], IOS, env, quiet=True)
     app = os.path.join(dd, "Build", "Products", f"{config}-iphoneos", "App.app")
