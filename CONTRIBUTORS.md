@@ -6,8 +6,8 @@ With the pull requests, bug reports and ideas of, most first (a pull request cou
 changes thank it):
 
 - [@visualpharm](https://github.com/visualpharm): 225 pull requests, 7 reports and ideas
-- [@kalimullin](https://github.com/kalimullin): 184 pull requests, 7 reports and ideas
-- [@Eugenius-S](https://github.com/Eugenius-S): 112 pull requests, 1 report or idea
+- [@kalimullin](https://github.com/kalimullin): 185 pull requests, 7 reports and ideas
+- [@Eugenius-S](https://github.com/Eugenius-S): 113 pull requests, 1 report or idea
 - [@ManyLattice](https://github.com/ManyLattice): 67 pull requests, 5 reports and ideas
 - [@eniwito](https://github.com/eniwito): 64 pull requests, 2 reports and ideas
 - [@Serjiios](https://github.com/Serjiios): 45 pull requests, 8 reports and ideas
