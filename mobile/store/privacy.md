@@ -54,8 +54,9 @@ Firebase Cloud Messaging creates an installation identifier on the phone to deli
 
 - **Camera**: to scan the hub's pairing QR code and to take photos you choose to attach in the hub. Photos go only to
   your hub.
-- **Microphone**: to record voice messages while you hold the microphone button on the hub's page. The recording goes
-  only to your hub.
+- **Microphone**: to record voice messages and dictation when you hold or tap the microphone button on the hub's page,
+  and to listen while voice control of the hub is on (it is off until you turn it on). The app sends the sound only to
+  your hub.
 - **Local network**: to open your hub directly when the phone is on the same network as the hub.
 - **Notifications**: to tell you when a session waits for you. You can turn them off in the phone's settings.
 

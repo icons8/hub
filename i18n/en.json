@@ -9327,7 +9327,7 @@
  "mobile.pair.yes": "Pair",
  "mobile.native.push_channel": "Waiting for you",
  "mobile.native.update_app": "This hub needs a newer app — update it in the store",
- "mobile.native.mic_why": "The hub's page records your voice messages when you hold the microphone button",
+ "mobile.native.mic_why": "The hub's page records voice messages and dictation when you hold or tap the microphone button, and listens while voice control is on",
  "mobile.native.camera_why": "Scans the hub's pairing code and takes photos you attach in the hub",
  "mobile.native.push_new": "New in the hub",
  "mobile.native.loading_connecting": "Connecting…",

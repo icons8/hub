@@ -20,6 +20,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Phone app (iPhone, iPad): a hub that does not answer opens on what the phone saw last at once. With a short chat on the screen
   the window could stay white for up to half a minute, and the swipe back did nothing. On iOS before 18.2 the loading screen
   stays instead, with "Back to hubs" on it. Comes with the app's next build
+- Phone app (iPhone, iPad): the question about the microphone names all it is for: voice messages and dictation, held or
+  tapped, and voice control. Comes with the app's next build
 
 ## 2026-12-31
 

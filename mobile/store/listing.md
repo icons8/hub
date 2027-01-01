@@ -89,8 +89,8 @@ Messaging on Android.
   is not encrypted; the app warns about it on the address screen.
 - Users can request deletion: Yes (remove the hub in the app or delete the app;
   the developer e-mail of the listing; the gateway's log goes by itself after 3 days).
-- Permissions declared: camera (QR and photos), microphone (voice messages), notifications, local network (the direct
-  way at home).
+- Permissions declared: camera (QR and photos), microphone (voice messages, dictation, voice control),
+  notifications, local network (the direct way at home).
 
 **App Store — App Privacy**: Diagnostics → Other Diagnostic Data, Not Linked to You, purpose App Functionality: the
 gateway's 3-day log of connections (IP address, time, bytes, duration). Nothing else is collected: the page and
