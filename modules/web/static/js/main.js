@@ -31,7 +31,7 @@ import { extView, extHead, extToolbar, extHide, extHold, extLoading, focusSearch
 import { applySavedTheme, reconcileSavedTheme, themeFromLink } from "./themes.js";
 import { applySavedTextScale } from "./textscale.js";
 import { updatesView } from "./updates.js";
-import { failed, loaded, nextTry, olderKnown, retry, sync } from "./timeline.js";
+import { behind, failed, loaded, nextTry, olderKnown, retry, sync } from "./timeline.js";
 import { restore as firstScreen } from "./appcache.js";
 import { waiting as waitingOut } from "./outgoing.js";
 import { showWait } from "./backoff.js";
@@ -415,7 +415,7 @@ function markNew(name, nodes, items) {
       return d;
     }));
     m.shown = true;
-  } else if (loaded(name)) {
+  } else if (loaded(name) && !behind(name)) {
     const o = older[name];
     if (cut === 0 && m.reveal && !S.feedAtEnd && hasOlder(name) && m.pages < SEEK_PAGES) {   // at the end (Appearance) the past is not loaded for a line nobody is taken to
       if (!o?.loading && !o?.building)

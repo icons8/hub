@@ -29,6 +29,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   answer only "already in the queue, wait or cancel". Now it says what the queued one waits for (the limit economy, a
   place). When the new one would go at once after `hub task cancel`, as a rework on your own task does under the limit
   economy, it says that too and shows the text the cancel drops. Works after `hub restart`
+- Phone app: a chat opens from the list sooner. The page asks for its messages as the finger comes down on the row, draws the
+  chat first and the list, which the chat covers, when it has come to rest; a diagram is drawn after that too. "Asleep or
+  failed" no longer unfolds for a chat opened from a link or a notification, and folds again when a chat is opened from it: its
+  hundreds of rows slowed down every move after that. A chat opened before with something new in it opens on its "New" line.
+  The page on a computer is as it was. Nothing to set; no new build of the app is needed
 
 ## 2026-12-31
 

@@ -248,7 +248,8 @@ export function renderChat() {
 export function renderRest() {
   if (!restWaits) return;
   restWaits = false;
-  if (busy) more = true; else unheld(() => live.rest());   // parts under way: the redraw after them brings the list
+  // parts under way: the redraw after them brings the list; a redraw that waits for a finger or a selection: the chat is in it too
+  if (busy) more = true; else if (pressHeld || held || scrollHeld) renderSoon(); else unheld(() => live.rest());
 }
 function dropFeedSelection() {
   // a text field has a selection of its own (a radio or a box in a card has not)

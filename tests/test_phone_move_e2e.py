@@ -119,6 +119,54 @@ class PhoneMove(E.PageInChrome):
                          {"sleep": 700}, {"eval": f"{feeds}.length"})
         self.assertEqual(got[-1], 1)
 
+    def test_a_chat_touched_before_its_answer_came_still_opens_on_its_new_line(self):
+        # the feed taken by a finger that only scrolled is older than the answer: the chat is drawn from it first, and that is
+        # not yet "nothing unread here"
+        last = self.j.append("owner.seen", "tiles", {"seq": 1, **self.OWNER})["seq"]
+        self.ev("owner.seen", "tiles", seq=last, **self.OWNER)
+        self.settle()
+        self.open("#/s/maps", *self.to("#/sessions"))
+        x, y = self.row("tiles")
+        have = "window.__asked.filter((u) => u.includes('session=tiles')).length"
+        self.phone({"swipe": [x, y, x, y], "hold": True, "steps": 1, "pause": 0}, {"until": f"{have} > 0", "ms": 3000},
+                   {"move": [x, y - 160], "steps": 8}, {"lift": 1}, {"sleep": 400})
+        self.say("tiles", "Fresh words of tiles.")
+        self.settle()
+        self.phone({"until": "!!document.querySelector('#list li[data-s=\"tiles\"] .srow.unread')", "ms": 6000})
+        got = self.phone({"eval": "(window.__asked.length = 0, location.hash = '#/s/tiles', 1)"},
+                         {"until": "document.querySelector('main .feed')?.textContent.includes('Fresh words')", "ms": 5000},
+                         {"eval": "!!document.querySelector('main .feed .row.newdiv')"})
+        self.assertTrue(got[-1])
+
+    def test_a_redraw_that_waits_for_a_finger_is_not_lost_when_the_list_is_drawn(self):
+        text = {"eval": "document.querySelector('main .feed').textContent.includes('Late words')"}
+        at = lambda kind: f"document.body.dispatchEvent(new PointerEvent('{kind}', {{ bubbles: true }}))"
+        got = self.open("#/s/tiles", *self.to("#/sessions"), {"eval": "import('/static/js/state.js').then((m) => { window.__m = m; }) && 1"},
+                        {"eval": E.CleanTheme.HOLD}, {"eval": "(location.hash = '#/s/tiles', 1)"}, {"until": SB, "ms": 3000},
+                        # a finger on the chat on its way in, and a new answer: its redraw waits for the finger
+                        {"eval": "(() => { const l = window.__m.S.snap.timelines.tiles, x = l.at(-1);"
+                                 f" {at('pointerdown')}; l.push({{ ...x, k: x.k + 1, seq: x.seq + 1, text: 'Late words of tiles.' }}); window.__m.renderSoon(); return 1; }})()"},
+                        {"sleep": 300}, text,
+                        # the finger leaves, and the motion ends after the press is over, before the redraw that waited for it
+                        {"eval": f"(() => {{ {at('pointerup')}; const now = Date.now; Date.now = () => now() + 105;"
+                                 " try { window.__m.renderRest(); } finally { Date.now = now; } return 1; })()"},
+                        {"sleep": 600}, text)
+        self.assertEqual([got[-3], got[-1]], [False, True])
+
+    def test_the_list_under_a_pull_back_has_its_measures(self):
+        # executors of a row while its chat is open: the plate with their number, drawn in the hidden list
+        self.open("#/s/maps", {"sleep": 300})
+        for n in range(3):
+            self.ev("session.requested", f"roads-{n}", session_id=f"s-r{n}", cwd="/w", executor=True, raised_by="roads")
+            self.ev("session.started", f"roads-{n}", session_id=f"s-r{n}")
+        self.settle()
+        row = "document.querySelector('#list li[data-s=\"roads\"] > .srow')"
+        got = self.phone({"until": "!!document.querySelector('#list li[data-s=\"roads\"] > .fork-toggle')", "ms": 5000},
+                         {"eval": "(window.__hubBack.started(1), window.__hubBack.pulled(0.3), 1)"}, {"sleep": 400},
+                         {"eval": f"[{SB}, {row}.style.getPropertyValue('--clean-plate-w')]"}, {"eval": "(window.__hubBack.ended(false, 0.3), 1)"})
+        self.assertTrue(got[1][0])
+        self.assertRegex(got[1][1], r"^\d")
+
     def test_in_a_browser_a_finger_on_a_row_asks_for_nothing(self):
         self.open("#/s/maps", *self.to("#/sessions"), app=False)
         x, y = self.row("tiles")

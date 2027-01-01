@@ -5,6 +5,7 @@
 import { S, renderLive, renderSoon, keepMsgs, msgOf } from "./state.js";
 import { failedOnce } from "./backoff.js";
 import { feedSkeletonDone } from "./skeleton.js";
+import { onPhone } from "./inphone.js";
 
 const LIMIT = 400;   // feed rows kept in page memory per session; older ones load on scroll (/api/history)
 // the feeds of this many sessions stay in the page's memory (a conversation is not kept in a browser's storage; only the phone
@@ -61,6 +62,9 @@ function carry(name, t, snap) {
 const oldServer = () => !!(S.snap && !S.snap.epoch);
 
 export const loaded = (name) => oldServer() || !!(current(name, tl[name]) && tl[name].epoch === S.snap.epoch);
+// the phone app: the rows held are of an earlier moment than the snapshot, what is new is on its way: a chat opened now is not
+// yet known to have nothing unread in its feed (main.js markNew)
+export const behind = (name) => onPhone() && !!tl[name] && tl[name].rev < (S.snap.timeline_rev?.[name] || 0);
 // the last feed fetch failed (network, non-200 reply): the feed shows the connection status (main.js feed)
 // (a hub that has just started and reads its journal says "later" (503): the feed is loading, nothing failed)
 export const failed = (name) => !!(current(name, tl[name]) && tl[name].error &&

@@ -780,8 +780,8 @@ export default function register(hub, core = {}) {
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
   // The right column of a phone row (clean.css, "Rows of the list on a phone"): the executors plate holds a number of 1 to 3 digits and the
   // status mark a counter of "1" to "99+", so each takes the width it has; the status stands beside the plate and the preview stops short of
-  // both. Read before any edit of the pass (one layout, not one per row). A list that is not on the screen (a chat is open) is not
-  // measured: the old widths stay, and the list measures again when it comes back (the resize observer in keepList)
+  // both. Read before any edit of the pass (one layout, not one per row). A list that is not on the screen (a chat is open) or lies
+  // under one coming in (html.sb-in) is not measured: the old widths stay, and it measures again when it comes back, under the finger too (keepList)
   const MARK = ":scope > :is(.tag, .dot, .glyph:not([data-s=\"idle\"], [data-s=\"dialog\"], [data-task]))";
   const endWidths = (r) => {
     const plate = r.parentElement?.querySelector(":scope > .fork-toggle"), mark = r.querySelector(MARK);
@@ -797,7 +797,7 @@ export default function register(hub, core = {}) {
     if (!detail) { for (const r of document.querySelectorAll("#list .srow[data-clean-d]")) clearDetail(r); dropAgoProbe(); return; }
     agoFont();
     const ix = sessions(), now = Date.now() / 1000, firstRow = document.querySelector("#list .sgroup.bare .srow");
-    const ends = phone() && !document.querySelector('html.in-app .app[data-view="session"]') ? new Map([...rows].map((r) => [r, endWidths(r)])) : null;
+    const ends = phone() && !document.querySelector('html.in-app:is(:not(.sb), .sb-in) .app[data-view="session"]') ? new Map([...rows].map((r) => [r, endWidths(r)])) : null;
     for (const r of rows) {
       const s = rowSession(r, ix, firstRow);
       const d = detailOf(s, now, WORDS, liveLine(s, captionOf(r)), phone());
