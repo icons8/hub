@@ -145,6 +145,8 @@ class Dial:
 
     def tls(self):
         raw = socket.create_connection((self.host, self.port), timeout=15)
+        # an answer goes out in several small writes: the last one does not wait for the far side to confirm those before it
+        raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         return self.ctx.wrap_socket(raw, server_hostname=self.host)
 
     def control(self, key, role):

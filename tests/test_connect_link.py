@@ -32,6 +32,26 @@ except ImportError:
 BIG = 16 << 20
 
 
+class DialedSocket(unittest.TestCase):
+    """What a connection to the server is set to before anything is said on it."""
+
+    def test_small_writes_do_not_wait_for_each_other(self):
+        # the end of an answer waited for the far side's confirmation of the writes before it (Nagle): a round trip more
+        from modules.connect import link
+        ls = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(ls.close)
+        dial = link.Dial(f"https://127.0.0.1:{ls.getsockname()[1]}", "s1")
+        seen = []
+
+        def wrap(raw, server_hostname):
+            self.addCleanup(raw.close)
+            seen.append((raw.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY), server_hostname))
+            return raw
+        with mock.patch.object(dial, "ctx", mock.Mock(wrap_socket=wrap)):
+            dial.tls()
+        self.assertEqual([(bool(on), host) for on, host in seen], [(True, "127.0.0.1")])   # set on the plain socket, before TLS
+
+
 class ResetOnFin:
     """The entrance as Envoy's HTTP CONNECT tunnel behaves (P1 of 07.12): the hub's streams pass through it to the
     server, and a half-close of the hub ends the whole tunnel — the server's side gets a reset, whatever it still held
