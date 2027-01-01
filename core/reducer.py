@@ -9640,7 +9640,7 @@ def _raiser_terms(st, ev, data, sleeper):
     wait = executors.waits(st, me, now=ev["ts"], live=live, engine=eng)
     queued = (st.get("runs") or {}).get(name)
     if queued:
-        raise Rejected(wakewait.refusal(st, name, queued, wait))
+        raise Rejected(wakewait.refusal(st, name, queued, wait, ev["ts"]))
     return about, mini, live, wait
 
 

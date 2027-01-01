@@ -1,9 +1,9 @@
-"""`hub session wake <executor>` while a wake of it waits in the queue already: the refusal says why that one waits, whose
-it is and whether the new one would go at once (core/wakewait.py)."""
+"""`hub session wake <executor>` while a wake of it waits in the queue already: the refusal says why that one waits, and
+whether the new one would go at once and what a cancel drops (core/wakewait.py)."""
 import tests  # noqa: F401 — hide the machine's settings
 import unittest
 
-from core import coretext
+from core import coretext, wakewait
 from tests import test_economy
 from tests.test_minihub import by
 
@@ -32,9 +32,9 @@ class InTheQueue(test_economy.Core):
         why = self.wake(sub)
         self.assertIn("already in the queue", why)
         self.assertIn("limit economy", why)                       # why it waits
-        self.assertIn("the schedule job tick, not a message", why)   # and what it is: a job's firing (the raiser's job too)
         self.assertIn("goes at once", why)
-        self.assertIn("text is dropped", why)
+        self.assertIn("schedule tick", why)                       # what a cancel drops: the job's firing, which
+        self.assertIn("start the long run", why)                  # the raiser has not seen
         self.assertIsNone(self.ev("task.run_cancelled", "notes-ci", **by("notes")))
         mark = self.seq
         self.assertIsNone(self.wake(sub))                         # and so it does
@@ -48,13 +48,31 @@ class InTheQueue(test_economy.Core):
         why = self.wake(sub, "one more thing")
         self.assertIn("limit economy", why)
         self.assertNotIn("goes at once", why)
-        self.assertNotIn("schedule job", why)
         self.assertEqual(self.st["runs"]["notes-ci"]["wake"]["text"], "finish the test")   # the queued one is as it was
+
+    def test_a_wake_about_to_go_by_itself_is_not_told_to_be_cancelled(self):
+        # review: between the room and the daemon's tick a cancel would lose a text that is about to be delivered
+        sub, _ = self.asleep()
+        self.mode("economy")
+        self.assertIsNone(self.wake(sub))
+        self.st["budget"]["mode"] = "normal"                      # the reason kept with the request is the old one
+        self.assertIn("limit economy", self.st["runs"]["notes-ci"]["why"])
+        why = self.wake(sub, "one more thing")
+        self.assertIn("it will come up by itself", why)
+        self.assertNotIn("limit economy", why)
+        self.assertNotIn("goes at once", why)
+
+    def test_a_long_text_is_shown_cut(self):
+        sub = self.job_waits(live=True)
+        self.st["runs"]["notes-ci"]["wake"].update(text="x" * 5000, l10n=None)
+        why = self.wake(sub)
+        self.assertIn("x" * wakewait.SHOWN + "…", why)
+        self.assertNotIn("x" * (wakewait.SHOWN + 1), why)
 
     def test_the_reason_keeps_its_marks_for_the_owners_language(self):
         sub = self.job_waits(live=True)
         keys = [m[2] for m in coretext.marks(self.wake(sub))]
-        self.assertEqual(keys, ["core.reducer.wake_queued", "core.wakewait.why", "core.wakewait.job", "core.wakewait.free"])
+        self.assertEqual(keys, ["core.reducer.wake_queued", "core.wakewait.why", "core.wakewait.free"])
 
 
 if __name__ == "__main__":
