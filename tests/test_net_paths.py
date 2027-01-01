@@ -257,7 +257,7 @@ class TextPathTest(unittest.TestCase):
         from modules.web import library
         roots = {}
         gate = SimpleNamespace(files=SimpleNamespace(roots=lambda local=False: roots), local=True, roots_sig="",
-                               web=SimpleNamespace(library=None), in_git=lambda p: False, ways=lambda p, copy: os.path.exists(p) and {})
+                               web=SimpleNamespace(library=None), in_git=lambda p: False, ways=lambda p, copy, source: os.path.exists(p) and {})
         f = {"key": self.PATH, "how": "named", "last": {"path": self.PATH}, "apps": [1]}
         self.assertIsNone(library._disk(f, gate, None, "image"))
         self.assertEqual(self.disk.asked, [])

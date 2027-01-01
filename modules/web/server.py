@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, pluginver, shown, spoken, spool, tailwait, tools, trouble, views  # noqa: E402
+from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, diricon, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, pluginver, shown, spoken, spool, tailwait, tools, trouble, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -35,7 +35,7 @@ from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.files import mediacsp, netpaths  # noqa: E402 — the policy of a served file; a path inside its folder
-from modules.web import apphello, errandweb, firstweb, modelentry, pagecache, plainget, preload, refusallog, resumeweb, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
+from modules.web import apphello, errandweb, firstweb, modelentry, pagecache, plainget, preload, refusallog, resumeweb, spokenweb, stream_feed, teachweb, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import catalogicon, diveweb, draftweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import iconsearch, stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
@@ -805,7 +805,7 @@ class Web:
         # Settings -> Hubs (busweb.py): a contact's quick actions, "Link with a hub" (a job with steps), the job's outcome;
         # a plugin by a GitHub link (linkweb.py): look, install and give
         route = {"/api/bus/act": self.bus.act, "/api/bus/start": self.bus.start, "/api/bus/job": self.bus.job_view,
-                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), **dict.fromkeys(draftweb.PATHS, lambda b: draftweb.act(self, b)), **dict.fromkeys(firstweb.PATHS, lambda b: firstweb.act(self, path, b)), "/api/errand": lambda b: errandweb.act(self, b), "/api/resume": lambda b: resumeweb.act(self, b)}.get(path)
+                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), **dict.fromkeys(draftweb.PATHS, lambda b: draftweb.act(self, b)), **dict.fromkeys(firstweb.PATHS, lambda b: firstweb.act(self, path, b)), "/api/errand": lambda b: errandweb.act(self, b), "/api/resume": lambda b: resumeweb.act(self, b), "/api/teach": lambda b: teachweb.act(self, b)}.get(path)
         if route:
             return route(body)
         if path == "/api/push/register":  # phone client: the device token for notifications (modules/web/push.py)
@@ -1927,7 +1927,7 @@ class Web:
                 "features": (["push", "push.alerts"] if self.push.settings() else
                              ["push.connect", "push.alerts"] if self.push.connect_on() else [])
                 + (["push.connect"] if self.push.settings() and self.push.connect_on() else [])
-                + (["reactions"] if reactions_on(cfg) else [])
+                + (["reactions"] if reactions_on(cfg) else []) + diricon.features(cfg)
                 + (["modules"] if mods else []) + ["upload.raw"]
                 # a Claude account pool (the built-in one or a login module's): "Accounts", the account in the usage
                 # block, choosing an account; the open flavor without a login module has none, its clients show none

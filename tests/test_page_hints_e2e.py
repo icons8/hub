@@ -98,6 +98,7 @@ class PageHints(E.PageInChrome):
         self.addCleanup(env.stop)
         self.works("hub")
         self.settle()
+        self.hub_speaks("ru")
         self.shoot(os.environ.get("HUB_TEST_SHOTS_TAG", "now"))
 
 

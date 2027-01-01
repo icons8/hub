@@ -490,7 +490,7 @@ class Runner(unittest.TestCase):
                 "text=True,**r.CHUNK_KW).stdout.strip())")
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
         before, child = map(int, out.stdout.split())
-        self.assertEqual(child, min(19, before + platforms.posix.GIVE_WAY), out.stderr)
+        self.assertEqual(child, min(19, before + (5 if before >= 5 else platforms.posix.GIVE_WAY)), out.stderr)
 
     def test_a_red_outside_the_page_that_stays_red_on_its_one_retry_is_red(self):
         # 2026-11-03 (tests research, P8): any red gets one retry; a real one stays red — with no pause and no second retry

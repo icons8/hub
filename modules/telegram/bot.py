@@ -1266,9 +1266,9 @@ class Bot:
         sess = st["sessions"].get(name)
         if role is not None and (not sess or sess["state"] in ("removed", "closed", "failed")):
             return i18n.t("telegram.group.here_gone", name=name)
-        slug = None
+        led = None
         if role == "direction" and not self.long_lived(sess):
-            slug, why = self.make_direction(name, sess)
+            led, why = self.make_direction(name, sess)
             if why:   # the buttons stay: "Make an agent" may still do
                 self.send(why, reply_to=msg)
                 return i18n.t("telegram.group.here_not_made")
@@ -1286,7 +1286,7 @@ class Bot:
             about = sess.get("about") or (sess.get("gist") or {}).get("text") or (last or {}).get("words") or name
             fact = ("session.role_set", name, {"role": "agent", "about": reducer.one_line(about, 120, word=True)})
         else:
-            fact = ("task.backlog", None, {"slug": slug, "session": name})
+            fact = ("task.backlog", None, {**led, "session": name})
         req = secrets.token_hex(6)
         self.st["binding"][req] = {"session": name, "thread": offer["thread"], "msg": msg, "as": role}
         self.put(fact[0], fact[1], {**fact[2], "req": req})
@@ -1302,13 +1302,13 @@ class Bot:
     def make_direction(self, name, sess):
         """The direction's backlog named like the session, in the repo it works in (or a git folder of its own) — what
         `hub direction new` does before its fact; one that is there already is taken unless another session leads it
-        or waits for it. (its name, None) or (None, why not — in the owner's words)."""
+        or waits for it. ({slug: its name, slugs: its former ones too}, None) or (None, why not — in the owner's words)."""
         from modules.directions import direction
         try:
             path = direction.path_of(direction.check_slug(name))
             if not os.path.isdir(os.path.join(path, "backlog")):
                 direction.new(name, direction.repo_of(sess))
-                return name, None
+                return {"slug": name}, None
             slugs = direction.names_of(name)
         except direction.Fail as e:
             return None, str(e)
@@ -1321,7 +1321,7 @@ class Bot:
                              if n != name and (v.get("slug") if isinstance(v, dict) else n) in slugs), None)
         if lead:
             return None, i18n.t("telegram.group.here_direction_taken", slug=slugs[0], name=lead)
-        return os.path.basename(path), None   # a renamed direction: the name its folder has now, as the CLI sends
+        return {"slug": os.path.basename(path), "slugs": direction.own_names(name)}, None   # renamed: the folder's name now, as the CLI sends
 
     def here_done(self, ev, why):
         """The core took (or refused) the fact of a /here press: the topic is bound — one line in it — or the reason."""

@@ -1,7 +1,8 @@
 """The icon of a direction's tile (the Clean theme's picker, static/clean/dir-icons.js) from Icons8, asked for by this page server:
 the page's own address policy lets it load pictures and fetch only from itself. Two fixed addresses, the free search of the Forma
 Regular pack and the free PNG preview: no key, no account, a limit of time and size. Nothing leaves the machine until a person
-types a word in the picker; then the word goes, the ids of what was found (their previews), and the id of the one picked.
+types a word in the picker (or, with hub.json directions.auto_icon, a session names one: core/diricon.py); then the word goes, the ids
+of what was found (their previews), and the id of the one picked.
 The picked picture is kept as a file in the state folder and drawn from there: the list looks the same without the network.
 
 The pictures of what was found come over a few kept connections (iconpool.py) and reach the page as one stream, a line for each as it

@@ -28,6 +28,7 @@ const TOLD = {
   "/api/engines": when((b) => ["main", "deny"].includes(b.do)),   // the hub starts anew; the sessions of an engine turned off fall asleep, or go over to another
   "/api/mcp/login": when((b) => b.confirmed === true),   // it runs a command of a repo's: the page asks about it too
   "/api/instances": when((b) => b.op !== "clear"),
+  "/api/teach": when((b) => !["shown", "no", "undo"].includes(b.action)),   // "yes" gives a role or a tool; "Not needed" has its own "Undo"
   "/api/bus/act": when((b) => (b.op === "mode" ? b.mode === "remote" : !["people", "view", "preview", "history", "link_text", "cancel", "rename", "name", "person", "files"].includes(b.op))),
   // the page's own words to a session, behind a button ("Fix", "Ask the hub"). What the person says goes by its own ways (send.js,
   // reply.js, main.js pass), marked so by the page and checked by the core: it has stood on the plate already

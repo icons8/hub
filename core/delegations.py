@@ -7,11 +7,11 @@ task is the answer to the owner's message, and `REPLIED` for the hub; a turn wit
 """
 import re
 
-from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, queuebatch, specmode, spoken, taskabout
+from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, queuebatch, specmode, spoken, taskabout, teach
 from core.coretext import T
 from core.guards import checker
 from core.machines import DELEGATION, ENDED, decide
-from core import netcut, taskcarry, tools
+from core import brokenoff, netcut, taskcarry, tools
 from core.tools import Rejected
 
 HANDED_IN = ("replied", "done", "archived")   # task states of one whose executor reported (or the task is closed)
@@ -279,7 +279,7 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
             # it (_notify_hub): the "—" is how it learns the executor is done
             if d.get("for_session") and not told \
                     and (text.strip() != "—" or minihub.boss(st, me) == d["for_session"]):
-                if up.get("kind") == "hub" and minihub.runner(me) and not d.get("onboarded"):
+                if up.get("kind") == "hub" and minihub.runner(me) and teach.onboards(st, d):
                     from core.executors import ONBOARD   # hub executor: onboarding of the direction (2026-10-04), once
                     text += ONBOARD.format(name=name)
                     d["onboarded"] = True
@@ -320,14 +320,14 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
                           task=d["id"], cause=forms.RESULT)
         elif act == "stopped":
             cut = cut_words(ev)
-            ctx["notify"](ev, STOPPED_HUB.format(id=d["id"], name=name, cut=cut), task=d["id"], cause=forms.RESULT)
             up = st["sessions"].get(d.get("for_session") or "") or {}
+            ctx["notify"](ev, brokenoff.hub_line(up, event, st["sessions"].get(name)).format(id=d["id"], name=name, cut=cut), task=d["id"], cause=forms.RESULT)
             if up and up.get("kind") != "hub":   # whoever waits for the result should know there will be none
                 from core import executors
                 # the session is gone (_session_failed): a message cannot be delivered to a crashed one (like reducer:
                 # _received), and does not wake a stopped one: do not suggest "hub send" to it
-                how = (HOW_SEND.format(name=name) if event != "_session_failed" else
-                       HOW_WAKE.format(name=name, wakers=executors.wakers(st["sessions"].get(name) or {}, up["name"]))
+                how = (HOW_SEND.format(name=name, id=d["id"]) if event != "_session_failed" else
+                       HOW_WAKE.format(name=name, id=d["id"], wakers=executors.wakers(st["sessions"].get(name) or {}, up["name"]))
                        if ev.get("type") == "session.stop_requested"
                        or (st["sessions"].get(name) or {}).get("state") == "retired" else
                        HOW_CRASHED.format(name=name, revivers=executors.revivers(
@@ -392,9 +392,9 @@ STOPPED_HUB = T("core.delegations.stopped_hub", "STOPPED {id}: {name} — {cut},
                 shown="{name} — {cut}, no reply to the owner")
 STOPPED_SESSION = T("core.delegations.stopped_session",
                     "STOPPED {id}: {name} — {cut}, no result on the task. What it got done — hub show {name}; {how}")
-HOW_SEND = T("core.delegations.how_send", "continue — hub send {name} \"…\"")
+HOW_SEND = T("core.delegations.how_send", "continue — hub send {name} --about {id} \"…\"")
 HOW_WAKE = T("core.delegations.how_wake",
-             "it fell asleep (stopped, or handed over): wake it — hub session wake {name} {wakers}")
+             "it fell asleep (stopped, or handed over): wake it — hub session wake {name} --about {id} \"…\" {wakers}")
 HOW_CRASHED = T("core.delegations.how_crashed",
                 "it crashed: the task anew — hub task run <name> … --work normal|risky (bring it back with its "
                 "conversation — hub session revive {name} {revivers})")
@@ -538,14 +538,16 @@ def created(st, ev, data, ctx):
 
 
 def continued(st, name, mid, ev, did):
-    """A tool was connected for the executor: delegation did (open_task) continues with the core's message mid. Earlier
+    """A tool was connected for the executor: delegation did (open_task) continues with the core's message mid (None: its
+    executor is in a turn on it, core/brokenoff.py). Earlier
     ones are already replaced by the new one (2026-09-30: an old one came back "to work" next to a newer one and
     just hung)."""
     d = st["delegations"].get(did)
     if d and decide(DELEGATION, d["state"], "_continued")[0] is not None:
-        d["state"], d["since"], d["message"] = "working", ev["ts"], mid
+        d["state"], d["since"], d["message"] = "working", ev["ts"], mid or d["message"]
         d["deadline"], d["timed_out"] = ev["ts"] + TIMEOUT_SECONDS, False
-        d.pop("nudges", None), d.pop("nudged_at", None)   # a continuation gets a new ladder
+        # a continuation gets a new ladder, and its next break is news (core/brokenoff.py sets the mark after this)
+        d.pop("nudges", None), d.pop("nudged_at", None), d.pop("broke", None)
         # a continuation of a handed-in task that held lines for its background keeps them: they go out with its next
         # reply (journal 07.12: three lines on an MR, its CI and the deploy were dropped here by a core message)
 
@@ -1006,7 +1008,7 @@ def on_result(st, ev, data, ctx):
     sess.pop("answer_to", None)   # the result is the reply to the task: it reaches the assigner (and the asker, if the same)
     # the turn result is the reply to the turn's task, to urgent ones inserted mid-turn (`--now`) and to those whose
     # background ended mid-turn
-    for did in netcut.over(st, sess, [sess.pop("delegation", None)] + sess.pop("also_tasks", []), ev, TIMEOUT_SECONDS):
+    for did in brokenoff.over(st, sess, [sess.pop("delegation", None)] + sess.pop("also_tasks", []), ev, data, TIMEOUT_SECONDS):
         _answered(st, sess, did, ev, data, ctx)
     for did in bg:
         _answered(st, sess, did, ev, data, ctx, aside=True)
@@ -1031,7 +1033,7 @@ def reply_lands(sess, d, data, now):
     this before the result is applied, to see whether the assigner can tell the owner in the executor's stead. A result
     held for its background (_bg_hold) reaches nobody yet; past the ceiling it is held no more, and a line the timer
     already sent in this turn the assigner has (both as _bg_hold weighs them)."""
-    later = bool(d) and d["state"] in ("replied", "stopped", "archived")
+    later = bool(d) and (d["state"] in ("replied", "stopped", "archived") or d.get("broke"))   # broke: core/brokenoff.py
     held = (data.get("text") or "").strip() and not data.get("is_error") and bg_holds(sess, d, now) \
         and not _past_ceiling(d, now) and not _released_in_turn(sess, d, data.get("text"))
     return _takes_reply(sess, d, now) and not (later and nothing(data.get("text"))) and not held
@@ -1068,7 +1070,7 @@ def _bg_holding(sess, d, now):
             or (d.get("spec") or {}).get("state") == "open":
         return []
     own = _bg_own(sess, d, now)
-    if d["state"] != "working":
+    if d["state"] != "working" or d.get("broke") == brokenoff.OWN:   # OWN: broken again once the turn ends
         own = [b for b in own if (b.get("since") or 0) > (d.get("answered_at") or 0)]
     return own
 
@@ -1357,7 +1359,7 @@ def _spec_accepted(st, d, ev, ctx):
     copy = specmode.accepted_path(d["spec"]["path"])
     d["spec"].update(state="accepted", at=ev["ts"], by=str(who), sha256=data["sha256"], copy=copy)
     d["deadline"], d["timed_out"] = ev["ts"] + TIMEOUT_SECONDS, False   # the work by the spec gets a new term and ladder
-    d.pop("nudges", None), d.pop("nudged_at", None)
+    d.pop("nudges", None), d.pop("nudged_at", None), d.pop("broke", None)   # and its break is news (core/brokenoff.py)
     name = d["session"]
     if name in st["sessions"]:
         ctx["new_message"](st, f"m{ev['seq']}", name, SPEC_GO.format(id=d["id"], who=who, copy=copy), ev["ts"],

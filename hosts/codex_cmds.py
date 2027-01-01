@@ -40,6 +40,7 @@ import sys
 import uuid
 
 from core import backbone, i18n, kit
+from hosts import codex_life
 
 HANDLED = ("model", "effort", "clear", "compact")
 # Claude Code's own commands the core may type that Codex has no counterpart for: an answer, not a model turn
@@ -236,6 +237,12 @@ def _setting(host, name, proc, cmd, arg, message):
                 effort=value)
 
 
+def _cleared(host, name, proc):
+    proc.session_id = str(uuid.uuid4())     # the host remembers the thread under it and reports it (session.started)
+    codex_life.cleared(proc, name)
+    _queue(host, name, i18n.t("core.codex_cmds.cleared"))   # after the host's session.started: in the next poll
+
+
 def _clear(host, name, proc, message):
     """`/clear`: a new thread under a new core session id; input meanwhile waits in the queue (no thread — no turn)."""
     if not proc.thread:
@@ -382,7 +389,5 @@ def response(proc, name, method, params, msg):
             host._flush(proc)
             why = (msg.get("error") or {}).get("message") or i18n.t("core.codex_cmds.refused")
             return [_result(name, i18n.t("core.codex_cmds.clear_failed", why=why))]
-        proc.session_id = str(uuid.uuid4())     # the host remembers the thread under it and reports it (session.started)
-        _queue(host, name, i18n.t("core.codex_cmds.cleared"))   # after the host's session.started: in the next poll
-        return None
+        return _cleared(host, name, proc)
     return []

@@ -5,6 +5,7 @@ The help of every command lives in core/hubhelp.txt (`hub --help`, `hub <command
 it, and bin/hub refuses a flag that a command's help does not name (tests/test_clihelp.py holds both to this code).
 """
 import datetime
+import functools
 import json
 import math
 import os
@@ -20,7 +21,7 @@ platforms.current.nested_args()   # the Git Bash wrapper's switch is not for wha
 platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
 from core import perms  # noqa: E402
 perms.private()   # hub files are for its user only (core/perms.py)
-from core import cliexit, clispeaker, criticflow, journal, layout, minihub, pairword, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
+from core import brokenoff, cliexit, clispeaker, criticflow, journal, layout, minihub, pairword, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
 from core.daemon import claude_command, default_state_dir  # noqa: E402
 
 STATE = default_state_dir()
@@ -395,12 +396,14 @@ def speaker(type, data):
     return clispeaker.speaker(type, data, ME, OUTSIDER)
 
 
-def put(type, entity=None, data=None, wait=None, quiet=False, say=True):
+def put(type, entity=None, data=None, wait=None, quiet=False, say=True, read=None):
     """Put a fact into the spool and wait until the core records it: prints the outcome, accepted or rejected with a
     reason. Without waiting the state right after the command would be stale (on 29.09 the hub saw "replied" after its
-    own done). quiet: a trace fact of someone else's command (a board card edit): do not wait and print nothing."""
-    from core import i18n
+    own done). quiet: a trace fact of someone else's command (a board card edit): do not wait and print nothing.
+    read: gives the state, for a letter that may raise the sender's own executor (executors.over_limit_note)."""
+    from core import executors, i18n
     data = speaker(type, data)
+    over = executors.over_limit_note({"to": entity, **data}, read, STATE) if ME and read else ""
     data["req"] = uuid.uuid4().hex[:12]
     path = os.path.join(STATE, "journal.jsonl")
     # the journal's end before the spool: hubd may record the fact at once, and the wait reads only what is appended after
@@ -423,15 +426,23 @@ def put(type, entity=None, data=None, wait=None, quiet=False, say=True):
         return seq
     if seq is not None:
         if say:
-            print(i18n.t("cli.put.accepted", what=what, seq=seq))
+            print(i18n.t("cli.put.accepted", what=what, seq=seq) + over)
         return seq
-    print(i18n.t("cli.put.spooled", what=what))
+    print(i18n.t("cli.put.spooled", what=what) + over)
     if ME and wait > 0:   # it waited and did not get an answer: if the core rejects later, it tells the session by message (06.10: a rejection used to get lost)
         spool.put(SPOOL, "cli.gave_up", None, {"req": data["req"], "what": what, "channel": "session", "owner": False,
                                               "sender": ME}, src="session")
         # 08.10, 14.10: the core was busy, commands completed seconds later, but sessions thought them lost and repeated them
         print(i18n.t("cli.put.not_lost"))
     return None
+
+
+def session_icon(name, icon, *words):
+    """hub session icon <name> <emoji>|--clear, or --picture "<words>": the icon of a direction's tile, found by a word."""
+    if icon == "--picture":
+        from modules.directions import icon as tile
+        sys.exit(tile.name(name, words[0], put, REJECTED, current, STATE, speaker("session.iconed", None)))
+    put("session.iconed", name, {"icon": None if icon == "--clear" else icon})
 
 
 def busy_note(seq):
@@ -2053,7 +2064,6 @@ def main(argv):
     if _critic.is_critic(ME) and (current().get("sessions", {}).get(ME) or {}).get("critic"):
         # a critic reads and changes nothing (core/critic.py): no hub command at all — the core refuses its facts too,
         # this also closes the local ones (a browser, a file copy, a reading of the hub)
-        from core import i18n
         sys.exit(i18n.t("cli.critic.closed"))
     if cmd == "session" and rest[:1] == ["fork"]:   # old skills and habit (there have been no forks since 04.10)
         sys.exit(i18n.t("cli.session.forks_gone"))
@@ -2119,8 +2129,8 @@ def main(argv):
         put("session.role_set", rest[1], {"role": args[0] if args else None, "about": opts.get("--about"),
                                           "icon": opts.get("--icon"),
                                           **({"for": opts["--for"]} if opts.get("--for") else {})})
-    elif cmd == "session" and rest[:1] == ["icon"] and len(rest) == 3:
-        put("session.iconed", rest[1], {"icon": None if rest[2] == "--clear" else rest[2]})
+    elif cmd == "session" and rest[:1] == ["icon"] and len(rest) == (4 if "--picture" in rest[2:3] else 3):
+        session_icon(*rest[1:])
     elif cmd == "layout":
         layout_cmd(rest)
     elif cmd == "session" and rest[:1] == ["kit"]:
@@ -2208,15 +2218,15 @@ def main(argv):
         for name in rest[1:]:   # abort the current turn of any session, like Stop on the page; the session stays
             put("session.interrupt_requested", name, {})
     elif cmd == "session" and rest[:1] == ["wake"] and len(rest) >= 2:
-        args, about, note = rest[2:], None, None
+        args, about, note, before = rest[2:], None, None, brokenoff.once(current)   # before: read once, ahead of the letter
         if args[:2] == ["-", "--about"]:   # the same as `--about dN -`: left so, the words went as text, stdin unread
             args = [*args[1:], "-"]
         if args[:1] == ["--about"]:   # rework of a task (a mini-hub wakes its executor only this way, with text)
             from core import taskabout
-            about, args, note = taskabout.wake_ref(current, rest[1], args[1:], ME)   # not dN or its mN: refused here
+            about, args, note = taskabout.wake_ref(before, rest[1], args[1:], ME)   # not dN or its mN: refused here
             if not args:
                 about = None   # without text: an ordinary wake-up, as before
-                st = current()
+                st = before()
                 sleeper = st["sessions"].get(rest[1]) or {}
                 from core import executors
                 if ME and sleeper.get("raised_by") == ME and minihub.on(st, st["sessions"].get(ME)) \
@@ -2225,16 +2235,17 @@ def main(argv):
         if args[:1] == ["--file"] or args == ["-"]:   # the text from a file or stdin, as for hub send (13.11: sessions
             args = text_words(args)                   # gave a wake --file and got a refusal)
         if args and not about and ME:   # a mini-hub reworks only its own task: the one it gave this executor, if one
-            about = own_rework(current(), rest[1])
+            about = own_rework(before(), rest[1])
             note = about and i18n.t("cli.session.wake_about_taken", name=rest[1], task=about)
         if args:   # with a job: wake and hand the task at once (an executor that handed in: owner, hub or its mini-hub)
             seq = put("message.received", None, {"to": rest[1], "text": " ".join(args), "wake": True,
-                                                 **({"about": about} if about else {})})
+                                                 **({"about": about} if about else {})}, read=before)
             if note and seq not in REJECTED:   # also when only spooled: the task is named either way
                 print(note)
             queued_note(rest[1], seq)
         else:
-            put("session.wake_requested", rest[1])
+            seq = put("session.wake_requested", rest[1], read=before)
+        brokenoff.tell(current, before, ME, rest[1], seq, REJECTED, about)
     elif cmd == "session" and rest[:1] == ["reload"] and len(rest) == 2:
         put("session.reload_requested", rest[1])
     elif cmd == "session" and rest[:1] == ["revive"] and len(rest) == 2:
@@ -2294,7 +2305,8 @@ def main(argv):
                         flags=", ".join(f for f in ("--thread", "--attach", "--secret") if f in rest)))
     elif cmd == "send" and any(f in rest for f in ("--about", "--for")):   # a task, the owner's words, or both
         from core import taskabout
-        busy_note(taskabout.send(rest, put, text_or_exit, value_of))
+        busy_note(seq := taskabout.send(rest, functools.partial(put, read=(before := brokenoff.once(current))), text_or_exit, value_of))
+        brokenoff.tell(current, before, ME, rest[0], seq, REJECTED, "--about" in rest)
     elif cmd == "send" and len(rest) >= 2:
         now = "--now" in rest   # urgent, without the queue: hub or owner (owner decision 2026-10-09)
         fyi = "--fyi" in rest   # for information: does not wake and does not start a turn; arrives with its next turn
@@ -2317,7 +2329,7 @@ def main(argv):
         # the sender): with one task of the sender's it handed in, it is that task's rework, as hub session wake --about
         own = None if fyi else own_rework(st, name)
         seq = put("message.received", None, {"to": rest[0], "text": text, **({"wake": True, "about": own} if own else {}),
-                                             **({"now": True} if now else {}), **({"fyi": True} if fyi else {})})
+                                             **({"now": True} if now else {}), **({"fyi": True} if fyi else {})}, read=lambda: st)
         if own and seq not in REJECTED:
             print(i18n.t("cli.send.own_sleeper_woken", name=name, task=own))
             queued_note(name, seq)
@@ -2327,12 +2339,12 @@ def main(argv):
             got = msg.get("session") or name
             redirect = i18n.t("cli.send.fyi_redirect", name=name) if got != name else ""
             if msg.get("fyi_woke") and msg.get("state") != "failed":   # it waits for the owner: delivered as an ordinary one
-                from core import i18n
                 print(i18n.t("cli.send.fyi_woke", name=got) + redirect)
             else:
                 print(i18n.t("cli.send.fyi_later", name=got) + redirect)
         elif not own:
             busy_note(seq)
+            brokenoff.tell(current, lambda: st, ME, name, seq, REJECTED)
     elif cmd == "answer" and len(rest) >= 2:
         answer(rest[0], rest[1:])
     elif cmd == "allow" and len(rest) == 1:
@@ -3265,7 +3277,8 @@ def main(argv):
                                deputies=current().get("deputies")))
     elif cmd == "direction":  # the "Directions" module: the backlog of a large task of a long-lived session (modules/directions)
         from modules.directions.direction import main as direction_main
-        from modules.directions import minibacklog
+        from modules.directions import icon, minibacklog
+        words, rest = value_of(rest, "--icon") if rest[:1] == ["new"] else (None, rest)
         if rest[:1] == ["new"] and len(rest) > 1 and ME and (current()["sessions"].get(ME) or {}).get("kind") != "hub":
             # a session that leads a direction does not take a second one: its first would lose the lead (the core refuses
             # the same, but by then the folder of the second one would be made, with no lead)
@@ -3327,11 +3340,11 @@ def main(argv):
             who = rest[2] if lead and len(rest) == 3 else \
                 rest[rest.index("--session") + 1] if "--session" in rest[2:-1] else None
             boss = not ME or (current()["sessions"].get(ME) or {}).get("kind") == "hub"
+            names = direction.own_names(slug)   # the former ones too: a lead keeps the name it took the direction under
             if ME or who:
-                put("task.backlog", None, {"slug": slug, **({"session": who} if who else {})})
+                put("task.backlog", None, {"slug": slug, **({"session": who} if who else {}), **({"slugs": names} if names[1:] else {})})
             target = who or (slug if boss else ME)
-            if boss and (current()["sessions"].get(target) or {}).get("state", "removed") == "removed":
-                print(i18n.t("cli.direction.no_lead_yet", name=target, slug=slug))
+            icon.led(target, names, ME or who, lead, words, put, REJECTED, current, STATE, speaker("session.iconed", None))
         if not code and rest[:1] == ["archive"] and len(rest) > 1:
             put("task.backlog_closed", None, {"slug": rest[1], **({"slugs": gone} if gone else {})})
         if not code and rest[:1] == ["lead"] and len(rest) == 4 and rest[2] == "--drop":   # the hub or the owner takes a lead off

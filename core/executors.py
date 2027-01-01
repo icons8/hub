@@ -9,7 +9,7 @@ the report the executor leaves (retiring below); whoever raised it gets "add the
 import re
 import uuid
 
-from core import askexpired, coretext, forms, langdata, minihub, netcut, owner, sessionrows, specmode, tools
+from core import askexpired, catalog, coretext, forms, i18n, identity, langdata, minihub, netcut, owner, sessionrows, specmode, tools
 from core.coretext import T
 from core.tools import Rejected
 from core.machines import LIVE, SLEEP
@@ -411,8 +411,37 @@ def waits(st, raiser, owner_ok=False, force=False, extra=0, now=None, extra_all=
     return full and full[1]
 
 
+def over_limit(st, letter):
+    """The line for the sender whose letter wakes its own sleeping executor although its places are all taken, or None.
+    It is only said: the letter goes as any other."""
+    by = letter.get("sender")
+    sess = st["sessions"].get(identity.resolve(st, letter.get("to") or "") or "") or {}
+    if not by or letter.get("fyi") or sess.get("raised_by") != by or sess.get("state") not in ("asleep", "parked") \
+            or not minihub.runner(sess):
+        return None
+    index = places(st)
+    full = _full(st, by, index=index)
+    busy = index["live"].get(by, 0) + index["ready"].get(by, 0)
+    if not busy or not full or full[0] != "raiser":
+        return None
+    return i18n.t("cli.send.over_limit", name=sess["name"], n=busy + 1, limit=full[2])
+
+
+def over_limit_note(letter, read, state_dir):
+    """What a session's letter adds under its outcome (hub put), or "". Asked before the spool: the letter itself raises
+    the executor. read() gives the state, not asked for a letter that wakes nobody, nor for the hub's, which has no limit
+    (a big hub's state takes a second); whatever fails here, the letter still leaves."""
+    try:
+        no = letter.get("fyi") or letter.get("sender") == catalog.config_or_last(state_dir)["hub"].get("name")
+        over = None if no else over_limit(read(), letter)
+    except Exception:  # noqa: BLE001 — a word to the sender is not worth a lost letter
+        return ""
+    return f"\n{over}" if over else ""
+
+
 def _full(st, raiser, force=False, extra=0, extra_all=0, index=None):
-    """The ceiling the request meets: ("raiser" | "hub", the reason), or None — there is room."""
+    """The ceiling the request meets: ("raiser", the reason, its number) | ("hub", the reason), or None — there is
+    room."""
     who = st["sessions"].get(raiser or "") or {}
     if raiser and not force and who.get("kind") != "hub":
         caps = (st.get("owner") or {}).get("executors") or {}
@@ -425,7 +454,7 @@ def _full(st, raiser, force=False, extra=0, extra_all=0, index=None):
         index = index or places(st)
         # ready-to-raise requests of the same raiser also take places (analysis 05.10: three in a row with two alive gave five)
         if index["live"].get(raiser, 0) + index["ready"].get(raiser, 0) + extra >= cap:
-            return "raiser", CAP_RAISER.format(raiser=raiser, cap=cap)
+            return "raiser", CAP_RAISER.format(raiser=raiser, cap=cap), cap
         top = caps.get("max_live")
         if top:
             running, ready = index["running"], index["ready_all"]

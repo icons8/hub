@@ -34,9 +34,10 @@ export const maskOf = (icon) => (ID.test(icon?.id || "") ? `url("${FILES.get(ico
 
 // The picker, into the popup the core opened (its place, Esc and a click outside are the core's). now: the picture the direction
 // has, or null; pick(icon) and auto() close the popup and tell the core.
-// words: {search, loading, none, failed, retry, auto}, el: hub.el; ask, load — the search and its pictures (search, pictures below)
+// lead: the direction's session names an icon when asked (hub.json directions.auto_icon, core/diricon.py): the button works with no icon picked too
+// words: {search, loading, none, failed, retry, auto, lead}, el: hub.el; ask, load — the search and its pictures (search, pictures below)
 // emoji: the direction's own one, which "Pick automatically" takes off when there is no picture
-export function fill(p, { now, emoji, pick, auto, el, words, ask = search, load = pictures }) {
+export function fill(p, { now, emoji, pick, auto, lead, el, words, ask = search, load = pictures }) {
   const grid = el("div", "pal-grid dir-grid");
   let told = false;
   const once = (tell) => { if (!told) { told = true; tell(); } };   // the popup closes a moment later: a double click is one choice
@@ -125,7 +126,8 @@ export function fill(p, { now, emoji, pick, auto, el, words, ask = search, load 
   p._esc = () => { if (!q.value) return false; q.value = ""; draw(); return true; };
   const reset = el("button", "pal-reset", words.auto);
   reset.type = "button";
-  reset.disabled = !now && !emoji;
+  reset.disabled = !now && !emoji && !lead;
+  if (lead) reset.title = words.lead;
   reset.addEventListener("click", () => once(auto));
   show(popular());
   p.replaceChildren(find, grid, reset);
@@ -141,18 +143,20 @@ export function changed(snap) {
 }
 
 // The core's popup `pop` becomes the picker, when the session it is for (data-name, js/groups.js) is a direction: direction(name) — it, or null
-export function pickIn(pop, { direction, el, T }) {
+export function pickIn(pop, { direction, el, T, features = [] }) {
   const d = direction(pop.dataset.name);
   if (!d) return;
   const set = (icon) => import("../js/groups.js").then((m) => { m.closePop(); m.setPicture(d.name, icon); });
+  const lead = features.includes("auto_icon") && !!d.backlog;   // null then asks its session for another icon
   const noEmoji = () => import("../js/groups.js").then((m) => { m.closePop(); m.setIcon(d.name, ""); });
   fill(pop, {
-    now: d.own_picture || null, emoji: d.own_icon, el, pick: set, auto: () => (d.own_picture ? set(null) : noEmoji()),
+    now: d.own_picture || null, emoji: d.own_icon, lead, el, pick: set, auto: () => (d.own_picture || lead ? set(null) : noEmoji()),
     words: {
       search: T("web.clean.dir_icon_search", "Search Icons8"),
       loading: T("web.clean.dir_icon_loading", "Searching…"), none: T("web.clean.dir_icon_none", "Nothing found"),
       failed: T("web.clean.dir_icon_failed", "The search did not work, check the connection"), retry: T("web.clean.dir_icon_retry", "Try again"),
       auto: T("web.clean.dir_icon_auto", "Pick automatically"),
+      lead: T("web.clean.dir_icon_lead", "The direction's session names an icon with its next message; until then this one stays"),
     },
   });
 }

@@ -22,9 +22,11 @@ const kindOf = (rel) => (HTML.test(rel) ? "html" : MD.test(rel) ? "md" : null);
 const SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms";
 const HEIC = /\.hei[cf]$/i;  // iPhone photos: Chrome does not render them, so the server serves a jpeg copy (?as=jpeg)
 const KIND_ICON = { image: "image", video: "video", audio: "audio", pdf: "pdf" };
+const COPY = "sent:copy";   // the kept copy of a sent file (sentcopy.py): one file to read, with no folder around it
 const enc = encodeURIComponent;
 const rawUrl = (root, rel, extra = "") => `/raw?root=${enc(root)}&path=${enc(rel)}${extra}`;
 const parentOf = (path) => path.split("/").slice(0, -1).join("/");
+const above = (path) => (S.root === COPY ? "#/" : href(S.root, parentOf(path)));   // where closing a file leads
 const onThisMachine = ["127.0.0.1", "localhost"].includes(location.hostname);
 // the file manager's name on the button by the id platforms.*.file_manager gives; "explorer" is translated, an unknown one is "Folder"
 const MANAGERS = { finder: "Finder", files: "Files", dolphin: "Dolphin", thunar: "Thunar", nemo: "Nemo", pcmanfm: "PCManFM", caja: "Caja" };
@@ -66,6 +68,7 @@ function viewOf(f) {
   if (!kind) return null;
   if (S.line) return "src";
   if (S.view) return S.view;
+  if (kind === "html" && f.text == null) return "page";   // too big for its code to be read: "Code" chosen on another file shows nothing here
   try { return localStorage.getItem("files.view." + kind) === "src" ? "src" : "page"; } catch { return "page"; }
 }
 
@@ -120,7 +123,7 @@ function crumbs() {
   c.append(home);
   if (!S.root) return;
   const parts = S.path ? S.path.split("/") : [];
-  const steps = [[S.root, ""], ...parts.map((p, i) => [p, parts.slice(0, i + 1).join("/")])];
+  const steps = S.root === COPY ? [[parts.at(-1), S.path]] : [[S.root, ""], ...parts.map((p, i) => [p, parts.slice(0, i + 1).join("/")])];
   steps.forEach(([name, path], i) => {
     c.append(el("span", "sep", "/"));
     if (i === steps.length - 1) c.append(el("span", "here", name));
@@ -142,7 +145,7 @@ function actions() {
       cancel.type = "button";
       cancel.addEventListener("click", cancelEdit);
       a.append(save, cancel);
-    } else {
+    } else if (S.root !== COPY) {
       const edit = el("button", "btn", t("files.edit"));
       edit.type = "button";
       edit.addEventListener("click", () => { S.editing = true; renderFile(); });
@@ -195,7 +198,7 @@ function actions() {
   else a.append(hub);
   if (f || S.missing) {  // close the file: go to its folder (and Esc)
     const x = el("a", "btn quiet icon-only close" + (f ? "" : " only-phone"));   // no file there: a wide window has the folder beside it
-    x.href = S.path ? href(S.root, parentOf(S.path)) : "#/";
+    x.href = S.path ? above(S.path) : "#/";
     x.title = x.ariaLabel = t("files.close_file");
     const back = icon("back");
     back.classList.add("back");   // the phone app: "‹" first in the row, its sheet has a cross of its own right above, Android has an arrow there (files.css)
@@ -223,7 +226,7 @@ function embedTell() {
   const offer = (id, label, run, more = {}) => { if (run) next.set(id, run); actions.push({ id, label, ...more }); };
   // the path: folders above the file are crumbs, the file (or the folder itself) is the title
   const parts = S.path ? S.path.split("/") : [];
-  const steps = S.root ? [[S.root, ""], ...parts.map((p, i) => [p, parts.slice(0, i + 1).join("/")])] : [];
+  const steps = S.root === COPY ? [[parts.at(-1), S.path]] : S.root ? [[S.root, ""], ...parts.map((p, i) => [p, parts.slice(0, i + 1).join("/")])] : [];
   const crumbs = [{ id: "crumb:home", label: t("files.home") }];
   next.set("crumb:home", () => { location.hash = "#/"; });
   steps.slice(0, -1).forEach(([name, path], i) => {
@@ -236,7 +239,7 @@ function embedTell() {
     for (const [v, label] of VIEWS[kind]) offer(`view:${v}`, label, () => setView(v), { on: viewOf(f) === v });
   }
   // "edit" only switches the window into its edit mode; Save and Cancel are the buttons under the field, inside the window
-  if (f && f.text != null && !S.editing) offer("edit", t("files.edit"), () => { S.editing = true; renderFile(); });
+  if (f && f.text != null && !S.editing && S.root !== COPY) offer("edit", t("files.edit"), () => { S.editing = true; renderFile(); });
   if (f && !S.editing) {
     const at = S.siblings.indexOf(f.rel);
     for (const [step, id, label] of [[-1, "prev", t("files.prev_file")], [1, "next", t("files.next_file")]]) {
@@ -262,14 +265,15 @@ window.addEventListener("message", (e) => {
 // close the file: go to its folder; the browser's "back" works too: file and folder are different addresses
 function closeFile() {
   if (!S.file) return;
-  location.hash = href(S.root, parentOf(S.file.rel));
+  location.hash = above(S.file.rel);
 }
 
 const listUrl = (root, dir) => `/api/list?root=${enc(root)}&path=${enc(dir)}`;
 
 async function showList(root, dir, current, asked) {   // asked — the folder's list, if it is on its way already
   const box = $("list");
-  if (!root) {
+  if (!root || root === COPY) {
+    S.siblings = [];
     const r = await get("/api/roots");
     box.replaceChildren(...(r.data.length ? r.data.map((x) => entry(x.name, true, href(x.name, "")))
       : [el("p", "hint", t("files.no_roots"))]));
@@ -431,6 +435,7 @@ function renderFile() {
     v.dataset.mode = "code";
   }
   // select a piece to comment on it; comments go to the session so it rewrites (comments.js)
+  if (S.root === COPY) content = null;   // a copy takes no comments: the session would rewrite what was sent
   if (content) v.querySelector(".meta").append(el("span", "chint", t(S.chrome ? "files.select_to_comment" : "files.comment_hint")));
   if (content) attach({ root: S.root, rel: f.rel, abs: f.path, content, session: S.session }); else detach();
 }
@@ -482,7 +487,7 @@ function meta(f) {
   return m;
 }
 const facts = (f) => `${size(f.size)}, ${new Date(f.mtime * 1000).toLocaleString(locale)}`;
-const commentable = (f) => f.text != null && !S.editing && !(kindOf(f.rel) === "html" && viewOf(f) === "page");
+const commentable = (f) => S.root !== COPY && f.text != null && !S.editing && !(kindOf(f.rel) === "html" && viewOf(f) === "page");
 
 async function saveFile() {
   const f = S.file;
@@ -506,7 +511,7 @@ function setTitle(file) {
   const base = file ? parentOf(path) : path;
   const folder = base ? base.split("/").pop() : root;
   const name = file ? path.split("/").pop() : "";
-  document.title = !root ? t("files.page_title")
+  document.title = !root ? t("files.page_title") : root === COPY ? `${name} — ${t("files.home")}`
     : name ? t("files.title_file", { name, folder, section: t("files.home") })
       : t("files.title_dir", { folder, section: t("files.home") });
 }
@@ -532,9 +537,9 @@ async function route() {
   // a name with an extension is a file almost always: the file and its folder are asked for along with "is it a folder",
   // not one after another (three round trips on a phone before the picture itself)
   const parent = parentOf(path), readUrl = `/api/read?root=${enc(root)}&path=${enc(path)}`;
-  const early = /\.[^./]+$/.test(path) ? [get(readUrl), get(listUrl(root, parent))] : [];
+  const early = root !== COPY && /\.[^./]+$/.test(path) ? [get(readUrl), get(listUrl(root, parent))] : [];
   for (const p of early) p.catch(() => {});   // not needed for a folder; a failure is met where the answer is awaited
-  const dir = await get(listUrl(root, path));
+  const dir = root === COPY ? {} : await get(listUrl(root, path));
   if (dir.ok) { setTitle(false); delete $("app").dataset.embed; $("app").dataset.view = "list"; await showList(root, path); renderFile(); return; }
   const r = await (early[0] || get(readUrl));
   setTitle(true);   // an unreadable file is named too: the tab says what the address asks for

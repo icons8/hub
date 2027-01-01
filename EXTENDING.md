@@ -1350,9 +1350,9 @@ not stack in one column. An older core has no `addSessionAction`: check the capa
 **Every agent's files (API 1.48).** `GET /api/library[?session=&group=&type=&q=&sort=&snap=&page=]` answers the
 section "Files" and a chat's panel: `{snap, page, items, more, counts, groups, changed, expired, progress}`. An item is a
 file the feeds show — `{key, name, path, copy, kind, how, caption, folder, ts, session, seq, by, agent, gone, size, api?,
-files?, w?, h?}`, where `w` and `h` (API 1.49) are a picture's or video's pixels when they are known (the page keeps
+files?, source?, w?, h?}`, where `w` and `h` (API 1.49) are a picture's or video's pixels when they are known (the page keeps
 the tile's box by them before the preview arrives; a server that does not say them is drawn as before), `how` is `sent`, `attached`, `member`, `linked` or `written`, `api` is the path `/api/file` serves and
-`files: true` means "Files" opens it for this client; a file this client may open neither way is not listed. `group` is
+`files: true` means "Files" opens it for this client (of a sent file `path` is the kept copy, unless the session named or wrote the file again later; `source` (API 1.55) is there when "Files" opens the file it was made of: `/open?path=<source>&alt=<copy>`); a file this client may open neither way is not listed. `group` is
 `all`, `recent`, `sent`, `removed`, `agent:<name>` or `executors:<name>`; `type` is a tab of `counts` (`image`, `doc`,
 `code`, `table`, `media`, `other`); `sort` is `new`, `old` or `name`. Pages of 60 come from one sorted snapshot: pass the
 `snap` of the first page with `page`; `expired: true` says it is gone (ask again without `snap`), `changed` how many files
@@ -2870,7 +2870,35 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   Icons8); `GET /api/icons/search?q=<word>` (API 1.53) sends the word to Icons8 and answers `{icons: [{id, name}]}`, 502 when
   Icons8 does not, 503 when too many are waiting for it. Their pictures all at once are
   `GET /api/icons/pictures?ids=<id>,<id>…` (API 1.53, up to 48): a line `{id, png}` for each as it comes, `png` in base64 or
-  `null`. A request for each picture instead would hold the browser's connections to the hub.
+  `null`. A request for each picture instead would hold the browser's connections to the hub. `own_picture.by`
+  (API 1.55) is `auto` for one named by a session; `owner`, or no `by`, for one a person picked (with
+  `directions.auto_icon` off, below, there is never a new `by`).
+
+## A direction's icon without a person: `hub.json` → `directions`
+
+`"directions": {"auto_icon": true}` — off unless it is exactly `true`, read with the settings (no `hub restart`); on the
+page — Settings → General, "A direction's icon is picked by its session". Off by default, because a word then goes to
+Icons8 with nobody typing it (`core/diricon.py`, `modules/directions/icon.py`):
+
+- The session that leads a direction with no icon on its tile gets a line with its next message: name a thing the direction
+  is about. Nobody is woken and no message is made for it; the line comes with three messages at most.
+- It runs `hub session icon <name> --picture "<words>"` (or whoever starts a direction, `hub direction new … --icon
+  "<words>"`). The command asks Icons8 for the words (three at most, together), waits 10 seconds at most, keeps the PNG
+  in the hub and writes `session.iconed` with `picture` alone. No network or nothing found: the tile stays, the
+  direction is created all the same.
+- A picture a person picked, or an emoji the tile draws, is replaced by a person only; a lead names the icon of its own
+  direction only and does not touch the emoji. An emoji is drawn as in the theme (`isEmoji` of `faces.js`): one with no
+  Forma icon is a compass, a sign like ⌘ is itself.
+- What the tile shows goes with the direction to a lead it is given to, after `hub direction lead … --drop`, a removed
+  session or `hub direction rename` too, and so does "Pick automatically" with no answer yet. Of several leads the one a
+  person decided on last counts. A picture or an emoji a person picked for the new lead stays; an emoji is not put over
+  one the lead has, nor on a specialist.
+- An icon named before the direction has a session waits for it: `--session <name>`, or the hub's own `hub direction new`.
+  In the owner's terminal without `--session` the direction has no lead, so no icon is set, and the command says so.
+- Off, icons are as in a hub without the setting: an emoji set later takes the picture off, a new lead gets no icon,
+  `session.iconed` for a direction with no session is refused. Icons already set stay.
+- `auto_icon` in `features` of the snapshot (API 1.55): `picture: null` then keeps the picture and asks the lead for another
+  one.
 
 ## Session processes after claude exits: `hub.json` → `tree`
 

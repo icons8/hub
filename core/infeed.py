@@ -67,7 +67,8 @@ def gave_up(st, sess, ev):
     from core import forms, reducer
     hub = reducer._hub(st)
     for did, d in st["delegations"].items():
-        if hub and d.get("session") == sess["name"] and d["state"] == "stopped" and d.get("untold"):
+        # broke: back in work for the core's own tries, this failed turn ends it again (core/brokenoff.py)
+        if hub and d.get("session") == sess["name"] and (d["state"] == "stopped" or d.get("broke")) and d.get("untold"):
             reducer.new_message(st, f"m{ev['seq']}n", hub, d.pop("untold"), ev["ts"], origin=forms.ORIGIN_CORE, task=did, cause=forms.RESULT)
 
 

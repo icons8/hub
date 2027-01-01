@@ -12,10 +12,13 @@ closed one — no snapshot, the commits themselves. All or nothing up to the fir
   next nightlies until stable passes it) and the contributors rebuilt (tools/contributors.py): what changed is one commit "Release metadata: …" before the
   checks — what goes out is what was checked; a new Claude Code alone sends nothing (hubs would restart onto an
   untested claude for nothing);
-- the checks: the leak gate over every commit the public main does not have and the tip as a tree (tools/leak_gate.py),
-  the translations (tools/i18n.py check --release), new CHANGES.md lines under the day's heading (UTC; code 4), the
-  whole suite twice — on HEAD with the embed (the main copy's hub, a team build) and without it (an open hub); a red
-  one is refused with the names of its tests, its whole output is kept in logs/push_main/ of the state folder;
+- the checks: new CHANGES.md lines under the day's heading (UTC; code 4) and the translations (tools/i18n.py check
+  --release) first, a red one ends it at once; then three side by side: the leak gate over every commit the public main
+  does not have and the tip as a tree (tools/leak_gate.py, in several processes), and the whole suite twice — on HEAD
+  with the embed (the main copy's hub, a team build) and without it (an open hub; one after the other where the machine
+  takes one full run at a time, core/testlock). Each says its result as it ends, all
+  three are waited for, any red one refuses the push; a red suite is named with its tests, and the whole output of a
+  red one is kept in logs/push_main/ of the state folder;
 - the pushes: the embed first (nobody but the team's build reads it), then the core; never forced;
 - published.json (tools/publish_state.py): sha and pub — HEAD, url, open, embed_url, embed_pub, embed_sha — the
   embed's HEAD (tools/release.py holds a release while the embed has commits after it).
@@ -23,6 +26,8 @@ closed one — no snapshot, the commits themselves. All or nothing up to the fir
 Codes: 0 — pushed (checked with --check), 2 — wrong input, 3 — a check failed, 4 — CHANGES.md, 6 — a foreign commit,
 11 — no Claude Code version for the pin."""
 import argparse
+import concurrent.futures
+import contextlib
 import datetime
 import json
 import os
@@ -30,11 +35,12 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "tools", "package")]
-from core import appcode, embed as embeds  # noqa: E402
+from core import appcode, embed as embeds, testlock  # noqa: E402
 from tools import publish_state, release  # noqa: E402
 
 
@@ -52,9 +58,13 @@ def git(cwd, *args, check=True, data=None):
     return r.stdout.strip() if check else r
 
 
-def gate(top, revs):
+SUITE_CORES = 8   # what a suite's processes take (tools/test.py jobs): the load does not show them yet as the gate starts
+
+
+def gate(top, revs, beside=False):
+    """beside — the suites start next to it."""
     from tools import leak_gate
-    return leak_gate.range_problems(top, revs)
+    return leak_gate.range_problems(top, revs, workers=leak_gate.free_workers(kept=SUITE_CORES if beside else 0))
 
 
 def translations(top):
@@ -73,6 +83,11 @@ def pin(tree):
 def credits(top):
     from tools import contributors
     contributors.write(top)
+
+
+def log_path(what):
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    return os.path.join(release.state_dir(), "logs", "push_main", f"{stamp}-{what}.log")
 
 
 def suite(tree, embed, sha=None, core="HEAD"):
@@ -97,9 +112,7 @@ def suite(tree, embed, sha=None, core="HEAD"):
             with open(os.path.join(out, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
                 f.write(f"/{embeds.FOLDER}/\n")   # nested, as in the main copy: not this repository's files
         which = "with" if embed else "without"
-        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
-        log = os.path.join(release.state_dir(), "logs", "push_main", f"{stamp}-{which}-embed.log")
-        return [f"{which} the embed: {x}" for x in oss_open.suite(out, log)]
+        return [f"{which} the embed: {x}" for x in oss_open.suite(out, log_path(f"{which}-embed"))]
     finally:
         appcode.remove_tree(work)
 
@@ -156,6 +169,58 @@ def metadata(top):
     return subject
 
 
+def gate_kept(top, revs, beside):
+    """The gate's problems, each named as the gate's; the list is kept as a red suite's output is."""
+    bad = [f"the leak gate: {x}" for x in gate(top, revs, beside)]
+    if bad:
+        path = log_path("leak-gate")
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", errors="replace") as f:
+                f.write("\n".join(bad) + "\n")
+        except OSError as e:   # the refusal has the whole list anyway
+            print(f"the leak gate's list is not saved: {e}", file=sys.stderr)
+    return bad
+
+
+def side_by_side(checks):
+    """{name: a function giving what is red} at once -> everything red, in their order. Each result is said as it comes;
+    a check that broke is red: what was not checked does not go."""
+    began, red = time.monotonic(), {}
+    with concurrent.futures.ThreadPoolExecutor(max(1, len(checks))) as pool:
+        runs = {pool.submit(fn): name for name, fn in checks.items()}
+        for run in concurrent.futures.as_completed(runs):
+            name, broke = runs[run], run.exception()
+            red[name] = [f"{name}: the check broke: {type(broke).__name__}: {broke}"] if broke else run.result()
+            print(f"{name}: {'RED' if red[name] else 'green'}, {time.monotonic() - began:.0f} s"
+                  + "".join(f"\n  {x}" for x in red[name]), flush=True)
+    return [x for name in checks for x in red[name]]
+
+
+def checked(repo, embed, head, embed_head, core_tip, new_core, run_suite):
+    """The checks of what goes out: the core's head and the embed's -> [what is red]."""
+    checks = {}
+    if new_core:
+        bad = translations(repo)
+        if bad:
+            return bad
+        revs = [head] + ([f"^{core_tip}"] if core_tip else [])
+        checks["the leak gate"] = lambda: gate_kept(repo, revs, run_suite)
+    if run_suite:
+        # one full run at a time on this machine (core/testlock, no test-lock.json): the second waits here, not in the
+        # queue of tools/test.py, where its time limit would already run
+        turn = contextlib.nullcontext() if testlock.settings() else threading.Lock()
+
+        def tested(*args, **kw):
+            with turn:
+                return suite(repo, *args, **kw)
+        checks["the suite with the embed"] = lambda: tested(embed, embed_head, head)
+        checks["the suite without the embed"] = lambda: tested(None, core=head)
+    else:
+        print("the whole suite: NOT RUN (--no-suite)")
+    return side_by_side(checks)
+
+
 def push(core_url, embed_url, repo=ROOT, check=False, run_suite=True):
     roots = [d for _, d in embeds.roots(repo) if os.path.exists(os.path.join(d, ".git"))]
     if len(roots) != 1:
@@ -172,7 +237,6 @@ def push(core_url, embed_url, repo=ROOT, check=False, run_suite=True):
     if not (new_core or new_embed):
         print("nothing new in the core nor in the embed")
         return
-    bad = []
     if new_core:
         old = git(repo, "show", f"{core_tip}:CHANGES.md", check=False).stdout if core_tip else ""
         now = git(repo, "show", "HEAD:CHANGES.md", check=False).stdout
@@ -186,12 +250,7 @@ def push(core_url, embed_url, repo=ROOT, check=False, run_suite=True):
             if made:
                 head = git(repo, "rev-parse", "HEAD")
                 print(f"committed: {made}")
-        bad += gate(repo, [head] + ([f"^{core_tip}"] if core_tip else []))
-        bad += translations(repo)
-    if run_suite and not bad:
-        bad += suite(repo, embed, embed_head, head) + suite(repo, None, core=head)
-    elif not run_suite:
-        print("the whole suite: NOT RUN (--no-suite)")
+    bad = checked(repo, embed, head, embed_head, core_tip, new_core, run_suite)
     if bad:
         raise Refused("not pushed:\n  " + "\n  ".join(bad))
     if check:
