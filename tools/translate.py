@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Translate the catalogs with the model (i18n/README.md "Translating"): what a language lacks or has stale — in batches
-through `claude -p`, checked by script, written and stamped.
+through 'claude -p', checked by script, written and stamped.
 
     tools/translate.py [--all | <language> …]       translate what is missing or stale (tools/i18n.py status)
     tools/translate.py glossary [--all | <language> …]  the glossary terms (glossary.* keys) first, from the language's

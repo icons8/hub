@@ -3,16 +3,16 @@
 
 - pkill/killall (hosts/common.DENY): deny holds them too; the hook only replaces Claude Code's faceless refusal
   with its own text (platforms.current.KILL_HINT). pgrep only reads and is allowed (owner, 2026-11-30); what it finds
-  going to a kill is the same refusal: `kill $(pgrep ...)` (also in backticks, in double quotes, with pidof
+  going to a kill is the same refusal: kill of a pgrep in $( ) (also in backticks, in double quotes, with pidof
   inside), a variable or a `for`/`while read` loop of pgrep's pids given to kill.
-- killing by pattern `... | xargs kill` and by name in PowerShell (Stop-Process -Name, `... | Stop-Process`; pwsh exists
+- killing by pattern '... | xargs kill' and by name in PowerShell (Stop-Process -Name, `... | Stop-Process`; pwsh exists
   on Mac and Linux too): the same refusal (KILL_HINT) on any OS. Only where these programs exist (KILLS_BY_IMAGE,
   Windows), also by image name: taskkill /IM and /FI, wmic process ... delete. There is no deny for them: taskkill and
   kill by the pid of your own process are allowed. By the pid of the hub itself (hub-up, its parent, the core: from
-  hub-up.json) the refusal is HUB_PID_HINT; `kill -0 <pid>` (is it alive) and `kill -l` do not kill. The same refusal
-  for `kill` of everyone (-1), of the caller's group (0), of the hub's group (-- -<pid>), of $PPID, and for
+  hub-up.json) the refusal is HUB_PID_HINT; 'kill -0 <pid>' (is it alive) and 'kill -l' do not kill. The same refusal
+  for 'kill' of everyone (-1), of the caller's group (0), of the hub's group (-- -<pid>), of $PPID, and for
   os.kill (and its group form) with such a number in a python one-liner (the hook runs for python too).
-- `hub send|task run|session wake "...`cmd`..."` (a backtick inside double quotes: the shell runs it on the sender's side
+- hub send|task run|session wake with `cmd` in the text (a backtick inside double quotes: the shell runs it on the sender's side
   before hub gets the text): QUOTES_HINT — single quotes or --file. `$(...)` is left alone: it is how a session puts a
   file into the text on purpose.
 - a mini-hub's relative path after `cd /abs/path` outside its folder: Claude Code checks it from the session's folder,
@@ -29,7 +29,7 @@ entries on Windows were 29 python processes for one command, 20-37 s under load 
 there is one entry without `if`. The hook looks for the program where a command stands itself, without quoted text,
 heredoc bodies and comments, and stays silent without one: the call goes on as if there were no hook. A call with none
 of the rules' words (KEYWORDS) ends before any import of the hub's code (quiet): most calls cost one bare python.
-Doubt means silence: an extra refusal would break an ordinary command (a commit with the word `pkill`).
+Doubt means silence: an extra refusal would break an ordinary command (a commit with the word 'pkill').
 
 Codex (experimental): on a hub's Codex session the same hook stands on every
 call (hosts/codex_rules.py) — Codex sends Bash and apply_patch (`tool_input.command` is the patch text) in Claude Code's
@@ -37,7 +37,7 @@ format. For a mini-hub it also holds what --disallowedTools holds with Claude (c
 codex-rules.json): apply_patch with a path inside its folder (`*** Add/Update/Delete File:`, `*** Move to:` — from cwd),
 git commit and git push where a command stands. An executor in spec mode (core/specmode.py): apply_patch only to its spec file
 (hooks/spec_guard.codex_reason, the projection spec-mode.json). For the bus's liaison (its mark in the same file) every call goes
-through its guard first (hooks/liaison_guard.codex_reason): with Claude the guard is its own hook entry. Writing by the shell (`sed -i`, `>`), `git -C . commit` are not caught,
+through its guard first (hooks/liaison_guard.codex_reason): with Claude the guard is its own hook entry. Writing by the shell ('sed -i', '>'), 'git -C . commit' are not caught,
 as with Claude. On Codex a hook failure is a refusal, not a pass (pilot 2026-10-19): Codex blocks a call only on deny or
 exit code 2 — and on Windows only on deny (winstand, 2026-11-05: a hook's exit 2 let the call through) —, at code 1
 the command runs, and its bans are held by this hook alone, so a failure there is a deny with exit 0; no rules file of the session, or an

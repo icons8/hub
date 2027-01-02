@@ -3,14 +3,14 @@
 live core: daemon.Hub of a tree with both engines (main Claude, Codex allowed), two mini-hubs — one on Claude, one on
 a codex/… model — and the pools of both engines stubbed: an engine "at the limit" is a pool whose one account is over
 the switch threshold (budget.decide answers "owner" for it, "normal" for the other). The executors are raised the way
-a session raises them — this tree's bin/hub as that session (`hub task run … --work normal`); the owner's button is
-`hub task go --queue --engine codex` from the owner's terminal. Green by the journal and the state:
+a session raises them — this tree's bin/hub as that session ('hub task run … --work normal'); the owner's button is
+'hub task go --queue --engine codex' from the owner's terminal. Green by the journal and the state:
 
   A. Codex at the limit, Claude not: the Codex mini-hub's executor waits in the queue, the Claude one's comes up; a
      budget.mode fact names the engine; the card to the hub names Codex and its buttons raise only the Codex queue.
   B. The other way round: Claude at the limit, Codex not — the Claude executor waits, the Codex one comes up, and the
      Codex one held in A comes up by itself (its engine's pool is free now).
-  C. Both at the limit: `hub task go --queue --engine codex` raises the Codex queue only; the Claude queue still waits.
+  C. Both at the limit: 'hub task go --queue --engine codex' raises the Codex queue only; the Claude queue still waits.
   Every executor gets its engine's pair (executors.<engine>.normal) and comes up on its raiser's engine.
 
   evals/engines_budget.py [--tree <worktree of a version>] [--run <folder>] [--json]

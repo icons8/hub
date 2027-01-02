@@ -6,7 +6,7 @@
   hub-up --only hubd,web          a trimmed list of parts (a stand): the core modules do not start
   hub-up --only hubd,web,modules  the same, with the core modules (`modules` is a name, not a process)
   hub-up --log <file>   output goes to the end of the file (the Windows scheduler launcher)
-  hub-up --scheduled    started by the scheduler: a hub stopped by `hub stop` / `hub off` is not brought up
+  hub-up --scheduled    started by the scheduler: a hub stopped by 'hub stop' / 'hub off' is not brought up
 
 Core modules (core/modrun.py): hubd decides which to keep, through files `<state>/modrun/<name>.want.json`; hub-up
 starts the part `mod:<name>` from such a file, stops it when the file is gone, and restarts it when the file changed.
@@ -15,9 +15,9 @@ The installers keep it as an OS service: a launchd agent on Mac (deploy/mac/inst
 Linux (deploy/install.sh), a scheduler task on Windows (deploy/windows/install.ps1). SIGTERM goes to all children (hubd
 writes a state snapshot), then it exits.
 
-Restart is `hub restart` (core/restart.py): hubd puts a file `restart` {"parts": [...]} into the state folder. Only
+Restart is 'hub restart' (core/restart.py): hubd puts a file `restart` {"parts": [...]} into the state folder. Only
 the listed parts start again; if empty, all children are stopped and hub-up starts itself again (exec: the same process
-for launchd, new code for hub-up too). Stop is `hub stop` (file `stop`) or SIGTERM/Ctrl+C; `hub stop` does not stop a
+for launchd, new code for hub-up too). Stop is 'hub stop' (file `stop`) or SIGTERM/Ctrl+C; 'hub stop' does not stop a
 hub running under an OS service, because the service would bring it up again.
 
 How parts are started and stopped and how hub-up restarts is up to the OS (platforms/): on POSIX SIGTERM and exec, on

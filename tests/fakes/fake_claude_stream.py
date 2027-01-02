@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fake `claude -p --input-format stream-json --output-format stream-json`: protocol and hooks, no model.
+"""Fake 'claude -p --input-format stream-json --output-format stream-json': protocol and hooks, no model.
 
 Repeats what the 2026-09-29 probe on the VM showed (docs/decisions.md): init, a turn per user message,
 a message in the middle of a turn waits for the next turn, `control_request can_use_tool` for permissions and

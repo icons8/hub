@@ -5,6 +5,11 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2027-01-02
+
+- A program of the hub started through a shell by mistake (`bash bin/hub-up`) no longer runs commands such as `hub stop`
+  out of its own documentation: it only ends with a syntax error. Nothing to do after the update.
+
 ## 2027-01-01
 
 - An executor no longer stays on "starting" for hours. On a Mac short of memory for pipes, git and the hub could wait for

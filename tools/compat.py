@@ -11,7 +11,7 @@ did not fire.
     tools/compat.py --pin <tree> [--version 2.1.355]
 
 The version by default is one: the one Anthropic's stable channel names now (downloads.claude.ai
-claude-code-releases/stable — what `hub setup claude` installs and the hubs' claude updates itself to; owner decision
+claude-code-releases/stable — what 'hub setup claude' installs and the hubs' claude updates itself to; owner decision
 2026-11-11: test only on the latest Claude Code at the time of the release, and a hub that needs a newer one installs
 it itself when it updates). --pin <tree> writes that version into <tree>/core/version.py CLAUDE_TESTED: publish.sh does it
 in every snapshot, the release tag tests the snapshot's CLAUDE_TESTED, and a hub whose claude is older installs it while
@@ -27,7 +27,7 @@ command that wakes it (the check then waits for ssh for up to 10 min), HUB_COMPA
 the check.
 
 Versions — the stable one or --versions; a binary from ~/.local/share/claude/versions, a missing one is installed with
-`npm i` into a temporary folder — the owner's active claude is not touched. --ssh (or HUB_COMPAT_SSH) — the same run on another
+'npm i' into a temporary folder — the owner's active claude is not touched. --ssh (or HUB_COMPAT_SSH) — the same run on another
 machine (Windows): a snapshot of HEAD is put into HUB_COMPAT_SSH_DIR (default C:\\hubrev\\compat), its versions are
 checked. The machine is unreachable — "not checked", not a failure. Exit code: 0 — all ok, 3 — incompatible versions
 found, 2 — the check itself failed.

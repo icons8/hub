@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A fake `claude` for host tests: a terminal interface and hooks, with no model and no tokens.
+"""A fake 'claude' for host tests: a terminal interface and hooks, with no model and no tokens.
 
 It understands the same flags the core uses (--session-id/--resume, -n, --settings), calls the hooks from --settings
 with the same JSON on input, and writes the registry `<FAKE_REGISTRY_DIR>/<pid>.json` with status idle/busy/waiting.

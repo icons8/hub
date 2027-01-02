@@ -7,12 +7,12 @@ stores bytes until their expiry and checks only the outer form. What it does see
 (rounded to a bucket), which hubs are registered and who invited whom — is listed in README.md.
 
 Registration is by invitation. The operator makes the first one on the server (`server.py bootstrap`); a registered
-hub then makes its own (`hub bus relay invite`, a request signed by its key) within a quota. One invitation — one
+hub then makes its own ('hub bus relay invite', a request signed by its key) within a quota. One invitation — one
 registration, seven days. A relay for everyone also has the open line (`server.py open`): one operator's invitation
 any number of hubs register by, until `server.py open --off`. The operator sees who invited whom (`server.py hubs`)
 and removes a hub (`server.py remove`).
 
-Every request but /healthz and /v1/hello is signed by the hub's key (`ssh-keygen -Y sign`, namespace
+Every request but /healthz and /v1/hello is signed by the hub's key ('ssh-keygen -Y sign', namespace
 agents-hub-relay-v1) over a line that names this relay's key, the method, the path, the time, a nonce and the body's
 digest; a nonce is kept for ten minutes, so a request cannot be repeated. Every answer to a signed request is signed
 by the relay's own key over the request's nonce, the status and the body's digest: a hub pins that key from the
@@ -23,7 +23,7 @@ and v2 — a box names its class (`cls`: chat, line, liaison, ctl), an introduct
 answer to it or a refusal. A hub announces its bus version by the X-Hub-Bus-V header on every signed request (none —
 version 1); a registered hub asks another's with GET /v1/peer.
 
-Python 3.12+ standard library and `ssh-keygen` (OpenSSH ≥ 8.1); the cryptography library, if installed (the image
+Python 3.12+ standard library and ssh-keygen (OpenSSH ≥ 8.1); the cryptography library, if installed (the image
 has it), signs and checks in this process — the same text, without two runs of ssh-keygen a request. Settings:
 HUB_RELAY_DB (the SQLite file; the relay key lies next to it), HUB_RELAY_PORT (8080), HUB_RELAY_HOST (0.0.0.0),
 HUB_RELAY_URL (the public address, for the operator's invitations), HUB_RELAY_TRUST_PROXY=1 (a proxy in front sets

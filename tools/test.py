@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Full test run in parallel: the same suite as `python3 -m unittest discover -s tests`, in chunks of several
+"""Full test run in parallel: the same suite as 'python3 -m unittest discover -s tests', in chunks of several
 tests of one module across J processes (a full run took 8.5 min per merge, 40% of it page tests in Chrome in
-a single module). Each chunk is its own `python -m unittest` with its own temp folder (tests/__init__.py).
+a single module). Each chunk is its own 'python -m unittest' with its own temp folder (tests/__init__.py).
 
     tools/test.py [-j N] [module|test …]
     tools/test.py [-j N] --changed [base] [--list]

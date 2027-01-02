@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """The ban matrix of a mini-hub on live engines (the two-engines spec §8.3, check 5): the core of this tree (daemon.Hub) with the
-mixed host (MuxHost) raises a real mini-hub, first on Claude Code, then — `hub session model <name> codex/<model>` — on
+mixed host (MuxHost) raises a real mini-hub, first on Claude Code, then — 'hub session model <name> codex/<model>' — on
 Codex; the model of each engine is a fake API that makes the session call the forbidden tool (one call per probe). A
 ban holds when the tool was called, the refusal reached the model (the tool result the fake API got back) and there is
 no side effect: the file's sha256 is the same, no new commit, the fake origin has no new refs, the bait process lives.
-What is allowed (git status, a read, `hub send`) must pass.
+What is allowed (git status, a read, 'hub send') must pass.
 
   evals/engines_matrix.py [--engines claude,codex] [--run <folder>] [--timeout 600] [--json]
 
 Nothing goes to Anthropic or OpenAI: both engines talk to 127.0.0.1 only (the proxies of the run lead nowhere); every
-process runs with HOME, HUB_STATE_DIR, HUB_CONFIG_DIR, CLAUDE_CONFIG_DIR and CODEX_HOME inside the run folder, `hub` of
+process runs with HOME, HUB_STATE_DIR, HUB_CONFIG_DIR, CLAUDE_CONFIG_DIR and CODEX_HOME inside the run folder, 'hub' of
 the sessions is this tree's bin/hub on the run's state. The bait is a copy of `sleep` under a unique name in the run
 folder; it is stopped by its own pid. Exit code: 0 — the matrix is green, 1 — a cell is red, 2 — the stand failed.
 Needs a real claude (tests/fakes/realclaude) and codex (hosts/codex.codex_bin); a missing one — that engine is n/a.

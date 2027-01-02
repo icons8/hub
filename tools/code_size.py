@@ -15,7 +15,7 @@ another file under the same name (Outer.name) keeps its record (a move is not a 
 It fails too when the baseline holds room the tree does not use: a record more than SLACK code lines over the fact, or
 a function that is gone or under its threshold — room left in the baseline would quietly fill up again. A recorded
 file keeps its record when it gets under FILE_LINES: a file cut down to a few hundred lines may not grow back to 1000.
-After a shrink, `python3 tools/code_size.py --update` lowers the baseline and drops what is gone; it never raises a
+After a shrink, 'python3 tools/code_size.py --update' lowers the baseline and drops what is gone; it never raises a
 number, so a growth cannot be written into it — split the code instead. It writes nothing while a new function over
 the threshold is not accounted for. A split leaves parts, some of them still over
 the threshold, and glue lines (a call, a return): `--update --split <path::function>` records the parts, if together
