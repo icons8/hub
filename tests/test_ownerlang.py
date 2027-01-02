@@ -27,17 +27,18 @@ RU_LONG = lang.legacy("dismissed")         # a Russian sentence of four words
 RU_TAIL = lang.legacy("nothing")           # two Russian words
 RU_TWO = lang.legacy("more_context").rsplit(" ", 1)[0]   # two short Russian words, under the 12 letters
 ENGLISH = "Let us switch to English for this project, please"
+DAY = 24 * 3600   # how long another language has to lead before it is the owner's
 
 
 class Replay(unittest.TestCase):
     def setUp(self):
-        self.st, self.seq = reducer.empty(), 0
+        self.st, self.seq, self.now = reducer.empty(), 0, 100
         self.ev("session.requested", "a", cwd="/w", session_id="s-a", channel="web", owner=True)
         self.ev("session.started", "a")
 
     def ev(self, type, entity=None, **data):
         self.seq += 1
-        self.st, acts, why = reducer.reduce(self.st, {"seq": self.seq, "ts": 100 + self.seq, "type": type,
+        self.st, acts, why = reducer.reduce(self.st, {"seq": self.seq, "ts": self.now + self.seq, "type": type,
                                                       "entity": entity, "data": data})
         self.assertIsNone(why)
         return acts
@@ -61,18 +62,78 @@ class Replay(unittest.TestCase):
         self.assertEqual(self.lang(), "ru")
         self.assertEqual(self.st["owner"]["langs"][-1], "ru")    # the wrong layout is a vote for Russian
 
-    def test_an_owner_who_switches_to_english_switches_the_hub_and_back(self):
+    def test_a_few_messages_in_another_language_do_not_switch_the_owners(self):
+        # journal: three English messages about a picture in a row, one night, to one session, made the owner "English" until
+        # the next morning: the sessions started meanwhile and the watchdog's lines were in English
         for _ in range(5):
             self.say(f"{RU_LONG}, {RU_TAIL}")
+        for text in (ENGLISH, "Please check the build, it fails again", "Make the sky in this picture a bit darker"):
+            self.say(text)
+            self.assertEqual(self.lang(), "ru")
+
+    def russian(self, times):
+        for _ in range(times):
+            self.say(f"{RU_LONG}, {RU_TAIL}")
+
+    def test_a_day_of_work_in_another_language_does_not_switch_the_owners(self):
+        # the same journal: 54 messages in English from noon to the evening, Russian again the next morning
+        self.russian(ownerlang.KEEP + 3)
+        self.assertEqual(len(self.st["owner"]["langs"]), ownerlang.KEEP)
+        for _ in range(54):
+            self.say(ENGLISH)
+            self.assertEqual(self.lang(), "ru")
+            self.now += 480
+        self.now += 12 * 3600
+        self.russian(ownerlang.KEEP // 2 + 1)
+        self.assertNotIn("lang_next", self.st["owner"])   # English leads no more: the next time the day starts anew
+        self.now += 48 * 3600
+        for _ in range(ownerlang.KEEP):
+            self.say(ENGLISH)
+        self.assertEqual(self.lang(), "ru")
+
+    def test_a_burst_before_a_silent_day_does_not_switch_the_owners(self):
+        # silence is not a day of the other language: eight English messages on Friday evening, the next word on Sunday
+        self.russian(ownerlang.KEEP)
+        for _ in range(ownerlang.KEEP // 2 + 1):
+            self.say(ENGLISH)
+        self.now += 2 * DAY
+        self.russian(1)
+        self.assertEqual(self.lang(), "ru")
         self.say(ENGLISH)
-        self.say("Please check the build, it fails again")
-        self.assertEqual(self.lang(), "ru")                       # two of five do not switch
+        self.say(ENGLISH)
+        self.assertEqual(self.lang(), "ru")
+
+    def test_an_owner_who_switches_to_english_switches_the_hub_and_back(self):
+        self.russian(ownerlang.KEEP)
+        for _ in range(ownerlang.KEEP):
+            self.say(ENGLISH)
+        self.now += DAY
         self.say("Why did you try my fix? Run it by the tests and DNS checks")
         self.assertEqual(self.st["owner"]["lang"], "latin")
         self.assertEqual(self.lang(), "en")
-        for _ in range(3):
-            self.say(f"{RU_LONG}, {RU_TAIL}")
+        self.assertNotIn("lang_next", self.st["owner"])
+        self.russian(ownerlang.KEEP)
+        self.assertEqual(self.lang(), "en")
+        self.now += DAY
+        self.russian(1)
         self.assertEqual(self.lang(), "ru")
+
+    def test_a_new_hub_takes_the_first_language_at_once_and_keeps_it_from_the_full_vote_on(self):
+        self.say(ENGLISH)
+        self.assertEqual(self.lang(), "en")
+        self.russian(2)
+        self.assertEqual(self.lang(), "ru")
+        self.russian(ownerlang.KEEP)
+        for _ in range(ownerlang.KEEP):
+            self.say(ENGLISH)                 # all the votes, but not a day yet
+        self.assertEqual(self.lang(), "ru")
+
+    def test_a_state_of_a_hub_with_five_votes_is_read_and_goes_on(self):
+        self.st["owner"].update(lang="latin", langs=["ru", "ru", "latin", "latin", "latin"])   # saved in the middle of a burst
+        self.assertEqual(self.lang(), "en")
+        self.say(f"{RU_LONG}, {RU_TAIL}")
+        self.assertEqual(self.lang(), "ru")
+        self.assertEqual(self.st["owner"]["langs"], ["ru", "ru", "latin", "latin", "latin", "ru"])
 
     def test_an_english_owner_stays_english_with_commands_and_identifiers(self):
         for text in ("Please make the release today", "Deploy tile-proxy v2.1 to staging, then run npm ls",
@@ -130,7 +191,7 @@ class Detect(unittest.TestCase):
         st = reducer.empty()
         st["owner"].update(lang="latin", langs=["latin"] * 4)
         for _ in range(3):
-            ownerlang.note(st, "ok thx, will chk tmrw and pls rm the tmp dir")
+            ownerlang.note(st, "ok thx, will chk tmrw and pls rm the tmp dir", 100)
         self.assertEqual(st["owner"]["lang"], "latin")
         # a language with no layout of its own is not read through another's (it would give Russian letters)
         text = wrong_layout(f"{RU_LONG} {RU_TAIL}")

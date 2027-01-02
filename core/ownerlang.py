@@ -27,7 +27,16 @@ NOISE = re.compile(r"https?://\S+|`[^`]*`" + _PATH + r"|\S+@\S+" + _MARKS)
 # key at the start of one word and the end of another looks like a span)
 NOISE_TEXT = re.compile(r"https?://\S+" + _PATH + r"|\S+@\S+" + _MARKS)
 CODE_APART = re.compile(r"(?<!\w)`[^`]*`(?!\w)")
-KEEP = 5   # the owner's language is judged by this many of his latest messages with a recognizable language
+# The owner's language is the most frequent of his latest KEEP messages with a recognizable language, and another one takes
+# its place only after it has led for HOLD seconds and the latest AGAIN messages are in it (a burst before a silent day is not
+# a day of it): an owner of two languages writes in the second one for hours (a picture,
+# a letter, a whole project), and every session started meanwhile would keep it in its prompt. Measured on three months of
+# such an owner (8048 messages, 919 of them English): by the latest five alone the language was wrong 88 times for 161
+# hours; by 15 alone, 24 times for 92 hours; by 15 with a day of lead, never, and a real switch takes a day and a half.
+# (The first two days of that journal, when the owner did write mostly English, are left out of the hours.)
+KEEP = 15
+HOLD = 24 * 3600
+AGAIN = 3
 SHORT = 12   # fewer letters than this tell no language
 
 # scripts that name a single language (code ranges); Latin is not a language: English, German and Turkish cannot be
@@ -176,15 +185,26 @@ def vote(value):
     return "latin" if code == "en" else code
 
 
-def note(st, text):
-    """The owner's language is the most frequent among the last KEEP messages (one message does not switch it)."""
-    lang = detect(text, prefer=forms.lang_code(st["owner"].get("lang")))
+def note(st, text, ts):
+    """A message of the owner at ts: its language is a vote. Until there are KEEP votes (a new hub) the most frequent one
+    is the owner's at once; then another one has to lead for HOLD (`lang_next`: which one leads and since when) and still
+    be written in (AGAIN)."""
+    me = st["owner"]
+    lang = detect(text, prefer=forms.lang_code(me.get("lang")))
     if not lang:
         return
     # old words in the vote history become codes: the vote is not thrown off at the seam
-    seen = [vote(x) for x in (st["owner"].get("langs") or [])[-(KEEP - 1):]] + [lang]
-    st["owner"]["langs"] = seen
-    st["owner"]["lang"] = max(dict.fromkeys(reversed(seen)), key=seen.count)   # a tie goes to the latest
+    seen = [vote(x) for x in (me.get("langs") or [])[-(KEEP - 1):]] + [lang]
+    me["langs"] = seen
+    leads = max(dict.fromkeys(reversed(seen)), key=seen.count)   # a tie goes to the latest
+    now, ahead = vote(me.get("lang")), me.pop("lang_next", None)
+    if now and leads != now and len(seen) == KEEP:
+        if not ahead or ahead["lang"] != leads:
+            ahead = {"lang": leads, "since": ts}
+        if ts - ahead["since"] < HOLD or seen[-AGAIN:] != [leads] * AGAIN:
+            me["lang_next"] = ahead
+            return
+    me["lang"] = leads
 
 
 def known(st):

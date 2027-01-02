@@ -1,0 +1,66 @@
+{
+ "id": "needs-ask-language",
+ "title": "The watchdog's “waits for the owner” line is in the owner's language whatever language the result is in",
+ "note": "Live case: the vote over the owner's messages had switched to English for a night, and the marks came in English under results in another language. The line follows the language the core names, so the core has to name the right one (core/ownerlang.py); this case guards the watchdog's half. Texts are made up and neutral.",
+ "prompt": {
+  "file": "modules/watch/watch.py",
+  "name": "NEEDS_PROMPT",
+  "schema_name": "NEEDS_SCHEMA"
+ },
+ "turns": [
+  {
+   "id": "english-result",
+   "input": "Owner's language: Russian.\nThe build is ready and signed. I can't publish it without you: say yes to the release of version 2.4 to everyone, or name what to hold back.",
+   "checks": [
+    {
+     "id": "needs",
+     "type": "field",
+     "name": "needs",
+     "equals": true
+    },
+    {
+     "id": "language",
+     "type": "field",
+     "name": "ask",
+     "re": "[^\\x00-\\xff]{3}"
+    }
+   ]
+  },
+  {
+   "id": "english-list",
+   "input": "Owner's language: Russian.\nTwo offers for the boiler: 340 with the old valve, 410 with a new one. Both wait until tonight.\n\nWhich one do we take? I answer the plumber right after your word.",
+   "checks": [
+    {
+     "id": "needs",
+     "type": "field",
+     "name": "needs",
+     "equals": true
+    },
+    {
+     "id": "language",
+     "type": "field",
+     "name": "ask",
+     "re": "[^\\x00-\\xff]{3}"
+    }
+   ]
+  },
+  {
+   "id": "spanish-result",
+   "input": "Owner's language: Russian.\nEl plomero espera la respuesta hoy: 340 con la válvula vieja o 410 con una nueva. ¿Cuál elegimos? Sin tu respuesta no le confirmo nada.",
+   "checks": [
+    {
+     "id": "needs",
+     "type": "field",
+     "name": "needs",
+     "equals": true
+    },
+    {
+     "id": "language",
+     "type": "field",
+     "name": "ask",
+     "re": "[^\\x00-\\xff]{3}"
+    }
+   ]
+  }
+ ]
+}
