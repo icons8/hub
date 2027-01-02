@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 
-from core import catalog, ownclaude
+from core import catalog, modelcwd, ownclaude
 
 CAP = "model"                  # a module.json right (Module API 2.7)
 MODELS = ("haiku", "sonnet")   # Claude Code aliases - the latest model of the family; costlier ones are not for modules
@@ -139,7 +139,7 @@ def call(prompt, text, model, schema, tokens, timeout, account=None, run=None, f
             f.write(prompt)
         cmd = command(prompt_file, model, schema, flags)   # the release's own copy turns its updates off here (core/ownclaude)
         r = (run or subprocess.run)(cmd, input=text, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                    timeout=timeout, cwd=tempfile.gettempdir(),
+                                    timeout=timeout, cwd=modelcwd.folder(),
                                     env={**env, **{k: os.environ[k] for k in ownclaude.ENV if k in os.environ}})
     except subprocess.TimeoutExpired:
         raise Error("timeout", f"no answer in {timeout} s") from None

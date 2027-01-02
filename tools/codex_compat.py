@@ -20,8 +20,8 @@ machine's codex (hosts/codex.codex_bin) is always in the list. For every version
   fake API: a plain answer (turn.result reaches the core), `pkill` (the core's hook must ban it) and a call of the MCP
   server (it must answer with HUB_STATE_DIR, which only the session's environment has). What reached the "model" is
   checked: the hub's note in the instructions, the MCP tools, the session's subagents, no memory, no user skill. No
-  subagents where the core keeps them off: the bus's liaison (also no MCP, no web search) and the core's model, in the
-  temp folder and in a trusted folder whose .codex/config.toml turns them on. The platform's parts: a turn interrupted
+  subagents where the core keeps them off: the bus's liaison (also no MCP, no web search) and the core's model, in an
+  untrusted folder and in a trusted folder whose .codex/config.toml turns them on. The platform's parts: a turn interrupted
   while a command it left running goes on — the host terminates that background terminal; a session in a read-only
   mode (dontAsk) runs a command but cannot write. The form of apply_patch's input to a repo's hooks (tool_name
   apply_patch, the patch in tool_input.command — what hooks/edit_hooks.py reads to give an Edit|Write hook Claude's
@@ -893,24 +893,21 @@ def no_subagents(api, host, hub, work, until):
     problems += [f"the liaison has {t} (Codex subagents)" for t in SUBAGENT_TOOLS if t in got]
     problems += [f"the liaison has {what}" for t, what in (("mcp__compat", "the set's MCP"),
                                                            ("web_search", "web search")) if t in got]
-    # the core's model works in the temp folder (any user of the machine can write a .codex/config.toml there, and
-    # Codex reads a project's config only where it trusts it) and, for the evals of a session's rules, in a folder of
+    # the core's model works in a folder nobody made trusted (core/modelcwd; its fallback, the temp folder, may hold any
+    # user's .codex/config.toml, and Codex reads a project's config only where it trusts it) and, for the evals of a session's rules, in a folder of
     # its own (evals/prompts.py) — here the session's, which the host made trusted: the worst case
     tmp = os.path.join(os.path.dirname(work), "tmp")
     os.makedirs(os.path.join(tmp, ".codex"), exist_ok=True)
     with open(os.path.join(tmp, ".codex", "config.toml"), "w") as f:
         f.write("[features]\nmulti_agent = true\nmulti_agent_v2 = true\n")
-    for where, cwd in (("in the temp folder", None), ("in the trusted folder", work)):
+    for where, cwd in (("in an untrusted folder", tmp), ("in the trusted folder", work)):
         before = len(api.bodies)
-        tempfile.tempdir = tmp   # codexmodel.run: cwd None is tempfile.gettempdir()
         try:
             said, _ = codexmodel.run(host.codex, "compat probe: core model", "Answer.", None, "fake-model", "low",
                                      60, codexmodel.env(host.state_dir), cwd=cwd)
         except Exception as e:  # noqa: BLE001
             problems.append(f"the core's model {where}: {type(e).__name__}: {e}")
             continue
-        finally:
-            tempfile.tempdir = None
         got = _tools(api.bodies[before:])
         if "ok" not in str(said):
             problems.append(f"the core's model {where} did not answer:{said!r}")

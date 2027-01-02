@@ -20,11 +20,10 @@ import os
 import queue
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
-from core import catalog, codexwindow, engines
+from core import catalog, codexwindow, engines, modelcwd
 
 WATCH_MODEL = "gpt-6-luna"   # owner decision q621320: the watcher, summaries and the core's model — gpt-6-luna
 WATCH_EFFORT = "low"
@@ -184,7 +183,7 @@ def ask(text, prompt, schema, state_dir=None, codex=None, model=None, effort=Non
         from hosts import codex_set
         at = home(state_dir)   # once: hubd may rewrite the active folder between two reads
         answer, used = run(list(codex or [binary()]), text, prompt, schema, model, effort, timeout,
-                           {**env(state_dir, at=at), **CORE_MODEL_ENV},
+                           {**env(state_dir, at=at), **CORE_MODEL_ENV}, cwd=modelcwd.folder(state_dir),
                            extra=[*codexcli.args(state_dir_of(state_dir), at), *codex_set.core_model_args()], hook_home=at)
     except Error as e:
         if isinstance(e, Untrusted):
@@ -232,13 +231,13 @@ def run(cmd, text, prompt, schema, model, effort, timeout, run_env, cwd=None, de
     """One ephemeral read-only thread of `codex app-server` -> (the answer: an object by the schema, or the text when the
     schema is None; tokens (in, out)). prompt is the thread's baseInstructions (the call's whole prompt, as the core's
     model); developer=True — its developerInstructions on top of Codex's own, as a session of a hub on Codex gets the
-    core's rules (evals of session rules). cwd — where the thread works (an eval's files), by default the temp folder.
+    core's rules (evals of session rules). cwd — where the thread works (an eval's files), by default core/modelcwd.
     items — history put into the thread before the turn (thread/inject_items, as the host gives a session the context
     after a compaction: hosts/codex_life), the turn starts once it is in. hook_home — the Codex folder whose core hook must
     be trusted (hooks/list of this same process, before the thread): not — Untrusted, no thread, no turn. No pause, no
     journal: ask() and the evals add them."""
     from hosts import codex_set   # the isolation pins: a trusted folder's .codex/config.toml does not turn subagents on
-    cwd = cwd or tempfile.gettempdir()
+    cwd = cwd or modelcwd.folder()
     try:
         p = subprocess.Popen(cmd + ["app-server", *extra, *codex_set.args()], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1, cwd=cwd, env=run_env)

@@ -539,7 +539,7 @@ def extract(model, only, run=None, env=None):
         env = model_env() if jobs and not codex else {}   # nothing to ask (or Codex): no Claude login is needed
     run = run or run_deadline
     core_on_path()
-    from core import realclaude   # not the session wrapper (hosts/nested): it needs HUB_NESTED_* of a session
+    from core import modelcwd, realclaude   # not the session wrapper (hosts/nested): it needs HUB_NESTED_* of a session
     claude = None if codex else realclaude.find()
     text = read_text(os.path.join(HERE, "stops-extract.md"))
     prompt = None
@@ -556,7 +556,7 @@ def extract(model, only, run=None, env=None):
             r = run([claude, "-p", "--model", model, "--tools", "", "--setting-sources", "",
                      "--strict-mcp-config", "--no-session-persistence", "--output-format", "json",
                      "--system-prompt-file", prompt], input=chunk, capture_output=True, text=True,
-                    encoding="utf-8", errors="replace", cwd=tempfile.gettempdir(), timeout=900, env=env)
+                    encoding="utf-8", errors="replace", cwd=modelcwd.folder(hub_dir()), timeout=900, env=env)
             found, c = reply(r)
             return name, found, c, None
         except Bad as e:

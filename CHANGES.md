@@ -5,6 +5,14 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2027-01-02
+
+- The hub's own short questions to the model (the watcher's lines, a module's call, the list of models, voice control on
+  Claude, the stops audit) no longer load the processor before they are asked. Claude Code lists the files of the folder it
+  starts in, and these calls started in the machine's temp folder: with tens of thousands of entries there each spent
+  several seconds of processor time on the list. They now start in an empty folder of the hub, `cache/model-cwd` in its
+  state folder. Needs `hub restart`
+
 ## 2027-01-01
 
 - An executor no longer stays on "starting" for hours. On a Mac short of memory for pipes, git and the hub could wait for

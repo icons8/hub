@@ -7,9 +7,9 @@ import collections
 import json
 import os
 import subprocess
-import tempfile
 import threading
 
+from core import modelcwd
 from modules.voice import held
 
 MODELS = ("sonnet", "opus")   # Claude Code's names: the latest of the family
@@ -30,7 +30,7 @@ def _spawn(model, prompt, account):
            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
     p = subprocess.Popen(command(realclaude.find(), model, prompt), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", bufsize=1,
-                         cwd=tempfile.gettempdir(), env=env)
+                         cwd=modelcwd.folder(), env=env)
     held.go_first(p)   # its answer is waited for; it counts nothing itself, so it takes nothing from the page
     return p
 

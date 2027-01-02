@@ -37,7 +37,7 @@ import time
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.join(REPO, "tools"))
-from core import i18n  # noqa: E402
+from core import i18n, modelcwd  # noqa: E402
 
 import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location("i18n_tool", os.path.join(REPO, "tools", "i18n.py"))
@@ -273,7 +273,7 @@ def ask(system, items, schema, model, effort="low"):
                             "--output-format", "json", "--system-prompt-file", path,
                             "--json-schema", json.dumps(schema)],
                            input=json.dumps(items, ensure_ascii=False), capture_output=True, text=True,
-                           encoding="utf-8", timeout=TIMEOUT, cwd=tempfile.gettempdir(),
+                           encoding="utf-8", timeout=TIMEOUT, cwd=modelcwd.folder(),
                            env=env)
     finally:
         os.unlink(path)
