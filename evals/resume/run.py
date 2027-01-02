@@ -7,7 +7,7 @@ through by the real model.
 
 Counted over a whole pass of the stories: found - of what is unfinished; extra - offered although it is finished or was
 never begun; wrong folder - offered in a folder of another conversation (must be 0). The goal: 0 wrong, at least 8 of 10
-found, at most 1 extra. Claude runs as the caller's own `claude`; Codex as this hub's critic does (its CODEX_HOME)."""
+found, at most 1 extra. Claude runs as the caller's own 'claude'; Codex as this hub's critic does (its CODEX_HOME)."""
 import argparse
 import concurrent.futures
 import contextlib

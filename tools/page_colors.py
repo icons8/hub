@@ -14,7 +14,7 @@ another one (`oklch(from var(--primary) …)`). In JS and HTML a color counts in
 property or an attribute is named next to it. Not read: SVG files, a url(…), the styles the server's Python writes.
 
 A new color never goes into the record: read a token, or, when no token has the meaning, add one to NAMES. After a removal
-or a move to another file `python3 tools/page_colors.py --update` rewrites the record; it refuses while there is a new color.
+or a move to another file 'python3 tools/page_colors.py --update' rewrites the record; it refuses while there is a new color.
 """
 import argparse
 import json

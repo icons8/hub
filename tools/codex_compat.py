@@ -4,7 +4,7 @@ Claude Code — without a model: the model provider is a fake Responses API insi
 
     tools/codex_compat.py [--versions 0.155.1,0.166.0] [--codex <binary>]… [--keep] [--json] [--only pool]
 
-Versions are installed with `npm i @openai/codex@<v>` into a temporary folder (the machine's codex is not touched); the
+Versions are installed with 'npm i @openai/codex@<v>' into a temporary folder (the machine's codex is not touched); the
 machine's codex (hosts/codex.codex_bin) is always in the list. For every version:
 - schema: `app-server generate-json-schema` has what the host's code (hosts/codex*.py, core/codex*.py — read by
   host_calls, not listed by hand) sends and handles: every method it names, every literal parameter of its requests and
@@ -17,7 +17,7 @@ machine's codex (hosts/codex.codex_bin) is always in the list. For every version
 - a live hub: the core (daemon.Hub) with CodexHost in a temporary state folder raises a session in a folder whose
   .codex/config.toml turns hooks off and memories, multi_agent on, with a memory summary in the hub's Codex folder and a
   skill in the user's $HOME/.agents/skills, an MCP server from the project's .mcp.json; then three turns through the
-  fake API: a plain answer (turn.result reaches the core), `pkill` (the core's hook must ban it) and a call of the MCP
+  fake API: a plain answer (turn.result reaches the core), 'pkill' (the core's hook must ban it) and a call of the MCP
   server (it must answer with HUB_STATE_DIR, which only the session's environment has). What reached the "model" is
   checked: the hub's note in the instructions, the MCP tools, the session's subagents, no memory, no user skill. No
   subagents where the core keeps them off: the bus's liaison (also no MCP, no web search) and the core's model, in the

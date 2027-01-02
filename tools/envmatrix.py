@@ -14,7 +14,7 @@ The copy: a clone of the commit, origin pointing nowhere. One Python — the one
 line carries its own runtime, so there is no matrix of Pythons; the supported minimum is held by the suite itself.
 
 The home folder (HOME, USERPROFILE, APPDATA, LOCALAPPDATA) holds decoys: a hub's state and settings, Claude Code's settings
-and login, a `hub` command, a service file, an ssh config, a git config with a global ignore. After the run they are
+and login, a 'hub' command, a service file, an ssh config, a git config with a global ignore. After the run they are
 compared: a test that changed or removed one is red (the tests touched the owner's files); files the tests left there are
 listed.
 
@@ -23,7 +23,7 @@ Profiles:
   hostile    LANG=C, TZ=UTC+14, umask 077, only the system's PATH, XDG_* folders of their own, a proxy that answers nothing,
              HUB_* of a live session, a git config that signs commits, has failing hooks and colors its output
   browser    the page tests in Chrome as well (--chrome, else HUB_TEST_CHROME)
-  claude     the tests with a real Claude Code (--claude, else `claude` from PATH), without network (proxy 127.0.0.1:9)
+  claude     the tests with a real Claude Code (--claude, else 'claude' from PATH), without network (proxy 127.0.0.1:9)
 
 The hub bus tests need cryptography >= 47 — without it (--pylib, else what this Python has) they are skipped, and the table
 says so.

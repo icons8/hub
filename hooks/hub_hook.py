@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Core hook: puts a fact into the spool and always exits 0. Says nothing to the model, with one exception: after context
-compaction a direction's session gets its backlog (`hub direction resume`) and a session with an open task its record
-(`hub task show <id> --full`) as context, see compacted_context; a direction's session gets it after /clear
+compaction a direction's session gets its backlog ('hub direction resume') and a session with an open task its record
+('hub task show <id> --full') as context, see compacted_context; a direction's session gets it after /clear
 too.
 
-Connected through `claude --settings <state>/hooks-settings.json` only in sessions the core started
+Connected through 'claude --settings <state>/hooks-settings.json' only in sessions the core started
 (the session name and the state directory are in HUB_SESSION and HUB_STATE_DIR).
 """
 import json

@@ -5,7 +5,7 @@ embed_url and embed_pub, the embed's snapshot of the same commit). It describes 
 hub's own. A publication to another one (a rehearsal, a second repo) does not rewrite it, otherwise the page and the
 release tag would count from the wrong snapshot.
 
-The hub's own address: `git config hub.release-url` of the repo, else the address from published.json, else nobody's yet
+The hub's own address: 'git config hub.release-url' of the repo, else the address from published.json, else nobody's yet
 — the first publication takes it. To move to another address, set hub.release-url.
 
   publish_state.py own <url>                  empty if the state belongs to <url> (or to nobody yet), else its address

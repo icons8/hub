@@ -23,7 +23,7 @@ heads the section and CONTRIBUTORS.md, and is never a co-author (they author the
 "thanks: @a (PR #1)", "thanks: @a, @b (PR #1, #2)", "thanks: @a (issue #3)", "thanks: @a (PR #4 of the modules)",
 "thanks: @a" (a report or an idea, over the bus or a chat), wrapped over lines or not; the header's "@login (PR #N)" says
 how one is written and is not one. A pull request counts once however many items thank it. The GitHub id of a co-author
-(its noreply address) comes from `gh api users/<login>`, cached in github-ids.json of the publishing state folder (next
+(its noreply address) comes from 'gh api users/<login>', cached in github-ids.json of the publishing state folder (next
 to published.json, not in the repository)."""
 import argparse
 import datetime

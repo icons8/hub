@@ -22,10 +22,10 @@ build sheet with the versions and sha256 of what it made.
                                                               --review — it goes to App Review: not an export "for
                                                               TestFlight internal testing only"
 
-Tools: Node 24 (`npm`), JDK 21 and the Android SDK — HUB_MOBILE_NODE, JAVA_HOME, ANDROID_HOME, or ~/.cache/hub-mobile.
+Tools: Node 24 (npm), JDK 21 and the Android SDK — HUB_MOBILE_NODE, JAVA_HOME, ANDROID_HOME, or ~/.cache/hub-mobile.
 A release build comes only from a clean tree; nothing of a test build (the debug door for pushes, WebView debugging)
 may be in it, and only the permissions listed here — anything else is a refusal, not a warning. The upload key never
-shows: `hub secret exec` gives it to this script's own `sign` step in its environment, the keystore lives in a 0600
+shows: 'hub secret exec' gives it to this script's own `sign` step in its environment, the keystore lives in a 0600
 file only while jarsigner runs. Google keeps the app's signing key (Play App Signing); a lost upload key is reset
 through Play's support."""
 import argparse

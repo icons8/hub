@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """PreToolUse hook of the bus's liaison only (core/liaison.py; its own settings file, hosts/common.write_hook_settings
-with liaison=True): the liaison reads another hub's words, so its shell is closed down to `hub …` commands — one command,
+with liaison=True): the liaison reads another hub's words, so its shell is closed down to 'hub …' commands — one command,
 no `;`, `&`, `|`, redirections, substitutions (`$`, backticks), backslashes or line breaks outside single quotes, no
 unquoted `*`, `?`, `[`, `~` (file names); the form to the owner and the skill text stay open; files, code, the network,
 subagents and MCP are refused. Deny rules (core/liaison.DENY, --disallowedTools) refuse the tools by name too; this

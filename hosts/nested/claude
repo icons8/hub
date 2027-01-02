@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""`claude` inside a hub session (this folder is first in the session's PATH). `claude -p` gets the session's own set:
+"""'claude' inside a hub session (this folder is first in the session's PATH). 'claude -p' gets the session's own set:
 its plugins and MCP, without the owner's personal settings and MCP. An executor without a granted ms365 once opened a
-nested `claude -p` and read Teams through the owner's personal MCP, bypassing the hub's grants. If a tool is needed,
-use `hub tools request`. A call that set its own settings and MCP (eval runs) and subcommands (`claude mcp list`,
-`--version`) go through as is."""
+nested 'claude -p' and read Teams through the owner's personal MCP, bypassing the hub's grants. If a tool is needed,
+use 'hub tools request'. A call that set its own settings and MCP (eval runs) and subcommands ('claude mcp list',
+'--version') go through as is."""
 import json
 import os
 import sys

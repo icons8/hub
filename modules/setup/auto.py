@@ -12,7 +12,7 @@ is left for it:
   team's pool (setup.item_login): the step waits for the person with its link, the band shows that link as one button;
 - ffmpeg (ffmpeg) when voice is on and the machine has none: an environment of 3+ carries none, so a hub with voice that
   moved onto one gets it back here, from the pinned build (modules/setup/ffmpeg) — its failure is the voice card's;
-- `hub doctor` last, when Claude Code and Chrome are no longer under way and the last check is older than DOCTOR_FRESH.
+- 'hub doctor' last, when Claude Code and Chrome are no longer under way and the last check is older than DOCTOR_FRESH.
 A step this run started that failed for the network starts again by itself after a pause (WAIT, doubling up to
 WAIT_MAX; auto.json names when — the band says "no network, the hub will try again"); any other failure is the band's,
 with "Retry". Every step starts once per run: a failure that is not the network waits for the person, not for a loop.

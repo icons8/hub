@@ -24,8 +24,8 @@ CLAUDE.executor.md, CLAUDE.executor.src.md}, executor?: false for the agent itse
 home?: a file of the version — hub-home/CLAUDE.md — for a session with no agent file, the hub itself (not an executor):
 that file, then the addendum}) — the prompt is what the version's core gives that agent's executor (its whole addendum, built
 by the version's hosts/streamjson from the files); the case's `prompt` then names only the schema. `files` are put into
-the folder where the model works, `tools` allows it to read them. `hub_cli` ({"session": S}) — the model has the `hub`
-of the version in its PATH (bin/hub from `git archive`, a state folder of its own, as session S): what it calls is
+the folder where the model works, `tools` allows it to read them. `hub_cli` ({"session": S}) — the model has the 'hub'
+of the version in its PATH (bin/hub from 'git archive', a state folder of its own, as session S): what it calls is
 recorded; only commands that touch nothing but that state folder (RUN) are run, the rest are only recorded.
 
 `preamble` (the case; Claude only): a text put in front of the system prompt — what Claude Code itself says to a hub
@@ -47,7 +47,7 @@ Answer checks: `field` (name + equals | min | max | re | not_re | max_words | it
 each item of a list field on its own, `^` is the start of a command; `with` — the body of a script another field
 writes by a heredoc, read too when the field runs it; `repeat_re` — a name it finds is judged at its first mention only, a
 later one is "…") — over the JSON, `said` / `not_said` (re) —
-over the text and the JSON strings, `any_of`; with `hub_cli` — `call` (re | not_re over the first `hub` call that is
+over the text and the JSON strings, `any_of`; with `hub_cli` — `call` (re | not_re over the first 'hub' call that is
 not help, words joined as typed), `any_call` (re: some call that is not help matches), `no_call` (re: no call matches), `help_calls` (max). A missing field is a failure. A run without a claude login is n/a, not a pass.
 A claude login is required (CLAUDE_CODE_OAUTH_TOKEN or ~/.claude); EVAL_CLAUDE — another executable.
 
@@ -59,8 +59,8 @@ as a hub session on Codex gets them (`"codex_note": false` — without the adden
 is a core-model prompt (the watcher): baseInstructions on codex.watch_model, low effort. The Codex folder is the run's
 own: a copy of the evals' sign-in (<state>/codex-evals-home, `evals/run.py --codex-login`; under its lock, as evals/run.py
 — the copy, refreshed by Codex, comes back) with a hub session's settings (hosts/codex_set: the isolation pins,
-skill-installer and the user's own skills off), without the web search; the shell stays, its `hub` a stub answering
-"ok" (the model may run `hub send` as a session does — nothing reaches a hub). Never the hub's sign-in (its refresh
+skill-installer and the user's own skills off), without the web search; the shell stays, its 'hub' a stub answering
+"ok" (the model may run 'hub send' as a session does — nothing reaches a hub). Never the hub's sign-in (its refresh
 token is one-time) and never the owner's own ~/.codex; --codex-home <folder> — another sign-in, taken the same way;
 the thread's environment is a small one with a HOME of its own. The limits (account/rateLimits/read) before and after
 are printed. A turn's `items` ([{role: user | developer, text}], or by version) go into the thread before it
